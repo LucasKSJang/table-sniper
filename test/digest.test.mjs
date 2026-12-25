@@ -64,14 +64,14 @@ test('the digest gives each restaurant its checks, tables, fast windows and the 
   const text = buildDigest({ now: NOW, rules, observations, events: [], states });
   const n86 = observations.filter(o => o.restaurant === 'eightysix').length;
   assert.match(text, new RegExp(`The Eighty Six: ${n86.toLocaleString('en-US')} checks, 0 tables \\(DoorDash counted 0 too\\)`));
-  assert.match(text, /Fast watching: 6 checks at midnight · missed at 9 am · 6 checks at 5 pm/);
+  assert.match(text, /Fast watching: 6 checks at midnight · missed at 9 AM · 6 checks at 5 PM/);
   assert.match(text, /Quillfish NYC: [\d,]+ checks, 0 tables \(DoorDash counted 0 too\)/);
-  assert.match(text, /Fast watching: 22 checks at 10 am/);
-  assert.match(text, /Unwatched: 2 h 30 min \(longest 7:00–9:30\)/);
-  assert.match(text, /Carbone: booked, so resting \(Wed 1\/27 19:00\)/);
-  assert.match(text, /Auto-book: The Eighty Six, Quillfish NYC · through Sun 1\/31, 19:00–20:00/);
+  assert.match(text, /Fast watching: 22 checks at 10 AM/);
+  assert.match(text, /Unwatched: 2 h 30 min \(longest 7:00–9:30 AM\)/);
+  assert.match(text, /Carbone: booked, so resting \(Wed 1\/27 7:00 PM\)/);
+  assert.match(text, /Auto-book: The Eighty Six, Quillfish NYC · through Sun 1\/31, 7:00–8:00 PM/);
   assert.match(text, /^Unwatched time is when the computer was off or asleep, or the bot was paused, resting or waiting for a login\.$/m);
-  assert.match(text, /If this summary does not come around 10 pm each night/);
+  assert.match(text, /If this summary does not come around 10 PM each night/);
 });
 
 // The summary tells the day as it was watched, whatever the rules say by the evening: each change of them names the fast windows that it
@@ -87,7 +87,7 @@ function fastLine(events, { now = [TEN], seen = quiet } = {}) {
   x.schedule.fastWindows = now;
   return /Fast watching: [^\n/]+/.exec(buildDigest({ now: NOW, rules: { ...rules, restaurants: [x] }, observations: seen, events, states: {} }))?.[0].trim() ?? null;
 }
-const MISSED = 'Fast watching: missed at 10 am';
+const MISSED = 'Fast watching: missed at 10 AM';
 
 test('a release that was entered when its minutes were over is not called missed: nobody could have watched it', () => {
   assert.equal(fastLine([]), MISSED);
@@ -111,7 +111,7 @@ test('a release that was missed is told, though its time is changed or taken awa
 });
 
 test('a time that was put right before its minutes counts from then on, and the old one no more', () => {
-  assert.equal(fastLine([changed('09:00', [ELEVEN], [TEN])], { now: [ELEVEN] }), 'Fast watching: missed at 11 am');
+  assert.equal(fastLine([changed('09:00', [ELEVEN], [TEN])], { now: [ELEVEN] }), 'Fast watching: missed at 11 AM');
   assert.equal(fastLine([changed('09:00', [TEN], [ELEVEN])]), MISSED);
   // One that was there only in the evening was never watched, though it had been entered and taken away by then.
   assert.equal(fastLine([changed('18:00', [ELEVEN], []), changed('18:05', [], [ELEVEN])], { now: [] }), null);
@@ -119,16 +119,16 @@ test('a time that was put right before its minutes counts from then on, and the 
 
 test('the checks of a window are told by the one that was there, in the order of the day', () => {
   const seen = checkedAt('2027-01-20T15:02:00Z', '2027-01-20T15:03:00Z', '2027-01-20T16:01:00Z');
-  assert.equal(fastLine([changed('10:01', [TEN], [])], { seen }), 'Fast watching: 2 checks at 10 am'); // entered in its minutes
-  assert.equal(fastLine([changed('18:00', [{ start: '09:58', end: '10:15' }], [TEN])], { now: [{ start: '09:58', end: '10:15' }], seen }), 'Fast watching: 2 checks at 10 am');
-  assert.equal(fastLine([changed('18:00', [], [TEN])], { now: [ELEVEN], seen }), 'Fast watching: 2 checks at 10 am · 1 check at 11 am');
+  assert.equal(fastLine([changed('10:01', [TEN], [])], { seen }), 'Fast watching: 2 checks at 10 AM'); // entered in its minutes
+  assert.equal(fastLine([changed('18:00', [{ start: '09:58', end: '10:15' }], [TEN])], { now: [{ start: '09:58', end: '10:15' }], seen }), 'Fast watching: 2 checks at 10 AM');
+  assert.equal(fastLine([changed('18:00', [], [TEN])], { now: [ELEVEN], seen }), 'Fast watching: 2 checks at 10 AM · 1 check at 11 AM');
 });
 
 // While a login is out, a bot writes one event a minute, so the last few hundred cover some hours only.
 test('the summary finds what was changed in the morning, however much was written since', () => {
   const store = createStore(seededDir('ts-digest-', { version: 2, pauses: [], restaurants: [QUILLFISH] }));
   for (const o of quiet) store.appendObservation(o);
-  assert.match(digestFrom(store, NOW), /Quillfish NYC: .*\n  Fast watching: missed at 10 am/);
+  assert.match(digestFrom(store, NOW), /Quillfish NYC: .*\n  Fast watching: missed at 10 AM/);
   store.appendEvent(changed('10:20', [TEN], []));
   for (let m = 21; m < 720; m++) store.appendEvent({ at: new Date(Date.parse('2027-01-20T15:00:00Z') + m * 60_000).toISOString(), kind: 'logged_out', restaurant: 'quillfish' });
   assert.doesNotMatch(digestFrom(store, NOW), /missed/);
@@ -178,7 +178,7 @@ test('a summary that takes long is not sent twice, and one that fails is tried a
 test('the digest does not call a booking booked that the bot is not sure of', () => {
   const unsure = { carbone: { booked: { ...states.carbone.booked, uncertain: true } } };
   const text = buildDigest({ now: NOW, rules, observations, events: [], states: unsure });
-  assert.match(text, /^• Carbone: Check booking \(Wed 1\/27 19:00\), resting meanwhile$/m);
+  assert.match(text, /^• Carbone: Check booking \(Wed 1\/27 7:00 PM\), resting meanwhile$/m);
   assert.doesNotMatch(text, /booked/);
 });
 
@@ -220,12 +220,12 @@ test('a refusal is told under the name of the platform that refused', () => {
 
 // The hours a restaurant was switched off or booked are no gap that the computer made: it is counted from its last switch-on,
 // unlock or reset in the 24 hours. So the whole summary is what is said here, with no word of a gap or a missed window.
-const summary = (...lines) => ['📊 Daily summary (last 24 hours)', ...lines, 'If this summary does not come around 10 pm each night, the bot has stopped.'].join('\n');
+const summary = (...lines) => ['📊 Daily summary (last 24 hours)', ...lines, 'If this summary does not come around 10 PM each night, the bot has stopped.'].join('\n');
 test('a restaurant switched on during the day is counted from then: no gap and no missed window before it', () => {
   const on = '2027-01-21T01:00:00Z'; // 20:00 ET on 1/20
   const text = buildDigest({ now: NOW, rules: { ...rules, restaurants: [rules.restaurants[0]] },
     observations: every2min('eightysix', on, '2027-01-21T03:00:00Z'), events: [{ at: on, kind: 'switched_on', restaurant: 'eightysix' }], states: {} });
-  assert.equal(text, summary('• The Eighty Six: 60 checks, 0 tables (DoorDash counted 0 too)', 'Auto-book: The Eighty Six · through Sun 1/31, 19:00–20:00'));
+  assert.equal(text, summary('• The Eighty Six: 60 checks, 0 tables (DoorDash counted 0 too)', 'Auto-book: The Eighty Six · through Sun 1/31, 7:00–8:00 PM'));
 });
 
 test('the day after an unlock, the hours it was booked are no gap', () => {
@@ -268,16 +268,16 @@ test('a computer that never slept is always watching, however seldom a restauran
 
 test('a computer that slept is told with the usual ten minutes, and with a longer interval too', () => {
   const day = [['2027-01-20T13:00', '2027-01-20T17:00']];
-  assert.equal(played({ everyMin: 10, asleep: day }), 'Unwatched: 3 h 52 min (longest 13:08–17:00)');
-  assert.equal(played({ everyMin: 1, asleep: day }), 'Unwatched: 3 h 45 min (longest 13:15–17:00)');
-  assert.equal(played({ everyMin: 20, asleep: day }), 'Unwatched: 3 h 51 min (longest 13:09–17:00)');
-  assert.equal(played({ everyMin: 60, asleep: day }), 'Unwatched: 3 h 44 min (longest 13:16–17:00)');
+  assert.equal(played({ everyMin: 10, asleep: day }), 'Unwatched: 3 h 52 min (longest 1:08–5:00 PM)');
+  assert.equal(played({ everyMin: 1, asleep: day }), 'Unwatched: 3 h 45 min (longest 1:15–5:00 PM)');
+  assert.equal(played({ everyMin: 20, asleep: day }), 'Unwatched: 3 h 51 min (longest 1:09–5:00 PM)');
+  assert.equal(played({ everyMin: 60, asleep: day }), 'Unwatched: 3 h 44 min (longest 1:16–5:00 PM)');
   // Over the start of the watching, over the start of the 24 hours (the last check had begun at 21:48), and twice.
-  assert.equal(played({ everyMin: 10, asleep: [['2027-01-20T05:00', '2027-01-20T09:30']] }), 'Unwatched: 2 h 30 min (longest 7:00–9:30)');
-  assert.equal(played({ everyMin: 10, asleep: [['2027-01-19T21:50', '2027-01-19T23:00']] }), 'Unwatched: 57 min (longest 22:03–23:00)');
-  assert.equal(played({ everyMin: 10, asleep: [['2027-01-20T08:00', '2027-01-20T09:00'], ['2027-01-20T16:00', '2027-01-20T20:00']] }), 'Unwatched: 4 h 45 min (longest 16:09–20:00)');
+  assert.equal(played({ everyMin: 10, asleep: [['2027-01-20T05:00', '2027-01-20T09:30']] }), 'Unwatched: 2 h 30 min (longest 7:00–9:30 AM)');
+  assert.equal(played({ everyMin: 10, asleep: [['2027-01-19T21:50', '2027-01-19T23:00']] }), 'Unwatched: 57 min (longest 10:03–11:00 PM)');
+  assert.equal(played({ everyMin: 10, asleep: [['2027-01-20T08:00', '2027-01-20T09:00'], ['2027-01-20T16:00', '2027-01-20T20:00']] }), 'Unwatched: 4 h 45 min (longest 4:09–8:00 PM)');
   // A release it slept through is told as missed, also where a check covers the time.
-  assert.equal(played({ everyMin: 60, asleep: day, fastWindows: [{ start: '13:58', end: '14:05' }] }), 'Fast watching: missed at 2 pm / Unwatched: 3 h 44 min (longest 13:16–17:00)');
+  assert.equal(played({ everyMin: 60, asleep: day, fastWindows: [{ start: '13:58', end: '14:05' }] }), 'Fast watching: missed at 2 PM / Unwatched: 3 h 44 min (longest 1:16–5:00 PM)');
 });
 
 test('the digest explains unwatched time in the same words on every platform', () => {
@@ -296,9 +296,9 @@ test("in Tokyo the summary is due from 22:00 Tokyo time and covers Tokyo's day",
   // The file's New York fixture, moved 14 hours earlier, reads the same in Tokyo.
   const shift = o => ({ ...o, at: new Date(Date.parse(o.at) - 14 * 3_600_000).toISOString() });
   const text = buildDigest({ now: at('2027-01-20T13:00:00Z'), rules, observations: observations.map(shift), events: [], states });
-  assert.match(text, /Fast watching: 6 checks at midnight · missed at 9 am · 6 checks at 5 pm/);
-  assert.match(text, /Fast watching: 22 checks at 10 am/);
-  assert.match(text, /Unwatched: 2 h 30 min \(longest 7:00–9:30\)/);
+  assert.match(text, /Fast watching: 6 checks at midnight · missed at 9 AM · 6 checks at 5 PM/);
+  assert.match(text, /Fast watching: 22 checks at 10 AM/);
+  assert.match(text, /Unwatched: 2 h 30 min \(longest 7:00–9:30 AM\)/);
 });
 
 test("on Sydney's switch days the summary still comes at 22:00", t => {

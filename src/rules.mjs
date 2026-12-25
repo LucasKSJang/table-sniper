@@ -1,6 +1,7 @@
 import { isDate, isTime, zonedToDate, isValidTimeZone, NOT_A_TIME_ZONE, DEFAULT_TIME_ZONE } from './time.mjs';
 import { LIMITS, validateSchedule, fastCallsPerMin, fastMinutes, hhmm, untilNewFastMs } from './schedule.mjs';
 import { ABOUT_MAX } from './about.mjs';
+import { clock12 } from './dashboard/board.mjs';
 
 // A long list to switch restaurants on and off from, but no more than five watched at once: each Resy
 // restaurant adds calls, and those on DoorDash share one pacer.
@@ -178,7 +179,7 @@ function platformBudgetErrors(restaurants) {
     const first = perMin.findIndex((_, m) => over(m) && !over((m + 1439) % 1440));
     const m = first >= 0 ? first : perMin.findIndex((_, i) => over(i));
     if (m >= 0) {
-      e.push(`${andList.format(who[m])} put out new tables at about the same time. To watch them all from ${hhmm(m)} on, the bot would have to check ${pf.label} ${perMin[m]} times a minute, and the limit is ${pf.capPerMin}. Switch one of them off, or choose fewer party sizes.`);
+      e.push(`${andList.format(who[m])} put out new tables at about the same time. To watch them all from ${clock12(hhmm(m))} on, the bot would have to check ${pf.label} ${perMin[m]} times a minute, and the limit is ${pf.capPerMin}. Switch one of them off, or choose fewer party sizes.`);
     }
   }
   return e;

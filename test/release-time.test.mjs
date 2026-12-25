@@ -137,17 +137,16 @@ test('the line says that the bot does not know yet, or from when to when it chec
   assert.equal(lineOf(RESY), "The bot doesn't know yet when Lilia puts out new tables. Its page on Resy often says so.");
   assert.equal(lineOf(on(DOORDASH)), "The bot doesn't know yet when Quillfish NYC puts out new tables. Its page on DoorDash often says so.");
   const saved = board.withRelease(RESY, '10:00', 30);
-  assert.equal(lineOf(on(saved)), 'The bot checks often around 10:00 AM (09:58 to 10:05), when tables for Thu, Jan 21 come out.');
+  assert.equal(lineOf(on(saved)), 'The bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Thu, Jan 21 come out.');
   // A restaurant that is off is not checked at all, and a new one starts so.
-  assert.equal(lineOf(saved), 'Once you switch it on in the list, the bot checks often around 10:00 AM (09:58 to 10:05), when tables for Thu, Jan 21 come out.');
-  assert.equal(lineOf(on(BUILT_IN.oresh)), 'The bot checks often around 10:00 AM (09:58 to 10:10), when tables for Tue, Dec 29 come out.');
+  assert.equal(lineOf(saved), 'Once you switch it on in the list, the bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Thu, Jan 21 come out.');
+  assert.equal(lineOf(on(BUILT_IN.oresh)), 'The bot checks often around 10:00 AM (9:58 to 10:10 AM), when tables for Tue, Dec 29 come out.');
 });
 
-// The page shows a schedule in 24 hours, where 22:05 hides that somebody typed PM for AM.
 test('the line has the time as a person types it, so that PM for AM shows', () => {
   const says = time => / often (around .+?), when /.exec(lineOf(board.withRelease(RESY, time, 30)))?.[1];
-  assert.deepEqual(['22:00', '00:00', '12:00', '12:30', '09:05'].map(says), ['around 10:00 PM (21:58 to 22:05)', 'around 12:00 AM (23:58 to 00:05)', 'around 12:00 PM (11:58 to 12:05)',
-    'around 12:30 PM (12:28 to 12:35)', 'around 9:05 AM (09:03 to 09:10)']);
+  assert.deepEqual(['22:00', '00:00', '12:00', '12:30', '09:05'].map(says), ['around 10:00 PM (9:58 to 10:05 PM)', 'around 12:00 AM (11:58 PM to 12:05 AM)', 'around 12:00 PM (11:58 AM to 12:05 PM)',
+    'around 12:30 PM (12:28 to 12:35 PM)', 'around 9:05 AM (9:03 to 9:10 AM)']);
 });
 
 test("until its minutes are over, the next release is today's", () => {
@@ -174,20 +173,20 @@ test('the date in the line is the one that the bot looks for from the release un
 
 test('what the two fields cannot show is said with its own times and number', () => {
   const change = 'You can change that under Watching schedule.';
-  assert.equal(lineOf(BUILT_IN.eightysix), `The Eighty Six puts out new tables at 09:00, 17:00 and 00:00, 14 days ahead. ${change}`);
+  assert.equal(lineOf(BUILT_IN.eightysix), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead. ${change}`);
   const by = (days, ...windows) => lineOf({ ...watched(RESY, windows.map(([start, end]) => ({ start, end }))), daysAhead: days });
-  assert.equal(by(30, ['08:55', '09:05']), `Lilia puts out new tables between 08:55 and 09:05, 30 days ahead. ${change}`);
-  assert.equal(by(1, ['09:58', '10:05'], ['16:58', '17:05']), `Lilia puts out new tables at 10:00 and 17:00, 1 day ahead. ${change}`);
-  assert.equal(by(0, ['09:58', '10:05'], ['11:50', '12:02']), `Lilia puts out new tables between 09:58 and 10:05 and between 11:50 and 12:02, for the same day. ${change}`);
+  assert.equal(by(30, ['08:55', '09:05']), `Lilia puts out new tables between 8:55 AM and 9:05 AM, 30 days ahead. ${change}`);
+  assert.equal(by(1, ['09:58', '10:05'], ['16:58', '17:05']), `Lilia puts out new tables at 10:00 AM and 5:00 PM, 1 day ahead. ${change}`);
+  assert.equal(by(0, ['09:58', '10:05'], ['11:50', '12:02']), `Lilia puts out new tables between 9:58 AM and 10:05 AM and between 11:50 AM and 12:02 PM, for the same day. ${change}`);
 });
 
 test('a bot that looks less far ahead than the tables come out is said to miss them, with the place where that is changed', () => {
   const says = (x, days) => lineOf(on({ ...x, daysAhead: days }));
   const place = 'You can change that with Days ahead, further down under Settings.'; // the page has another Settings, at the top
-  assert.equal(says(BUILT_IN.oresh, 3), `Or'esh puts out new tables at 10:00, 7 days ahead, but the bot looks only 3 days ahead and doesn't see them. ${place}`);
-  assert.equal(says(BUILT_IN.oresh, 1), `Or'esh puts out new tables at 10:00, 7 days ahead, but the bot looks only 1 day ahead and doesn't see them. ${place}`);
-  assert.equal(says(BUILT_IN.oresh, 0), `Or'esh puts out new tables at 10:00, 7 days ahead, but the bot looks only at today and doesn't see them. ${place}`);
-  assert.equal(says(BUILT_IN.eightysix, 7), `The Eighty Six puts out new tables at 09:00, 17:00 and 00:00, 14 days ahead, but the bot looks only 7 days ahead and doesn't see them. ${place}`);
+  assert.equal(says(BUILT_IN.oresh, 3), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only 3 days ahead and doesn't see them. ${place}`);
+  assert.equal(says(BUILT_IN.oresh, 1), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only 1 day ahead and doesn't see them. ${place}`);
+  assert.equal(says(BUILT_IN.oresh, 0), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only at today and doesn't see them. ${place}`);
+  assert.equal(says(BUILT_IN.eightysix, 7), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead, but the bot looks only 7 days ahead and doesn't see them. ${place}`);
 });
 
 // The bot leaves a date out that an Exclude rule covers for the whole day (src/rules.mjs wantsDay).

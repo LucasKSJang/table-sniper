@@ -462,8 +462,18 @@ test('the header counts the restaurants on and shows the clock in the bot zone',
   const now = Date.parse('2026-12-21T15:00:05Z');
   const page = await runPage(listOf(EIGHTYSIX, { ...PRESETS.oresh, enabled: false }), { now, zone: 'Asia/Tokyo', city: 'Tokyo' });
   assert.equal(page.$('watch-count').textContent, 'Watching 1 of 2');
-  assert.equal(page.$('clock').textContent, '00:00:05');
+  assert.equal(page.$('clock').textContent, '12:00:05 AM');
   assert.equal(page.$('zone-city').textContent, 'TOKYO');
+});
+
+// 10:48:58 PM is three characters wider than 22:48:58. Beside the city, it would push a button of the header onto another line.
+test('in a narrower window the city stands under the clock, and a time never breaks before its AM or PM', async () => {
+  assert.match(html, /\n@media \(max-width: 1100px\) \{\n  \.clock-box \{ flex-direction: column; align-items: flex-start; gap: 0; \}/);
+  assert.match(html, /\n\.at \{ white-space: nowrap; \}/);
+  const now = Date.parse('2026-12-21T13:56:57Z');
+  const page = await runPage(baseRules(), { now, board: BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-21T13:58:00Z' } }) });
+  const times = allByClass(page.$('drop-line'), 'at');
+  assert.deepEqual(times.map(e => [e.textContent, e.attrs.translate]), [['8:58', 'no'], ['9:05 AM', 'no']]); // and not the name before them
 });
 
 // The ones on are rows of 02 Watching now and the ones off are chips under it. The palette has no green, so a booked
@@ -539,11 +549,11 @@ test('the last error shows its time, and greys out once checks went fine after i
   const failing = st('eightysix', { lastError: 'The page did not load', lastErrorAt: '2026-10-12T15:17:30Z', lastOkAt: '2026-10-12T15:10:00Z' });
   const page = await runPage(baseRules(), { status: [failing] });
   const err = () => byClass(rowsOf(page)[0], 'err');
-  assert.match(err().textContent, /^The page did not load · Mon,? 10\/12,? 11:17$/);
+  assert.match(err().textContent, /^The page did not load · Mon 10\/12 11:17 AM$/);
   assert.equal(err().classList.contains('muted'), false);
   page.live.status = [{ ...failing, lastOkAt: '2026-10-12T15:20:00Z' }];
   await page.poll();
-  assert.match(err().textContent, /^The page did not load · Mon,? 10\/12,? 11:17 · working again since$/);
+  assert.match(err().textContent, /^The page did not load · Mon 10\/12 11:17 AM · working again since$/);
   assert.equal(err().classList.contains('muted'), true);
 });
 
@@ -688,7 +698,7 @@ test('01 counts down to the next drop and says when the bot checks fast', async 
   assert.equal(page.$('drop-name').textContent, 'The Eighty Six');
   assert.equal(page.$('countdown').textContent, '00:01:03');
   assert.equal(textOf(page.$('drop-line')),
-    'The Eighty Six is next on DoorDash. The bot checks fast from 08:58 to 09:05, when its new tables are due, so you hear about them first.');
+    'The Eighty Six is next on DoorDash. The bot checks fast from 8:58 to 9:05 AM, when its new tables are due, so you hear about them first.');
   const drops = byClass(rowsOf(page)[0], 'drops');
   assert.equal(byClass(drops, 'num').textContent, '00·01·03'); // its row counts down with it
   assert.equal(byClass(drops, 'sub').textContent, '14 days out');
@@ -705,8 +715,8 @@ test('01 counts down to the next drop and says when the bot checks fast', async 
 
 // While a pause is on, the bot checks nothing, a release included. The board says until when it is paused now, and until when at
 // the start of the next drop (undefined: it is not).
-const CHECKS_FAST = 'The Eighty Six is next on DoorDash. The bot checks fast from 08:58 to 09:05, when its new tables are due, so you hear about them first.';
-const pausedLine = (until, is = 'is') => `The Eighty Six is next on DoorDash at 08:58, but the bot ${is} paused until ${until}, so it won't check for tables then.`;
+const CHECKS_FAST = 'The Eighty Six is next on DoorDash. The bot checks fast from 8:58 to 9:05 AM, when its new tables are due, so you hear about them first.';
+const pausedLine = (until, is = 'is') => `The Eighty Six is next on DoorDash at 8:58 AM, but the bot ${is} paused until ${until}, so it won't check for tables then.`;
 const dropShows = page => [textOf(page.$('drop-line')), page.$('countdown').classList.contains('dim')];
 const dropBoard = (at, ...untils) => { // one until: the same pause holds then
   const [pause, atStart] = [untils[0], untils.at(-1)].map(until => (until === undefined ? null : { until }));
@@ -718,14 +728,14 @@ test('a pause that holds at the start of the next window says so in place of the
   const cases = [
     [[undefined], [CHECKS_FAST, false]],
     [[null], [pausedLine('you resume it'), true]],
-    [['2026-12-21T15:30:00Z'], [pausedLine('10:30'), true]],
-    [['2026-12-21T13:59:00Z'], [pausedLine('08:59'), true]],
-    [['2026-12-22T12:00:00Z'], [pausedLine('Tue Dec 22 at 07:00'), true]],
+    [['2026-12-21T15:30:00Z'], [pausedLine('10:30 AM'), true]],
+    [['2026-12-21T13:59:00Z'], [pausedLine('8:59 AM'), true]],
+    [['2026-12-22T12:00:00Z'], [pausedLine('Tue Dec 22 at 7:00 AM'), true]],
     [['2026-12-21T13:57:00Z', undefined], [CHECKS_FAST, false]], // it ends before
     // Planned, and not begun: with nothing in force until then, and after another one has ended.
-    [[undefined, '2026-12-21T15:30:00Z'], [pausedLine('10:30', 'will be'), true]],
+    [[undefined, '2026-12-21T15:30:00Z'], [pausedLine('10:30 AM', 'will be'), true]],
     [[undefined, null], [pausedLine('you resume it', 'will be'), true]],
-    [['2026-12-21T13:57:00Z', '2026-12-21T15:30:00Z'], [pausedLine('10:30', 'will be'), true]],
+    [['2026-12-21T13:57:00Z', '2026-12-21T15:30:00Z'], [pausedLine('10:30 AM', 'will be'), true]],
   ];
   for (const [untils, wanted] of cases) {
     const what = untils.map(String).join(', then ');
@@ -736,14 +746,14 @@ test('a pause that holds at the start of the next window says so in place of the
   }
   // The day is the bot's own: in Tokyo it is 22:56 then, and the pause ends after midnight.
   const tokyo = await runPage(baseRules(), { now, zone: 'Asia/Tokyo', city: 'Tokyo', board: dropBoard(at, '2026-12-21T15:30:00Z') });
-  assert.equal(textOf(tokyo.$('drop-line')), pausedLine('Tue Dec 22 at 00:30').replace('08:58', '22:58'));
+  assert.equal(textOf(tokyo.$('drop-line')), pausedLine('Tue Dec 22 at 12:30 AM').replace('8:58 AM', '10:58 PM'));
   // The window of tomorrow says so, paused or not.
   const evening = Date.parse('2026-12-22T01:00:00Z'); // Monday, 20:00
   const tomorrow = '2026-12-22T13:58:00Z';
   const says = async (...untils) => dropShows(await runPage(baseRules(), { now: evening, board: dropBoard(tomorrow, ...untils) }))[0];
-  assert.equal(await says(undefined), CHECKS_FAST.replace('from 08:58', 'tomorrow from 08:58'));
-  assert.equal(await says(null), pausedLine('you resume it').replace('at 08:58', 'tomorrow at 08:58'));
-  assert.equal(await says(undefined, '2026-12-22T15:30:00Z'), pausedLine('Tue Dec 22 at 10:30', 'will be').replace('at 08:58', 'tomorrow at 08:58'));
+  assert.equal(await says(undefined), CHECKS_FAST.replace('from 8:58', 'tomorrow from 8:58'));
+  assert.equal(await says(null), pausedLine('you resume it').replace('at 8:58', 'tomorrow at 8:58'));
+  assert.equal(await says(undefined, '2026-12-22T15:30:00Z'), pausedLine('Tue Dec 22 at 10:30 AM', 'will be').replace('at 8:58', 'tomorrow at 8:58'));
   // With no next drop there is nothing to miss.
   const none = await runPage(baseRules(), { now, board: BOARD({ pause: { until: null } }) });
   assert.match(dropShows(none)[0], /^Switch on a restaurant/);
@@ -778,10 +788,10 @@ test('a pause that is planned, begins or ends shows in the first line at once, a
     page.live.board = dropBoard(at, undefined, '2026-12-21T14:00:00Z');
     page.$('p-from').value = '2026-12-21T08:55';
     page.$('p-to').value = '2026-12-21T09:00';
-    await shows('planned', () => page.$('p-add').onclick().then(settle), [pausedLine('09:00', 'will be'), true]);
+    await shows('planned', () => page.$('p-add').onclick().then(settle), [pausedLine('9:00 AM', 'will be'), true]);
     page.live.board = dropBoard(at, '2026-12-21T14:00:00Z');
     page.live.status = [{ ...held(), pause: { ...PAUSED, to: '2026-12-21T09:00' } }];
-    await shows('its beginning', () => page.every(5000), [pausedLine('09:00'), true]);
+    await shows('its beginning', () => page.every(5000), [pausedLine('9:00 AM'), true]);
     // It runs out while the bot does not answer, so that no board says so: the page knows by the clock.
     page.live.boardFails = true;
     page.live.now = Date.parse('2026-12-21T14:00:00Z');
@@ -802,7 +812,7 @@ test('the empty list says how to add one', async () => {
 });
 
 test('Pause all offers three choices and shows the bot\'s own words, and while a pause holds it resumes', async () => {
-  for (const [id, label] of [['pause-1h', '1 hour'], ['pause-7am', 'Until 7 am'], ['pause-inf', 'Until I resume']]) {
+  for (const [id, label] of [['pause-1h', '1 hour'], ['pause-7am', 'Until 7 AM'], ['pause-inf', 'Until I resume']]) {
     assert.match(html, new RegExp(`<button id="${id}"[^>]*>${label}</button>`));
   }
   const page = await runPage(baseRules(), { status: [st('eightysix')],
@@ -977,7 +987,7 @@ test('a status request that hangs at load stops neither the clock nor the other 
   assert.equal(page.$('watch-count').textContent, 'Watching 1 of 1');
   page.live.now += 1000;
   await page.every(1000);
-  assert.equal(page.$('clock').textContent, '10:00:06');
+  assert.equal(page.$('clock').textContent, '10:00:06 AM');
   const before = page.calls.length;
   await page.every(60000);
   assert.deepEqual(page.calls.slice(before).map(c => c.url.split('?')[0]).sort(), ['/api/board', '/api/events', '/api/report']);
@@ -1204,19 +1214,28 @@ test('the page shows times in the zone it was served with', async () => {
   const tokyo = await runPage(baseRules(), { zone: 'Asia/Tokyo', status });
   await settle();
   assert.equal(lastCheck(tokyo)[0], 'Last check: ');
-  assert.match(lastCheck(tokyo)[1], /^Tue,? 10\/13,? 00:17$/);
+  assert.match(lastCheck(tokyo)[1], /^Tue 10\/13 12:17 AM$/);
   const ny = await runPage(baseRules(), { status });
   await settle();
-  assert.match(lastCheck(ny)[1], /^Mon,? 10\/12,? 11:17$/);
+  assert.match(lastCheck(ny)[1], /^Mon 10\/12 11:17 AM$/);
   // The template names no zone of its own (the server fills the zone in).
   assert.doesNotMatch(html, /America\/New_York|New York time/);
+});
+
+test("the report's bars are named by the hour, and start at one line whatever the hour", async () => {
+  const page = await runPage(baseRules(), { report: { ticks: 9, appearances: 6, byHour: { '09': 3, 12: 1, 22: 2 }, byOffset: {} } });
+  await settle();
+  const rows = allByClass(page.$('report'), 'row');
+  assert.deepEqual(rows.map(r => [r.children[0].textContent, r.children[0].attrs.translate, r.children[2].textContent]),
+    [['9 AM', 'no', '3'], ['12 PM', 'no', '1'], ['10 PM', 'no', '2']]);
+  assert.match(html, /\n#report \.row > :first-child \{ min-width: 44px; \}/);
 });
 
 test("the report's opening times show the local field", async () => {
   const page = await runPage(baseRules(), { report: { ticks: 2, appearances: 0, byHour: {}, byOffset: {},
     opens: [{ at: '2026-10-13T14:00:04Z', local: '2026-10-13 23:00', horizon: '2026-11-12' }] } });
   await settle();
-  assert.ok(page.$('report').children.some(c => c.textContent === 'New dates opened at: 2026-10-13 23:00 (through 2026-11-12)'));
+  assert.ok(page.$('report').children.some(c => c.textContent === 'New dates opened at: Tue 10/13 11:00 PM (through Thu 11/12)'));
 });
 
 // What waits for an answer is a ticket of 01 Next drop, and a tap on its buttons answers it through the API.
@@ -1318,7 +1337,7 @@ test('the other tickets say Table found, Link sent and Booked', async () => {
   const page = await runPage(listOf(EIGHTYSIX, PRESETS.carbone), { now, events, status });
   const tickets = ticketsOf(page);
   assert.deepEqual(tickets.map(t => byClass(t, 'stamp').textContent), ['Table found', 'Link sent', 'Booked']);
-  assert.deepEqual(tickets.map(t => byClass(t, 'when').textContent), ['09:41', '09:20', 'Dec 14']);
+  assert.deepEqual(tickets.map(t => byClass(t, 'when').textContent), ['9:41 AM', '9:20 AM', 'Dec 14']);
   assert.deepEqual(tickets.map(t => byClass(t, 'ticket-slot').textContent),
     ['Sat, Dec 26 · 7:30 PM · 2 people', 'Sun, Dec 27 · 8:00 PM · 4 people', 'Mon, Dec 28 · 6:00 PM · 2 people']);
   assert.deepEqual(tickets.flatMap(buttonsIn), []);
@@ -2256,7 +2275,7 @@ test('on Resy nothing on the page says that the bot holds the table', async () =
     const p = await runPage(listOf(EIGHTYSIX, PRESETS.carbone), { now: TODAY, status });
     const row = rowsOf(p).find(r => byClass(r, 'name').textContent === NAMES[id]);
     await openFor(p, NAMES[id]);
-    return [byClass(row, 'tag').textContent, allByClass(p.$('status'), 'pill')[0].textContent, textOf(p.$('status')).match(/([A-Z][a-z]+ [a-z]+): 2026-12-26/)?.[1] ?? null];
+    return [byClass(row, 'tag').textContent, allByClass(p.$('status'), 'pill')[0].textContent, textOf(p.$('status')).match(/([A-Z][a-z]+ [a-z]+): Sat 12\/26 7:30 PM/)?.[1] ?? null];
   };
   const waits = { awaiting: { holdId: 'h5', slot: hold.slot, deadline: '2026-12-21T15:04:40Z', choices: ['confirm', 'cancel'] }, hold };
   assert.deepEqual(await wordsOf('carbone', waits), ['Waiting 4:40', 'Waiting', 'Booking window']);
@@ -2291,7 +2310,7 @@ test('a booking the bot is not sure of is never called booked: its ticket, in fr
   const tag = () => byClass(rowsOf(page)[1], 'tag').textContent;
   assert.equal(tag(), 'Check booking');
   await openFor(page, 'Carbone');
-  const status = () => [allByClass(page.$('status'), 'pill')[0].textContent, textOf(page.$('status')).match(/([\w ]+): 2026-12-26 19:00/)?.[1]];
+  const status = () => [allByClass(page.$('status'), 'pill')[0].textContent, textOf(page.$('status')).match(/([\w ]+): Sat 12\/26 7:00 PM/)?.[1]];
   assert.deepEqual(status(), ['Check booking', 'Check booking']);
   page.$('panel-close').onclick();
   // Behind the front one it shows nothing else of the booking, so it is drawn again when only that changes.
@@ -2715,11 +2734,11 @@ test('the tables of the panel and of Settings write a range of times or dates wi
   const page = await runPage({ ...listOf({ ...EIGHTYSIX, wants, rules: ruled }), pauses }, { now: TODAY });
   await openFor(page, 'The Eighty Six');
   const table = id => page.$(id).children.map(tr => tr.children.slice(0, -1).map(textOf)); // without its Delete
-  assert.deepEqual(table('wants'), [['Fri Sat', '18:00–21:00'], ['Sun', 'All day']]);
-  assert.deepEqual(table('rules').map(row => row.slice(0, 3)), [['Auto-book', '2026-12-24 – 2026-12-26', '19:00–20:00'], ['Exclude', '2027-01-01', 'All day']]);
+  assert.deepEqual(table('wants'), [['Fri Sat', '6:00–9:00 PM'], ['Sun', 'All day']]);
+  assert.deepEqual(table('rules').map(row => row.slice(0, 3)), [['Auto-book', '2026-12-24 – 2026-12-26', '7:00–8:00 PM'], ['Exclude', '2027-01-01', 'All day']]);
   page.$('panel-close').onclick();
   page.$('settings-open').onclick();
-  assert.deepEqual(table('pauses'), [['2026-12-24 18:00 – 2026-12-25 07:00', 'Dashboard'], ['2026-12-28 09:00 until you resume', 'Telegram']]);
+  assert.deepEqual(table('pauses'), [['Thu 12/24 6:00 PM – Fri 12/25 7:00 AM', 'Dashboard'], ['Mon 12/28 9:00 AM until you resume', 'Telegram']]);
   assert.doesNotMatch(html, / ~ /);
 });
 
@@ -3040,7 +3059,7 @@ test('a time and a number of days are saved at once for the restaurant shown, an
   await answerRelease(page, '10:00', '30');
   assert.deepEqual(page.tries.map(t => t.rev), ['rev0']);
   assert.deepEqual(page.puts[0].body.restaurants, [EIGHTYSIX, boardModule.withRelease(PASTED, '10:00', 30)]);
-  assert.equal(questionLine(page), 'Saved. Once you switch it on in the list, the bot checks often around 10:00 AM (09:58 to 10:05), when tables for Wed, Jan 20 come out.');
+  assert.equal(questionLine(page), 'Saved. Once you switch it on in the list, the bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Wed, Jan 20 come out.');
   assert.deepEqual([questionShows(page), scheduleShows(page)], [['10:00', '30'], ['30', '09:58-10:05', '']]);
   assert.deepEqual([page.$('toast').textContent, page.$('toast').classList.contains('show')], ['', false]); // it would cover the line
   assert.equal(page.doc.activeElement, page.$('n-save'));
@@ -3053,7 +3072,7 @@ test('a time and a number of days are saved at once for the restaurant shown, an
 });
 
 test('Saved stands in the line until something is typed again or the panel is opened anew, and what follows it stays as it is', async () => {
-  const says = 'Once you switch it on in the list, the bot checks often around 10:00 AM (09:58 to 10:05), when tables for Wed, Jan 20 come out.';
+  const says = 'Once you switch it on in the list, the bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Wed, Jan 20 come out.';
   const goes = { 'the time': page => page.$('n-time').oninput(), 'the days': page => page.$('n-days').oninput() };
   for (const [what, type] of Object.entries(goes)) {
     const page = await pastedPage();
@@ -3097,11 +3116,11 @@ test('on DoorDash it fills in the dates to check as well', async () => {
   await answerRelease(page, '17:00', '14');
   assert.deepEqual(page.puts[0].body.restaurants[0].schedule.fastOffsetsDays, [14]);
   assert.deepEqual(scheduleShows(page), ['14', '16:58-17:05', '14']);
-  assert.equal(questionLine(page), 'Saved. The bot checks often around 5:00 PM (16:58 to 17:05), when tables for Mon, Jan 4 come out.');
+  assert.equal(questionLine(page), 'Saved. The bot checks often around 5:00 PM (4:58 to 5:05 PM), when tables for Mon, Jan 4 come out.');
   page.$('w-off').value = '7'; // changed below, the question follows
   await page.$('s-save').onclick();
   assert.deepEqual(questionShows(page), ['17:00', '7']);
-  assert.equal(questionLine(page), 'The bot checks often around 5:00 PM (16:58 to 17:05), when tables for Mon, Dec 28 come out.');
+  assert.equal(questionLine(page), 'The bot checks often around 5:00 PM (4:58 to 5:05 PM), when tables for Mon, Dec 28 come out.');
 });
 
 test('saving it keeps what is typed in the other fields of the panel, which Save settings then saves with it', async () => {
@@ -3292,7 +3311,7 @@ test("the bot's own refusal shows there too: the limit that restaurants with the
   await openFor(page, "Marrowby's");
   page.live.putReply = body => { const v = validateRules(body); return v.ok ? null : [400, { errors: v.errors }]; };
   await answerRelease(page, '10:00', '30');
-  assert.equal(questionNote(page), "Marrowby's, Carbone, Torrisi and Lilia put out new tables at about the same time. To watch them all from 09:58 on, the bot would have to check Resy 40 times a minute, and the limit is 30. Switch one of them off, or choose fewer party sizes.");
+  assert.equal(questionNote(page), "Marrowby's, Carbone, Torrisi and Lilia put out new tables at about the same time. To watch them all from 9:58 AM on, the bot would have to check Resy 40 times a minute, and the limit is 30. Switch one of them off, or choose fewer party sizes.");
   assert.deepEqual([page.puts, page.alerts, questionShows(page)], [[], [], ['10:00', '30']]);
   await answerRelease(page, '11:00', '30');
   assert.deepEqual([page.puts.length, questionNote(page)], [1, null]);
@@ -3388,15 +3407,15 @@ test('a restaurant with one release shows it in the two fields, and one with thr
   const page = await runPage(listOf(fromCatalog(catalogEntry('eightysix'), { enabled: true }), fromCatalog(catalogEntry('oresh'), { enabled: true }), PRESETS.carbone), { now: TODAY });
   await openFor(page, "Or'esh");
   assert.deepEqual([page.$('n-ask').hidden, questionShows(page)], [false, ['10:00', '7']]);
-  assert.equal(questionLine(page), 'The bot checks often around 10:00 AM (09:58 to 10:10), when tables for Mon, Dec 28 come out.');
+  assert.equal(questionLine(page), 'The bot checks often around 10:00 AM (9:58 to 10:10 AM), when tables for Mon, Dec 28 come out.');
   page.$('panel-close').onclick();
   await openFor(page, 'The Eighty Six');
   assert.deepEqual([page.$('n-ask').hidden, questionShows(page)], [true, ['', '']]);
-  assert.equal(questionLine(page), 'The Eighty Six puts out new tables at 09:00, 17:00 and 00:00, 14 days ahead. You can change that under Watching schedule.');
+  assert.equal(questionLine(page), 'The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead. You can change that under Watching schedule.');
   page.$('panel-close').onclick();
   await openFor(page, 'Carbone');
   assert.equal(page.$('n-ask').hidden, true);
-  assert.equal(questionLine(page), 'Carbone puts out new tables between 09:58 and 10:05 and between 11:50 and 12:02, 31 days ahead. You can change that under Watching schedule.');
+  assert.equal(questionLine(page), 'Carbone puts out new tables between 9:58 AM and 10:05 AM and between 11:50 AM and 12:02 PM, 31 days ahead. You can change that under Watching schedule.');
 });
 
 test('the line follows the switch at once, and the clock of the bot', async () => {
@@ -3405,10 +3424,10 @@ test('the line follows the switch at once, and the clock of the bot', async () =
   assert.match(line(), /^Once you switch it on in the list, the bot checks often/);
   const chip = chipsOf(page).find(c => byClass(c, 'name').textContent === "Marrowby's");
   await byClass(chip, 'sw').onclick();
-  assert.equal(line(), 'The bot checks often around 10:00 AM (09:58 to 10:05), when tables for Wed, Jan 20 come out.');
+  assert.equal(line(), 'The bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Wed, Jan 20 come out.');
   page.live.now = Date.parse('2026-12-21T15:05:00Z'); // 10:05 in New York: today's minutes are over
   await page.every(1000);
-  assert.equal(line(), 'The bot checks often around 10:00 AM (09:58 to 10:05), when tables for Thu, Jan 21 come out.');
+  assert.equal(line(), 'The bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Thu, Jan 21 come out.');
   const tokyo = await pastedPage(boardModule.withRelease(PASTED, '10:00', 30), { zone: 'Asia/Tokyo', city: 'Tokyo' }); // the 22nd there, 00:00
   assert.match(questionLine(tokyo), /when tables for Thu, Jan 21 come out\.$/);
 });
@@ -3422,7 +3441,7 @@ test('saving it leaves the answers of a waiting ticket awake', async () => {
     const before = waits();
     await answerRelease(page, '10:00', '30');
     await seconds(page, 2);
-    assert.equal(byClass(rowsOf(page)[1], 'num').textContent, '09:58'); // the list under it did change
+    assert.equal(byClass(rowsOf(page)[1], 'num').textContent, '9:58 AM'); // the list under it did change
     assert.deepEqual([answering(ticket), waits()], [true, before]);
   }
 });
@@ -3433,10 +3452,10 @@ test('in the list a restaurant without a release time says Not set, in words tha
   const shown = i => drops(i).map(n => n.textContent);
   const marked = i => drops(i)[0].attrs.translate;
   assert.deepEqual([shown(0), marked(0)], [['Not set', 'checked every 10 min'], 'yes']);
-  assert.deepEqual([shown(1), marked(1)], [['16:58', '14 days out'], 'no']);
+  assert.deepEqual([shown(1), marked(1)], [['4:58 PM', '14 days out'], 'no']);
   await openFor(page, "Marrowby's");
   await answerRelease(page, '12:00', '30');
-  assert.deepEqual([shown(0), marked(0)], [['11:58', '30 days out'], 'no']);
+  assert.deepEqual([shown(0), marked(0)], [['11:58 AM', '30 days out'], 'no']);
 });
 
 // The line under each name: the restaurant's cuisine and neighborhood, its own from the rules, or the built-in list's
@@ -3907,7 +3926,7 @@ test('the page writes only what has changed, so a translation stays as it is', a
   assert.deepEqual(page.swaps.slice(before), []);
   await page.every(60000); // and a minute's answers that say the same
   assert.deepEqual(page.swaps.slice(before), []);
-  assert.match(page.$('clock').textContent, /^10:00:2\d$/); // not that the clock stands still
+  assert.match(page.$('clock').textContent, /^10:00:2\d AM$/); // not that the clock stands still
 });
 
 test('no name of a restaurant and no time ever reaches a translator', async () => {
@@ -3962,7 +3981,7 @@ test('no name of a restaurant and no time ever reaches a translator', async () =
   page.$('panel-close').onclick();
   page.live.board = { ...page.live.board, pause: { until: '2026-12-22T12:00:00Z' }, nextDrop: { ...page.live.board.nextDrop, pause: { until: '2026-12-22T12:00:00Z' } } };
   await page.every(60000);
-  assert.match(page.$('drop-line').textContent, /^Zebra Ten« is next on Resy at »17:00«, but the bot is paused until Tue Dec 22 at »07:00«/);
+  assert.match(page.$('drop-line').textContent, /^Zebra Ten« is next on Resy at »5:00 PM«, but the bot is paused until Tue Dec 22 at »7:00 AM«/);
   assert.ok(page.swaps.length > 60, `the translator took ${page.swaps.length} texts`);
   assert.deepEqual([...new Set(page.swaps.filter(kept))], []);
   // The marks are where the names are: each is shown whole, in an element of its own.

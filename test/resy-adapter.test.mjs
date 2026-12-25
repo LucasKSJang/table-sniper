@@ -496,7 +496,7 @@ async function toldOf(count, { findStatus = () => 200, open = () => true, fast =
   const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t });
   const send = async (_kind, text) => {
     told[/The times could not be read/.test(text) ? 'unread' : 'timed'][check() - 1] += 1;
-    told.first[days.findIndex(d => text.includes(`${fmtDate(d)}.`) || text.includes(`${fmtDate(d)} 19:00`))] ??= check();
+    told.first[days.findIndex(d => text.includes(`${fmtDate(d)}.`) || text.includes(`${fmtDate(d)} 7:00 PM`))] ??= check();
     return {};
   };
   const machine = createMachine({ adapter, store, notifier: { send }, now: () => new Date(t), rand: () => 0.5 });

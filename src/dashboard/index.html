@@ -44,6 +44,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .live { width: 7px; height: 7px; border-radius: 999px; background: var(--amber); animation: pulse 1.8s ease-out infinite; }
 .clock-box { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; }
 .clock { font-family: var(--dot); font-weight: 800; font-size: 22px; letter-spacing: 1px; color: var(--amber); text-shadow: 0 0 18px var(--glow); }
+.at { white-space: nowrap; } /* a time in a sentence: '9:05 AM' stays on one line */
 .city { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .btn { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 15px; font-weight: 500; }
 .btn:hover { border-color: rgba(255,236,220,0.3); }
@@ -245,6 +246,7 @@ th { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: u
 .days label { white-space: nowrap; font-size: 14px; }
 .danger { color: var(--error); font-weight: 600; }
 .bar { height: 8px; border-radius: 4px; background: var(--amber); }
+#report .row > :first-child { min-width: 44px; }
 .hint { margin: 0 0 12px; padding: 10px 14px; border: 1px solid rgba(255,199,0,0.35); border-radius: 14px; color: var(--amber); font-size: 14px; line-height: 1.45; }
 .note { margin: 10px 0 0; color: var(--error); font-size: 14px; line-height: 1.45; white-space: pre-line; }
 .remove-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -285,6 +287,11 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 #toast.show { opacity: 1; }
 #toast.there { pointer-events: auto; } /* it takes the clicks on it, so none reaches what it covers: see closeNote */
 
+/* With the city under the clock, all of the header still fits on one line. */
+@media (max-width: 1100px) {
+  .clock-box { flex-direction: column; align-items: flex-start; gap: 0; }
+  .clock { line-height: 1.15; }
+}
 @media (max-width: 760px) {
   .wrap { padding-left: 20px; padding-right: 20px; }
   .nav { border-radius: 24px; }
@@ -303,6 +310,7 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
   .cols { display: none; }
   .watch-row { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "sw who drops" "sw state check"; row-gap: 6px; }
   .drops, .check { text-align: right; }
+  .drops .num { font-size: 18px; }
   .chip { width: 100%; justify-content: space-between; }
   .ticker-box { padding-left: 20px; }
   .side-card { padding: 20px 20px 32px; }
@@ -345,14 +353,14 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
         <span class="live-pill"><span class="live" aria-hidden="true"></span><span id="watch-count">Watching</span></span>
       </div>
       <div class="clock-box" title="All times are __ZONE_CITY__ time">
-        <span id="clock" class="clock" translate="no">--:--:--</span>
+        <span id="clock" class="clock" translate="no">--:--:-- --</span>
         <span id="zone-city" class="city">__ZONE_CITY__</span>
       </div>
       <div class="pause-wrap">
         <button id="pause-all" class="btn" aria-haspopup="true" aria-expanded="false" aria-controls="pause-menu">Pause all</button>
         <div id="pause-menu" class="menu" hidden>
           <button id="pause-1h">1 hour</button>
-          <button id="pause-7am">Until 7 am</button>
+          <button id="pause-7am">Until 7 AM</button>
           <button id="pause-inf">Until I resume</button>
         </div>
       </div>
@@ -636,7 +644,7 @@ function words(text, ...more) {
   const names = [...more, ...(rules?.restaurants ?? []).map(x => x.name), ...statuses.map(s => s.name)].filter(Boolean)
     .sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return String(text).split(new RegExp(`(${[...names, TIME].join('|')})`))
-    .flatMap((part, i) => (!part ? [] : i % 2 ? fixed(el('span', part)) : document.createTextNode(part)));
+    .flatMap((part, i) => (!part ? [] : i % 2 ? fixed(el('span', part, /^\d+:/.test(part) ? 'at' : '')) : document.createTextNode(part)));
 }
 function say(e, text) { if (isNew(e, text)) e.replaceChildren(...words(text)); }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -687,7 +695,6 @@ async function api(path, init = {}, extraHeaders = {}) {
     clearTimeout(timer);
   }
 }
-const fmt = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: TIME_ZONE, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '-';
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // Times: an instant is shown on the bot zone's clock, never the browser's. Slot dates and times are wall-clock strings
@@ -702,7 +709,7 @@ function zoneAt(ms) {
 }
 const todayStr = () => zoneAt(Date.now()).date;
 const pad2 = n => String(n).padStart(2, '0');
-const hmAt = iso => { const t = Date.parse(iso); return Number.isNaN(t) ? '' : zoneAt(t).hm; };
+const timeAt = iso => { const t = Date.parse(iso); return Number.isNaN(t) ? '' : B.clock12(zoneAt(t).hm); };
 function monthDayAt(iso) {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return '';
@@ -714,6 +721,10 @@ function dayParts(date) {
   const [y, m, d] = String(date).split('-').map(Number);
   return y && m && d ? { wd: new Date(Date.UTC(y, m - 1, d)).getUTCDay(), m, d } : null;
 }
+// 'Mon 10/26' and 'Mon 10/26 7:30 PM', as the chat writes them.
+const shortDay = date => { const p = dayParts(date); return p ? `${WEEKDAYS[p.wd]} ${p.m}/${p.d}` : String(date); };
+const shortWhen = (date, time) => `${shortDay(date)} ${B.clock12(time)}`;
+const fmt = iso => { if (!iso) return '-'; const { date, hm } = zoneAt(Date.parse(iso)); return shortWhen(date, hm); };
 const slotDay = date => { const p = dayParts(date); return p ? `${WEEKDAYS[p.wd]}, ${MONTHS[p.m - 1]} ${p.d}` : String(date); };
 const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 const people = n => (n === 1 ? '1 person' : `${n} people`);
@@ -1003,7 +1014,7 @@ function updateRows() {
     if (!x) continue;
     const s = statusOf(id);
     const windows = x.schedule?.fastWindows ?? [];
-    const next = drop?.id === id ? hms(Date.parse(drop.at) - now, '·') : windows.length ? nextStart(windows, now) : 'Not set';
+    const next = drop?.id === id ? hms(Date.parse(drop.at) - now, '·') : windows.length ? B.clock12(nextStart(windows, now)) : 'Not set';
     if (isNew(r.num, next)) {
       r.num.textContent = next;
       r.num.setAttribute('translate', windows.length ? 'no' : 'yes'); // a time is not for a translator, and these words are
@@ -1109,8 +1120,8 @@ function renderDrop() {
     const on = platformOf(d.id) ? ` on ${platformOf(d.id)}` : '';
     const day = start.date === todayStr() ? '' : ' tomorrow';
     const is = paused() && board.pause.until === off?.until ? 'is' : 'will be';
-    next = off ? ` is next${on}${day} at ${start.hm}, but the bot ${is} paused until ${pauseEnd(off.until)}, so it won't check for tables then.`
-      : ` is next${on}. The bot checks fast${day} from ${start.hm}${end ? ` to ${end}` : ''}, when its new tables are due, so you hear about them first.`;
+    next = off ? ` is next${on}${day} at ${B.clock12(start.hm)}, but the bot ${is} paused until ${pauseEnd(off.until)}, so it won't check for tables then.`
+      : ` is next${on}. The bot checks fast${day} from ${end ? B.clockRange(start.hm, end, ' to ') : B.clock12(start.hm)}, when its new tables are due, so you hear about them first.`;
   }
   const text = JSON.stringify([d?.name, about, next]);
   if (text !== dropText) {
@@ -1125,11 +1136,11 @@ function renderDrop() {
   else setText($('countdown'), '--:--:--');
   renderTickets(); // in the same task as the change, so no tap falls between a move and the answers' wait
 }
-// When a pause ends: '10:30', with its day in front when that is not today.
+// When a pause ends: '10:30 AM', with its day in front when that is not today.
 function pauseEnd(until) {
   if (until === null) return 'you resume it';
   const { date, hm } = zoneAt(Date.parse(until));
-  return date === todayStr() ? hm : `${B.fmtDay(date)} at ${hm}`;
+  return `${date === todayStr() ? '' : `${B.fmtDay(date)} at `}${B.clock12(hm)}`;
 }
 function tickDrop(now) {
   const d = board?.nextDrop;
@@ -1322,9 +1333,9 @@ function eventAt(t) {
 function ticketWhen(t, now) {
   const s = statusOf(t.restaurantId);
   if (t.kind === 'held') return s?.awaiting ? `${left(Date.parse(s.awaiting.deadline) - now)} left` : '';
-  if (t.kind === 'asked') return hmAt((s?.handoffs ?? []).find(h => h.holdId === t.holdId)?.at);
+  if (t.kind === 'asked') return timeAt((s?.handoffs ?? []).find(h => h.holdId === t.holdId)?.at);
   if (t.kind === 'booked') return monthDayAt(s?.booked?.at);
-  return hmAt(eventAt(t));
+  return timeAt(eventAt(t));
 }
 // An inert button takes no click and no focus; its handler checks too, where a browser has no inert.
 function answerButtons(t, awake) {
@@ -1656,7 +1667,7 @@ function renderPauses() {
   for (const p of rules.pauses) {
     const tr = el('tr');
     tr.append(
-      cell(`${p.from.replace('T', ' ')}${p.to ? ` – ${p.to.replace('T', ' ')}` : ' until you resume'}`),
+      cell(`${shortWhen(...p.from.split('T'))}${p.to ? ` – ${shortWhen(...p.to.split('T'))}` : ' until you resume'}`),
       el('td', { telegram: 'Telegram', discord: 'Discord' }[p.source] ?? 'Dashboard', 'muted'),
       deleteButton(() => save({ ...rules, pauses: rules.pauses.filter(z => z.id !== p.id) })));
     pb.append(tr);
@@ -1715,7 +1726,7 @@ function renderEditors() {
     const tr = el('tr');
     tr.append(
       el('td', DAY_ORDER.filter(d => w.days.includes(d)).map(d => DAY_NAMES[d]).join(' ')),
-      cell(w.timeFrom === null ? 'All day' : `${w.timeFrom}–${w.timeTo}`),
+      cell(w.timeFrom === null ? 'All day' : B.clockRange(w.timeFrom, w.timeTo)),
       deleteButton(() => openR() && save(withR(y => ({ ...y, wants: y.wants.filter((_, j) => j !== i) })))));
     wb.append(tr);
   });
@@ -1734,7 +1745,7 @@ function renderEditors() {
     tr.append(
       el('td', r.type === 'auto' ? 'Auto-book' : 'Exclude', r.type === 'auto' ? 'danger' : ''),
       el('td', r.dateFrom === r.dateTo ? r.dateFrom : `${r.dateFrom} – ${r.dateTo}`),
-      cell(r.timeFrom ? `${r.timeFrom}–${r.timeTo}` : 'All day'),
+      cell(r.timeFrom ? B.clockRange(r.timeFrom, r.timeTo) : 'All day'),
       el('td', r.type === 'auto' ? (r.maxChargeUsd === null ? 'No cap' : `$${r.maxChargeUsd}`) : '-'),
       el('td', r.note ?? ''),
       deleteButton(() => openR() && save(withR(y => ({ ...y, rules: y.rules.filter(z => z.id !== r.id) })))));
@@ -1802,9 +1813,9 @@ function renderStatusBox(list) {
   if (s.watchingLoggedOut) pills.push(['Not logged in · links keep coming', 'warn']);
   pills.push(s.testMode ? ['Test mode on', 'warn'] : ['Live mode', 'ok']);
   const lines = [['Last check', fmt(s.lastTickAt)], ['Next check', fmt(s.nextTickAt)]];
-  if (s.hold) lines.push([B.tableLabel(s), `${s.hold.slot.date} ${s.hold.slot.time} (until ${fmt(s.hold.expiresAt)})`]);
-  if (s.booked) lines.push([B.bookingLabel(s), `${s.booked.slot.date} ${s.booked.slot.time}`]);
-  if (s.pause) lines.push(['Paused', s.pause.to ? `until ${s.pause.to.replace('T', ' ')}` : 'until you resume']);
+  if (s.hold) lines.push([B.tableLabel(s), `${shortWhen(s.hold.slot.date, s.hold.slot.time)} (until ${fmt(s.hold.expiresAt)})`]);
+  if (s.booked) lines.push([B.bookingLabel(s), shortWhen(s.booked.slot.date, s.booked.slot.time)]);
+  if (s.pause) lines.push(['Paused', s.pause.to ? `until ${shortWhen(...s.pause.to.split('T'))}` : 'until you resume']);
   if (s.backoff) lines.push(['Backing off', `until ${fmt(s.backoff.until)} (${s.backoff.reason})`]);
   if (s.holdCooldownUntil) lines.push(['Hold cooldown', `until ${fmt(s.holdCooldownUntil)} (links only when a table opens)`]);
   if (s.lastError) {
@@ -2305,14 +2316,14 @@ async function loadReport() {
       const row = el('div', '', 'row');
       const bar = el('div', '', 'bar');
       bar.style.width = `${Math.round((240 * n) / max)}px`;
-      row.append(fixed(el('span', `${h}:00`, 'muted')), bar, el('span', String(n)));
+      row.append(fixed(el('span', B.clock12(`${h}:00`).replace(':00', ''), 'muted')), bar, el('span', String(n)));
       box.append(row);
     }
     const off = Object.entries(r.byOffset).map(([d, n]) => `${plural(Number(d), 'day', 'days')} ahead: ${n}`).join(' · ');
     if (off) box.append(el('div', `How far ahead: ${off}`));
     if (r.opens?.length) {
       const opened = el('div');
-      opened.append(...words(`New dates opened at: ${r.opens.map(o => `${o.local} (through ${o.horizon})`).join(' · ')}`));
+      opened.append(...words(`New dates opened at: ${r.opens.map(o => `${shortWhen(...o.local.split(' '))} (through ${shortDay(o.horizon)})`).join(' · ')}`));
       box.append(opened);
     }
   } catch (e) {
@@ -2323,7 +2334,7 @@ async function loadReport() {
 // check, and the date of the next release in an open panel.
 function tick() {
   const now = Date.now();
-  setText($('clock'), zoneAt(now).hms);
+  setText($('clock'), B.clock12(zoneAt(now).hms));
   renderOffline(now);
   tickDrop(now);
   renderPauseButton();
@@ -2374,7 +2385,6 @@ async function firstLoad() {
 
 renderDayPicker();
 $('zone-city').textContent = ZONE_CITY.toUpperCase();
-setText($('clock'), zoneAt(Date.now()).hms);
 import('/board.mjs').then(start, () => {
   $('offline').textContent = "The page couldn't load its code. Reload the page.";
   $('offline').hidden = false;

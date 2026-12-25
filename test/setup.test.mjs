@@ -216,9 +216,9 @@ test('the list says what each restaurant is, where it takes bookings and when it
   const { screen } = await setup(files(t), ['', '', 'yes']);
   const listed = screen.split('\n').filter(line => /^[ \d]\d\. .* · /.test(line));
   assert.equal(listed.length, 15);
-  assert.equal(listed[0], ' 1. The Eighty Six: Steakhouse · West Village, DoorDash at 08:58, 16:58, 23:58');
+  assert.equal(listed[0], ' 1. The Eighty Six: Steakhouse · West Village, DoorDash at 8:58 AM, 4:58 PM, 11:58 PM');
   assert.equal(listed[2], ' 3. The Corner Store: American · SoHo, DoorDash, no set release time');
-  assert.equal(listed[14], '15. Lilia: Italian · Williamsburg, Resy at 09:58');
+  assert.equal(listed[14], '15. Lilia: Italian · Williamsburg, Resy at 9:58 AM');
 });
 
 test('only numbers from the list choose restaurants, and an empty answer chooses none', async t => {
@@ -650,7 +650,7 @@ test('the summary says whether the list stays, is replaced or is new', async t =
   assert.match(kept.summary, /2 restaurants, 1 switched on/);
   assert.doesNotMatch(kept.summary, /\.bak|New York becomes/);
   const moved = await setup(files(t, { rules: OWN }), ['Europe/London', '', 'yes']);
-  assert.match(moved.summary, /09:00 in New York becomes 09:00 in London/, 'its times mean something else now');
+  assert.match(moved.summary, /9:00 AM in New York becomes 9:00 AM in London/, 'its times mean something else now');
   const replaced = await setup(files(t, { rules: OWN }), ['', 'no', '7', '', 'yes']);
   assert.match(replaced.summary, /replaced.*rules\.json\.bak/);
   const fresh = await setup(files(t), ['', '7', '', 'yes']);

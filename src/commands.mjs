@@ -45,7 +45,7 @@ export function createCommands({ store, fleet, now = () => new Date() }) {
       timeFrom: eve ? '18:00' : null, timeTo: eve ? '21:00' : null, maxChargeUsd: null, note: source };
     const v = store.writeRules(updateRestaurant(store.readRules(), rid, y => ({ ...y, rules: [...y.rules, rule] })), source);
     if (!v.ok) return `Could not save: ${v.errors.join(', ')}`;
-    const when = `${x.name}, ${fmtDate(date)}, ${eve ? '6–9 pm' : 'all day'}`;
+    const when = `${x.name}, ${fmtDate(date)}, ${eve ? '6–9 PM' : 'all day'}`;
     const waits = ruleWaits(x, ' on the dashboard');
     return waits ? `✅ The rule is saved for ${when}. ${waits}` : `✅ Auto-book is on for ${when}. In that window the bot books and pays without asking.`;
   }

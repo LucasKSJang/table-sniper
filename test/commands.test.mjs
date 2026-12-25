@@ -165,14 +165,14 @@ test('Add auto-book says that the bot books without asking only where it does, a
   };
   assert.deepEqual(await said({ testMode: false }), [
     'The Eighty Six: which date should be auto-booked? (The bot books and pays without asking.)',
-    '✅ Auto-book is on for The Eighty Six, Sat 10/24, 6–9 pm. In that window the bot books and pays without asking.',
+    '✅ Auto-book is on for The Eighty Six, Sat 10/24, 6–9 PM. In that window the bot books and pays without asking.',
     '✅ Auto-book is on for The Eighty Six, Sun 10/25, all day. In that window the bot books and pays without asking.']);
   const links = 'It starts to work when you switch The Eighty Six to Book under my rule on the dashboard.';
   const test = 'Test mode is on, so the bot stops just before the final button.';
   for (const [more, waits] of [[{ testMode: false, linkOnly: true }, links], [{ testMode: true, linkOnly: true }, links], [{ testMode: true }, test]]) {
     assert.deepEqual(await said(more), [
       'The Eighty Six: which date should be auto-booked?',
-      `✅ The rule is saved for The Eighty Six, Sat 10/24, 6–9 pm. ${waits}`,
+      `✅ The rule is saved for The Eighty Six, Sat 10/24, 6–9 PM. ${waits}`,
       `✅ The rule is saved for The Eighty Six, Sun 10/25, all day. ${waits}`]);
   }
 });
@@ -276,7 +276,7 @@ test('a pause from Telegram keeps the time zone', async () => {
 test('the pause reply names New York when the file names no zone', async () => {
   const { out, onUpdate } = setup();
   await onUpdate({ type: 'callback', id: 'c', data: 'pause:1h' });
-  assert.equal(out.at(-1).text, '⏸ Paused until 2026-10-12 13:00 (New York time).');
+  assert.equal(out.at(-1).text, '⏸ Paused until Mon 10/12 1:00 PM (New York time).');
 });
 
 test("in Tokyo the pause buttons and Resume use Tokyo's clock, and the reply says so", async t => {
@@ -287,7 +287,7 @@ test("in Tokyo the pause buttons and Resume use Tokyo's clock, and the reply say
   assert.deepEqual(store.readRules().pauses.map(p => [p.from, p.to]),
     [['2026-10-13T08:00', '2026-10-13T09:00'], ['2026-10-13T08:00', '2026-10-14T07:00']]);
   assert.deepEqual(out.filter(o => o.text?.startsWith('⏸')).map(o => o.text),
-    ['⏸ Paused until 2026-10-13 09:00 (Tokyo time).', '⏸ Paused until 2026-10-14 07:00 (Tokyo time).']);
+    ['⏸ Paused until Tue 10/13 9:00 AM (Tokyo time).', '⏸ Paused until Wed 10/14 7:00 AM (Tokyo time).']);
   await onUpdate({ type: 'message', text: 'Resume' });
   assert.deepEqual(store.readRules().pauses, []);
 });

@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { CATALOG, fromCatalog, startingRules } from './catalog.mjs';
 import { channelConfig } from './channels/index.mjs';
 import { canKeepFiles, loadEnv } from './env.mjs';
+import { clock12 } from './dashboard/board.mjs';
 import { CHANNEL_LABELS, hostFor } from './messages.mjs';
 import { ON_MAX, PLATFORMS, partySizesOf, timeZoneOf, validateRules } from './rules.mjs';
 import { createStore, withRetry } from './store.mjs';
@@ -118,7 +119,7 @@ const allOf = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 const oneOf = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 
 const catalogLine = (entry, i) => {
-  const times = entry.schedule.fastWindows.map(w => w.start).join(', ');
+  const times = entry.schedule.fastWindows.map(w => clock12(w.start)).join(', ');
   const where = `${PLATFORMS[entry.platform].label}${times ? ` at ${times}` : ', no set release time'}`;
   return `${String(i + 1).padStart(2)}. ${entry.name}: ${entry.about}, ${where}`;
 };
@@ -219,7 +220,7 @@ function restaurantLines({ list, zone, restaurants, apps }) {
     const lines = [`  Restaurants: your list stays as it is (${tally(list.restaurants)})`];
     const was = timeZoneOf(list);
     if (resolved(was) !== resolved(zone)) {
-      lines.push(`  Its times are not converted: 09:00 in ${zoneCity(was)} becomes 09:00 in ${zoneCity(zone)}.`);
+      lines.push(`  Its times are not converted: 9:00 AM in ${zoneCity(was)} becomes 9:00 AM in ${zoneCity(zone)}.`);
     }
     return lines;
   }

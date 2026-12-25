@@ -30,7 +30,7 @@ test('resumeAll drops only the active pauses and counts them', () => {
 });
 
 test('the words are the chat words', () => {
-  assert.equal(pauseText({ to: '2026-10-12T13:00' }, 'America/New_York'), '⏸ Paused until 2026-10-12 13:00 (New York time).');
+  assert.equal(pauseText({ to: '2026-10-12T13:00' }, 'America/New_York'), '⏸ Paused until Mon 10/12 1:00 PM (New York time).');
   assert.equal(pauseText({ to: null }), '⏸ Paused until you resume.');
   assert.equal(resumeText(2), '▶ Watching again.');
   assert.equal(resumeText(0), 'Nothing is paused right now.');

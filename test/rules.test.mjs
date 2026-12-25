@@ -69,7 +69,7 @@ test('two DoorDash restaurants together must stay under 40 calls a minute', () =
   r.restaurants.push({ ...structuredClone(r.restaurants[0]), id: 'other', name: 'Other' });
   const v = validateRules(r);
   assert.deepEqual(v.errors, [
-    'The Eighty Six and Other put out new tables at about the same time. To watch them all from 08:58 on, the bot would have to check DoorDash 80 times a minute, and the limit is 40. Switch one of them off, or choose fewer party sizes.',
+    'The Eighty Six and Other put out new tables at about the same time. To watch them all from 8:58 AM on, the bot would have to check DoorDash 80 times a minute, and the limit is 40. Switch one of them off, or choose fewer party sizes.',
   ]);
   r.restaurants[1].enabled = false;
   assert.equal(validateRules(r).ok, true);
@@ -111,7 +111,7 @@ test('Resy restaurants count against the shared limit only where their fast wind
   assert.deepEqual(validateRules(r).errors ?? [], []); // 10 calls a minute each, never at the same time
   r.restaurants = [resyAt('b', '09:58', '10:05'), resyAt('e', '09:58', '10:05'), resyAt('f', '10:00', '10:10'), resyAt('g', '10:01', '10:03')];
   assert.deepEqual(validateRules(r).errors, [
-    'b, e, f and g put out new tables at about the same time. To watch them all from 10:01 on, the bot would have to check Resy 40 times a minute, and the limit is 30. Switch one of them off, or choose fewer party sizes.',
+    'b, e, f and g put out new tables at about the same time. To watch them all from 10:01 AM on, the bot would have to check Resy 40 times a minute, and the limit is 30. Switch one of them off, or choose fewer party sizes.',
   ]);
   r.restaurants[3].enabled = false;
   assert.deepEqual(validateRules(r).errors ?? [], []); // three at 10:01 make 30, the limit itself
@@ -120,7 +120,7 @@ test('Resy restaurants count against the shared limit only where their fast wind
 test('fast windows across midnight overlap the ones just after it', () => {
   const r = base();
   r.restaurants = [resyAt('a', '23:58', '00:05'), resyAt('b', '23:58', '00:05'), resyAt('c', '23:59', '00:03'), resyAt('d', '00:02', '00:10')];
-  assert.match(validateRules(r).errors?.[0] ?? '', /^a, b, c and d put out new tables at about the same time\. To watch them all from 00:02 on, the bot would have to check Resy 40 times a minute,/);
+  assert.match(validateRules(r).errors?.[0] ?? '', /^a, b, c and d put out new tables at about the same time\. To watch them all from 12:02 AM on, the bot would have to check Resy 40 times a minute,/);
 });
 
 test('one restaurant over the limit by itself is told so, and not that others release at the same time', () => {

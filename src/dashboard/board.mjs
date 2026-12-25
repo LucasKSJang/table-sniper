@@ -196,11 +196,16 @@ export function fmtDay(date) {
   if (!y || !m || !d) return String(date);
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${MONTHS[m - 1]} ${d}`;
 }
-const fmtSlot = s => `${fmtDay(s.date)} at ${s.time} for ${s.partySize}`;
-// '19:30' as '7:30 PM'.
+const fmtSlot = s => `${fmtDay(s.date)} at ${clock12(s.time)} for ${s.partySize}`;
+// '19:30' as '7:30 PM', with its seconds where it has them. Whatever else it is given stays as it is.
 export function clock12(time) {
-  const [h, m] = String(time).split(':').map(Number);
-  return Number.isNaN(h) || Number.isNaN(m) ? String(time) : `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const [, h, rest] = /^(\d{1,2})(:\d{2}(?::\d{2})?)$/.exec(time) ?? [];
+  return h ? `${h % 12 || 12}${rest} ${h < 12 ? 'AM' : 'PM'}` : String(time);
+}
+// From one time to another: '9:58–10:05 AM', and '11:58 PM–12:05 AM' where noon or midnight lies between them.
+export function clockRange(from, to, between = '–') {
+  const [a, b] = [clock12(from), clock12(to)];
+  return `${from <= to && a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}${between}${b}`;
 }
 
 // The words before and after the restaurant's name.
@@ -345,15 +350,14 @@ export function releaseProblem(time, days) {
 // down that were changed as well, and counted.
 export const savedWithout = instead => `Saved, except for what you entered under "When new tables come out", because you also changed ${andList.format(instead)} further down. Enter it there again and press its Save button.`;
 // How things stand with it, in one or two sentences. platform: its label. now: { date, hm } on the bot's clock. Until its
-// minutes are over, the next release is today's. The time stands there as a person types it, so that PM for AM shows, and the
-// minutes as the list has them.
+// minutes are over, the next release is today's. The time stands there with AM or PM, so that one typed for the other shows.
 export function releaseLine(x, platform, now) {
   const windows = x.schedule.fastWindows;
   const release = releaseOf(x);
   if (release?.time === '') return `The bot doesn't know yet when ${nameOf(x)} puts out new tables. Its page on ${platform} often says so.`;
   if (!release) {
     const times = windows.map(releaseTime);
-    const when = times.every(Boolean) ? `at ${andList.format(times)}` : andList.format(windows.map(w => `between ${w.start} and ${w.end}`));
+    const when = times.every(Boolean) ? `at ${andList.format(times.map(t => clock12(t)))}` : andList.format(windows.map(w => `between ${clock12(w.start)} and ${clock12(w.end)}`));
     const days = releaseDays(x);
     const ahead = n => `${n} ${n === 1 ? 'day' : 'days'} ahead`;
     const says = `${nameOf(x)} puts out new tables ${when}, ${days === 0 ? 'for the same day' : ahead(days)}`;
@@ -367,5 +371,5 @@ export function releaseLine(x, platform, now) {
   const day = fmtDay(date).replace(' ', ', '); // "Thu, Jan 21", as on the tickets
   // The bot's own test for a date that is left out: wantsDay in src/rules.mjs.
   const leftOut = x.rules.some(r => r.type === 'exclude' && (r.timeFrom ?? null) === null && r.dateFrom <= date && date <= r.dateTo);
-  return `${x.enabled ? 'The' : 'Once you switch it on in the list, the'} bot checks often around ${clock12(release.time)} (${w.start} to ${w.end}), when tables for ${day} come out.${leftOut ? ' An Exclude rule leaves that date out.' : ''}`;
+  return `${x.enabled ? 'The' : 'Once you switch it on in the list, the'} bot checks often around ${clock12(release.time)} (${clockRange(w.start, w.end, ' to ')}), when tables for ${day} come out.${leftOut ? ' An Exclude rule leaves that date out.' : ''}`;
 }

@@ -1,5 +1,5 @@
 import { zonedParts, addDays } from './time.mjs';
-import { phaseWord, tableLabel, bookingLabel } from './dashboard/board.mjs';
+import { phaseWord, tableLabel, bookingLabel, clock12, clockRange } from './dashboard/board.mjs';
 
 // Everything the bot says is in English; times are in the bot's time zone.
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -15,12 +15,14 @@ export const hostFor = platform => (platform === 'darwin'
   : { computer: 'computer', start: 'start.bat', window: 'console window', search: 'Press the Windows key, type table sniper and press Enter.' });
 export const HOST = hostFor(process.platform);
 
-export const fmtSlot = s => `${fmtDate(s.date)} ${s.time} · for ${s.partySize}`;
+// 'Mon 10/26 7:30 PM', from the date and the time that a slot, a rule or a pause has.
+export const fmtWhen = (date, time) => `${fmtDate(date)} ${clock12(time)}`;
+export const fmtSlot = s => `${fmtWhen(s.date, s.time)} · for ${s.partySize}`;
 const fmtUsd = n => `$${n.toFixed(2)}`;
 export function fmtZoned(iso) {
   if (!iso) return '-';
   const p = zonedParts(new Date(iso));
-  return `${fmtDate(p.dateStr)} ${p.timeStr}`;
+  return fmtWhen(p.dateStr, p.timeStr);
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const policyLine = text => (text ? `Policy: ${text.slice(0, 400)}` : null); // null when the platform gives none
@@ -100,7 +102,7 @@ export const msg = {
     : `⚠ ${label}'s booking window keeps asking for a login, but the login check says you are logged in. Meanwhile the bot cannot hold tables and only sends links. In the bot's Chrome, in the regular window, not the incognito one, log out of your ${label} account and log in again.`),
   challenge: until => `🧩 A puzzle check or a block page appeared. The bot does not solve it and has stopped. It tries again at ${until}.`,
   blocked: (status, until, label = 'DoorDash') => `⛔ ${label} refused the bot's requests (HTTP ${status}). It rests until ${until} and then tries again, more slowly.`,
-  missed: (w, host = HOST) => `😴 The ${host.computer} was asleep, so the ${w.start}–${w.end} fast watching was missed.`,
+  missed: (w, host = HOST) => `😴 The ${host.computer} was asleep, so the ${clockRange(w.start, w.end)} fast watching was missed.`,
   chromeDown: (host = HOST) => `🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Open Table Sniper on the ${host.computer} again.`,
   chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, then open Table Sniper on the ${host.computer} again.`,
   loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, open Table Sniper on the ${host.computer}.`,
@@ -136,7 +138,7 @@ export const msg = {
     return `🍽 A table for ${forWhom} opened up on ${fmtDate(date)}. The times could not be read.\nCheck it: ${url}`;
   },
   dashpassOnly: (date, partySize, times, count, url) =>
-    `🍽 Table open: ${fmtDate(date)}${times.length ? ` ${times.join(', ')}` : ''} · for ${partySize} (${plural(count, 'table', 'tables')}, DashPass members only). If you have DashPass, book it in the app now.\nCheck it: ${url}`,
+    `🍽 Table open: ${fmtDate(date)}${times.length ? ` ${times.map(t => clock12(t)).join(', ')}` : ''} · for ${partySize} (${plural(count, 'table', 'tables')}, DashPass members only). If you have DashPass, book it in the app now.\nCheck it: ${url}`,
   slotsUnread: (date, partySize, count, url) =>
     `👀 DoorDash shows ${plural(count, 'table', 'tables')} for ${partySize} on ${fmtDate(date)}, but the bot could not read ${count === 1 ? 'it' : 'them'}. Please check yourself.\nCheck it: ${url}`,
   // Sent the moment the bot starts holding a slot, with the link, so that the person can book it in their own browser
@@ -155,8 +157,8 @@ export const msg = {
   },
   handoff: (slot, url) => `📱 Please book it yourself: ${fmtSlot(slot)}\n${url}\nThe bot closes its booking window and keeps watching. Once you have booked, tap [I booked it] so the bot does not book it again.`,
   // 2026-12-05: a booking locks its restaurant only until its day has passed.
-  bookedOver: slot => `🔓 The booking date ${fmtDate(slot.date)} ${slot.time} has passed, so watching resumes.`,
-  bookedHeld: slot => `🔒 The booking date ${fmtDate(slot.date)} ${slot.time} has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.`,
+  bookedOver: slot => `🔓 The booking date ${fmtWhen(slot.date, slot.time)} has passed, so watching resumes.`,
+  bookedHeld: slot => `🔒 The booking date ${fmtWhen(slot.date, slot.time)} has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.`,
   manualBooked: slot => `🔒 Recorded that you booked it yourself: ${fmtSlot(slot)}\nWatching has stopped, and it resumes after the booked date. To resume sooner, press 'Forget this booking' on the dashboard.`,
   captcha: (slot, url, label = 'Resy') => `🧩 ${label} put a robot check on booking this restaurant. The bot does not solve it: ${fmtSlot(slot)}\nBook it yourself: ${url}\nFor the next 30 minutes the bot only sends links when tables open up.`,
   alreadyBooked: slot => `⚠ Not confirmed, because a booking is already recorded: ${fmtSlot(slot)}`,
@@ -173,9 +175,9 @@ export function statusText(s) {
     s.watchingLoggedOut ? 'Login: not logged in (links keep coming)' : null,
     `Last check: ${fmtZoned(s.lastTickAt)}`,
     s.nextTickAt ? `Next check: ${fmtZoned(s.nextTickAt)}` : null,
-    s.hold ? `${tableLabel(s)}: ${fmtDate(s.hold.slot.date)} ${s.hold.slot.time} (until ${fmtZoned(s.hold.expiresAt)})` : null,
-    s.booked ? `${bookingLabel(s)}: ${fmtDate(s.booked.slot.date)} ${s.booked.slot.time}` : null,
-    s.pause ? `Paused: ${s.pause.to ? `until ${s.pause.to.replace('T', ' ')}` : 'until you resume'}` : null,
+    s.hold ? `${tableLabel(s)}: ${fmtWhen(s.hold.slot.date, s.hold.slot.time)} (until ${fmtZoned(s.hold.expiresAt)})` : null,
+    s.booked ? `${bookingLabel(s)}: ${fmtWhen(s.booked.slot.date, s.booked.slot.time)}` : null,
+    s.pause ? `Paused: ${s.pause.to ? `until ${fmtWhen(...s.pause.to.split('T'))}` : 'until you resume'}` : null,
     s.backoff ? `Backing off: until ${fmtZoned(s.backoff.until)} (${s.backoff.reason})` : null,
     s.holdCooldownUntil ? `Hold cooldown: until ${fmtZoned(s.holdCooldownUntil)} (links only when a table opens)` : null,
     s.lastError ? `Last error: ${s.lastError}${s.lastErrorAt ? `, ${fmtZoned(s.lastErrorAt)}` : ''}${s.lastErrorAt && s.lastOkAt > s.lastErrorAt ? ' (working again since)' : ''}` : null,
@@ -196,7 +198,7 @@ export const MENU = [
 export function pauseButtons() {
   return [
     [{ label: '1 hour', action: 'pause:1h' }],
-    [{ label: 'Until 7 am', action: 'pause:7am' }],
+    [{ label: 'Until 7 AM', action: 'pause:7am' }],
     [{ label: 'Until I resume', action: 'pause:inf' }],
   ];
 }
@@ -218,7 +220,7 @@ export function datePickerButtons(today, daysAhead, rid) {
 export function timePickerButtons(date, rid) {
   return [[
     { label: 'All day', action: `auto:t:${rid}:${date}:all` },
-    { label: 'Evening 6–9 pm', action: `auto:t:${rid}:${date}:eve` },
+    { label: 'Evening 6–9 PM', action: `auto:t:${rid}:${date}:eve` },
   ]];
 }
 

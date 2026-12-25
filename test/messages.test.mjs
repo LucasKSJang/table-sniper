@@ -13,7 +13,7 @@ test('approvalMessage shows slot, charge, policy, countdown and buttons bound to
     checkout: { chargeNowUsd: 0, requireCard: true, seating: 'Dining Room', policyText: '$50 pp no-show fee' },
     deadline: 1_125_000, now: 1_000_000, testMode: false,
   });
-  assert.match(m.text, /Mon 10\/26 19:00 · for 2/);
+  assert.match(m.text, /Mon 10\/26 7:00 PM · for 2/);
   assert.match(m.text, /Charge now: none \(a card is required as a guarantee\)/);
   assert.match(m.text, /\$50 pp no-show fee/);
   assert.match(m.text, /2 min 5 s/);
@@ -45,7 +45,8 @@ test('restaurant picker, time picker, pause keyboard and menu carry their labels
   assert.deepEqual(r.flat().map(b => [b.label, b.action]), [['The Eighty Six', 'auto:r:eightysix'], ['Carbone', 'auto:r:carbone']]);
   assert.deepEqual(timePickerButtons('2026-10-24', 'carbone').flat().map(b => b.action),
     ['auto:t:carbone:2026-10-24:all', 'auto:t:carbone:2026-10-24:eve']);
-  assert.deepEqual(pauseButtons().flat().map(b => b.action), ['pause:1h', 'pause:7am', 'pause:inf']);
+  assert.deepEqual(timePickerButtons('2026-10-24', 'carbone').flat().map(b => b.label), ['All day', 'Evening 6–9 PM']);
+  assert.deepEqual(pauseButtons().flat().map(b => [b.label, b.action]), [['1 hour', 'pause:1h'], ['Until 7 AM', 'pause:7am'], ['Until I resume', 'pause:inf']]);
   assert.deepEqual(MENU.flat().map(c => c.label), ['Status', 'Pause', 'Resume', 'Add auto-book']);
   assert.deepEqual(MENU.flat().map(c => c.name), ['status', 'pause', 'resume', 'add-auto-book']);
   for (const c of MENU.flat()) {
@@ -60,7 +61,7 @@ test('statusText summarises the bot in English with ET times', () => {
   assert.match(t, /The Eighty Six/);
   assert.match(t, /Status: Watching/);
   assert.match(t, /Test mode: on/);
-  assert.match(t, /Mon 10\/12 09:00/);
+  assert.match(t, /Mon 10\/12 9:00 AM/);
 });
 
 // A restaurant can be set to links only: the bot watches there, and the user books.
@@ -105,7 +106,7 @@ test('refused and slot alerts carry the slot and the direct link', () => {
   const s = { date: '2026-10-26', time: '19:00', partySize: 2 };
   assert.match(msgs.refused(s, 'https://x/y'), /refused/);
   assert.match(msgs.refused(s, 'https://x/y'), /https:\/\/x\/y/);
-  assert.match(msgs.slotAlert(s, 'https://x/y'), /Mon 10\/26 19:00 · for 2[\s\S]*https:\/\/x\/y/);
+  assert.match(msgs.slotAlert(s, 'https://x/y'), /Mon 10\/26 7:00 PM · for 2[\s\S]*https:\/\/x\/y/);
 });
 
 // Resy holds nothing, and a booking whose result the bot could not read may be none: the chat says what the dashboard says.
@@ -115,20 +116,20 @@ test('statusText never says that a Resy table is held, nor that a booking the bo
     hold: { id: 'h1', slot, expiresAt: '2026-12-21T15:05:00Z' }, booked: null, backoff: null, lastError: null, pause: null, ...more })
     .split('\n').filter(l => /^(Status|Held table|Booking window|Booked|Check booking): /.test(l));
   const awaiting = { holdId: 'h1', slot, deadline: '2026-12-21T15:04:40Z', choices: ['confirm', 'cancel'] };
-  const until = 'Sat 12/26 19:30 (until Mon 12/21 10:05)';
+  const until = 'Sat 12/26 7:30 PM (until Mon 12/21 10:05 AM)';
   assert.deepEqual(said({}), ['Status: Working on it', `Booking window: ${until}`]);
   assert.deepEqual(said({ awaiting }), ['Status: Waiting', `Booking window: ${until}`]);
   for (const more of [{}, { awaiting }]) assert.deepEqual(said({ ...more, platform: 'doordash' }), ['Status: Holding a table', `Held table: ${until}`]);
   const booked = { at: '2026-12-20T15:00:00Z', slot, reservationId: null, via: 'auto' };
-  assert.deepEqual(said({ hold: null, phase: 'booked', booked }), ['Status: Booked', 'Booked: Sat 12/26 19:30']);
-  assert.deepEqual(said({ hold: null, phase: 'booked', booked: { ...booked, uncertain: true } }), ['Status: Check booking', 'Check booking: Sat 12/26 19:30']);
-  assert.deepEqual(said({ hold: null, phase: 'disabled', booked: { ...booked, uncertain: true } }), ['Status: Off', 'Check booking: Sat 12/26 19:30']);
+  assert.deepEqual(said({ hold: null, phase: 'booked', booked }), ['Status: Booked', 'Booked: Sat 12/26 7:30 PM']);
+  assert.deepEqual(said({ hold: null, phase: 'booked', booked: { ...booked, uncertain: true } }), ['Status: Check booking', 'Check booking: Sat 12/26 7:30 PM']);
+  assert.deepEqual(said({ hold: null, phase: 'disabled', booked: { ...booked, uncertain: true } }), ['Status: Off', 'Check booking: Sat 12/26 7:30 PM']);
 });
 
 test('statusText says when holds are cooling down after a refusal', () => {
   const t = statusText({ phase: 'watching', testMode: false, target: 'The Eighty Six', lastTickAt: null, nextTickAt: null,
     hold: null, booked: null, backoff: null, lastError: null, pause: null, holdCooldownUntil: '2026-10-12T16:30:00.000Z' });
-  assert.match(t, /Hold cooldown: until Mon 10\/12 12:30/);
+  assert.match(t, /Hold cooldown: until Mon 10\/12 12:30 PM/);
 });
 
 // These alerts say what happened and what to do.
@@ -147,8 +148,8 @@ test('uncertain, holdError, releaseFailed and testStop messages say what to do',
 test('link messages count their tables in words that agree', () => {
   assert.match(msgs.slotsUnread('2026-10-26', 2, 1, 'u'), /DoorDash shows 1 table for 2 on Mon 10\/26, but the bot could not read it\./);
   assert.match(msgs.slotsUnread('2026-10-26', 2, 3, 'u'), /3 tables for 2 on Mon 10\/26, but the bot could not read them\./);
-  assert.match(msgs.dashpassOnly('2026-10-26', 2, ['21:15'], 1, 'u'), /21:15 · for 2 \(1 table, DashPass members only\)/);
-  assert.match(msgs.dashpassOnly('2026-10-26', 2, ['20:45', '21:00'], 2, 'u'), /\(2 tables, DashPass members only\)/);
+  assert.match(msgs.dashpassOnly('2026-10-26', 2, ['21:15'], 1, 'u'), /Mon 10\/26 9:15 PM · for 2 \(1 table, DashPass members only\)/);
+  assert.match(msgs.dashpassOnly('2026-10-26', 2, ['20:45', '21:00'], 2, 'u'), /Mon 10\/26 8:45 PM, 9:00 PM · for 2 \(2 tables, DashPass members only\)/);
 });
 
 // The approval an auto rule falls back to is [✅ Confirm] on DoorDash but [✅ Bot books it] on Resy.
@@ -202,7 +203,7 @@ test('the approval message says to cancel if the user already booked through the
 test('platform-specific alerts name the platform', () => {
   const s = { date: '2026-10-26', time: '19:00', partySize: 2 };
   assert.match(msgs.login('Resy'), /logged out of Resy/);
-  assert.match(msgs.blocked(429, 'Mon 10/26 10:00', 'Resy'), /Resy refused the bot's requests \(HTTP 429\)/);
+  assert.match(msgs.blocked(429, 'Mon 10/26 10:00 AM', 'Resy'), /Resy refused the bot's requests \(HTTP 429\)/);
   assert.match(msgs.booked(s, 'approve', 'Resy'), /cancel it yourself on Resy/);
   assert.match(msgs.uncertain(s, 'https://x', 'Resy'), /reservations in the Resy app/);
   assert.match(msgs.refused(s, 'https://x', 'Resy'), /Resy refused the bot's hold/);
@@ -230,8 +231,8 @@ test('the start message names the restaurants switched on and counts the rest in
 test('statusText gives the last error its time, and says when checks went fine after it', () => {
   const s = { phase: 'watching', testMode: false, target: 'Carbone', lastTickAt: null, nextTickAt: null, hold: null, booked: null,
     backoff: null, pause: null, lastError: 'Table search failed (HTTP 0)', lastErrorAt: '2026-11-20T15:00:00.000Z', lastOkAt: '2026-11-20T15:01:00.000Z' };
-  assert.match(statusText(s), /Last error: Table search failed \(HTTP 0\), Fri 11\/20 10:00 \(working again since\)/);
-  assert.match(statusText({ ...s, lastOkAt: '2026-11-20T14:59:00.000Z' }), /Last error: Table search failed \(HTTP 0\), Fri 11\/20 10:00$/m);
+  assert.match(statusText(s), /Last error: Table search failed \(HTTP 0\), Fri 11\/20 10:00 AM \(working again since\)/);
+  assert.match(statusText({ ...s, lastOkAt: '2026-11-20T14:59:00.000Z' }), /Last error: Table search failed \(HTTP 0\), Fri 11\/20 10:00 AM$/m);
 });
 
 // A Resy date whose times could not be read still gets a link.
@@ -262,7 +263,7 @@ test('approvalMessage without a real hold says nothing is secured and offers thr
 
 test('the hand-off message carries the link and the two follow-up buttons', () => {
   const text = msgs.handoff({ date: '2026-10-21', time: '19:00', partySize: 2 }, 'https://resy.com/cities/new-york-ny/venues/carbone?date=2026-10-21&seats=2');
-  assert.match(text, /Wed 10\/21 19:00 · for 2/);
+  assert.match(text, /Wed 10\/21 7:00 PM · for 2/);
   assert.match(text, /https:\/\/resy\.com\/cities\/new-york-ny\/venues\/carbone\?date=2026-10-21&seats=2/);
   assert.match(text, /\[I booked it\]/);
   assert.deepEqual(handoffButtons('h-1')[0].map(b => [b.label, b.action]), [['I booked it', 'did:h-1'], ["I didn't", 'didnt:h-1']]);
@@ -291,7 +292,7 @@ test('on a hand-off platform the approval tells a user who booked from the link 
 // A restaurant whose auto rules still run stays locked after its booked day.
 test('bookedHeld says why the restaurant stays locked and how to unlock it', () => {
   assert.equal(msgs.bookedHeld({ date: '2026-11-20', time: '19:00', partySize: 2 }),
-    "🔒 The booking date Fri 11/20 19:00 has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.");
+    "🔒 The booking date Fri 11/20 7:00 PM has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.");
 });
 
 test('the lock messages say watching comes back by itself after the booked day', () => {
@@ -325,7 +326,7 @@ test('alerts that send the user to the computer say what to open there', () => {
   assert.match(msgs.crashed(hostFor('win32')), /Check its console window on the computer\.$/);
   assert.equal(msgs.badSetting('TS_CDP_PORT must be a port number from 1024 to 65535', mac),
     '💥 The bot cannot start: TS_CDP_PORT must be a port number from 1024 to 65535. Put that right on the computer, then open Table Sniper again. Settings come from .env or from environment variables.');
-  assert.equal(msgs.missed({ start: '09:58', end: '10:05' }, mac), '😴 The computer was asleep, so the 09:58–10:05 fast watching was missed.');
+  assert.equal(msgs.missed({ start: '09:58', end: '10:05' }, mac), '😴 The computer was asleep, so the 9:58–10:05 AM fast watching was missed.');
   assert.equal(msgs.answerOnDashboard(mac), 'To answer, open the dashboard on the computer the bot runs on.');
   assert.equal(msgs.chromeDown(), msgs.chromeDown(hostFor(process.platform)));
 });
@@ -335,9 +336,9 @@ test("statusText and fmtZoned show the zone's wall clock", t => {
   t.after(() => setTimeZone(DEFAULT_TIME_ZONE));
   const s = statusText({ phase: 'watching', testMode: true, target: 'The Eighty Six', lastTickAt: '2026-10-12T13:00:00.000Z', nextTickAt: null,
     hold: null, booked: null, backoff: { until: '2026-10-12T15:30:00.000Z', reason: 'challenge' }, lastError: null, pause: null });
-  assert.match(s, /Last check: Mon 10\/12 22:00/);
-  assert.match(s, /Backing off: until Tue 10\/13 00:30 \(challenge\)/);
-  assert.equal(fmtZoned('2026-10-12T13:00:00.000Z'), 'Mon 10/12 22:00');
+  assert.match(s, /Last check: Mon 10\/12 10:00 PM/);
+  assert.match(s, /Backing off: until Tue 10\/13 12:30 AM \(challenge\)/);
+  assert.equal(fmtZoned('2026-10-12T13:00:00.000Z'), 'Mon 10/12 10:00 PM');
   assert.equal(fmtZoned(null), '-');
 });
 

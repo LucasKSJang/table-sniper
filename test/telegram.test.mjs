@@ -171,7 +171,7 @@ test('whoami prints each name on one line, without what a terminal obeys or nobo
 
 test("telegramMarkup renders today's Telegram keyboards exactly", () => {
   assert.deepEqual(telegramMarkup({ buttons: pauseButtons() }),
-    { inline_keyboard: [[{ text: '1 hour', callback_data: 'pause:1h' }], [{ text: 'Until 7 am', callback_data: 'pause:7am' }], [{ text: 'Until I resume', callback_data: 'pause:inf' }]] });
+    { inline_keyboard: [[{ text: '1 hour', callback_data: 'pause:1h' }], [{ text: 'Until 7 AM', callback_data: 'pause:7am' }], [{ text: 'Until I resume', callback_data: 'pause:inf' }]] });
   assert.deepEqual(telegramMarkup({ menu: true }),
     { keyboard: [[{ text: 'Status' }, { text: 'Pause' }, { text: 'Resume' }], [{ text: 'Add auto-book' }]], resize_keyboard: true, is_persistent: true });
   assert.equal(telegramMarkup({}), undefined);

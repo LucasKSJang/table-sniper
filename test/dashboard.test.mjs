@@ -1038,7 +1038,7 @@ test('POST /api/pause adds one pause, POST /api/resume clears the active ones', 
     assert.equal(hour.status, 200);
     const { pause, text } = JSON.parse(hour.body);
     assert.deepEqual([pause.from, pause.to, pause.source], ['2026-12-20T08:30', '2026-12-20T09:30', 'dashboard']);
-    assert.equal(text, '⏸ Paused until 2026-12-20 09:30 (New York time).'); // the chat's own reply
+    assert.equal(text, '⏸ Paused until Sun 12/20 9:30 AM (New York time).'); // the chat's own reply
     const inf = JSON.parse((await write('POST', '/api/pause', JSON.stringify({ kind: 'inf' }))).body);
     assert.equal(inf.text, '⏸ Paused until you resume.');
     assert.equal(store.readRules().pauses.length, 2);

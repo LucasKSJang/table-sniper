@@ -11,6 +11,7 @@ import { createFakeAdapter } from '../src/platforms/adapter.mjs';
 import { PRESETS, seededDir } from './rules-fixtures.mjs';
 import { setTimeZone, DEFAULT_TIME_ZONE } from '../src/time.mjs';
 import { newRestaurant } from '../src/adding.mjs';
+import { clock12 } from '../src/dashboard/board.mjs';
 const inZone = (t, zone) => { setTimeZone(zone); t.after(() => setTimeZone(DEFAULT_TIME_ZONE)); };
 
 const NOON = new Date('2026-10-12T16:00:00Z'); // 12:00 ET: slow watching
@@ -228,7 +229,7 @@ test("a booking that a rule made names the restaurant's policy, on both platform
     DoorDash: (rules, checkout) => setup({ rules: r => ({ ...r, testMode: false, rules }), adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), checkout } }),
     Resy: (rules, checkout) => setupCarbone({ over: { testMode: false, rules }, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000), checkout } }),
   };
-  const told = { DoorDash: 'Tue 10/20 19:00 · for 2', Resy: 'Wed 10/21 19:00 · for 4' };
+  const told = { DoorDash: 'Tue 10/20 7:00 PM · for 2', Resy: 'Wed 10/21 7:00 PM · for 4' };
   for (const [platform, start] of Object.entries(on)) {
     const bookedSays = async (rules, checkout) => {
       const { machine, sent } = start(rules, checkout);
@@ -513,7 +514,7 @@ test('DashPass-only tables are announced with their times, as DashPass-only', as
   await machine.tick();
   const alert = sent.find(x => /DashPass/.test(x.text));
   assert.ok(alert, 'a DashPass alert went out');
-  assert.match(alert.text, /20:45, 21:00/);
+  assert.match(alert.text, /8:45 PM, 9:00 PM/);
   assert.doesNotMatch(alert.text, /could not read them/);
   const ev = store.readEvents(50).find(e => e.kind === 'dashpass_only');
   assert.deepEqual([ev?.count, ev?.dashpass, ev?.file], [2, 2, null]);
@@ -1423,7 +1424,7 @@ test('an active pause makes no DoorDash calls', async () => {
 test('waking late after a fast window sends a missed-window alert', async () => {
   const { machine, sent } = setup({ clock: () => new Date('2026-10-12T13:20:00Z'), state: { nextTickAt: '2026-10-12T12:50:00.000Z' } });
   await machine.tick();
-  assert.match(sent.find(x => x.kind === 'missed').text, /08:58–09:05/);
+  assert.match(sent.find(x => x.kind === 'missed').text, /8:58–9:05 AM/);
 });
 
 test('a stale or late tap never confirms anything', async () => {
@@ -1590,7 +1591,7 @@ test('a release that throws is reported and the tick still ends', async () => {
 
 // DoorDash can refuse to take a table back. It stays held for up to five minutes then, and the person would read that it was
 // released, or nothing.
-const STAYS_HELD = '↩ Could not release the held table: Tue 10/20 19:00 · for 2\nIt releases by itself within 5 minutes.';
+const STAYS_HELD = '↩ Could not release the held table: Tue 10/20 7:00 PM · for 2\nIt releases by itself within 5 minutes.';
 const refuses = () => { throw new Error('release HTTP 403'); };
 test('however a try ends, a table that was not taken back is told as still held, and never as released', async () => {
   const recorded = { at: NOON.toISOString(), slot: { date: '2026-10-21', time: '20:00', partySize: 2 }, reservationId: null, via: 'manual' };
@@ -1626,8 +1627,8 @@ test('a table that was not taken back is not told as held once its time is over,
   const late = setup({ rules: testModeOff, clock: () => at, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1', 10_050), // no tap within 50 ms
     release: () => { at = new Date(NOON.getTime() + 10_050); refuses(); } } });
   await late.machine.tick();
-  assert.deepEqual(late.sent.filter(x => x.kind === 'released').map(x => x.text), ['↩ Released the held table (timed out): Tue 10/20 19:00 · for 2']);
-  for (const [answer, texts] of [['cancel', ['↩ Released the held table (cancelled): Wed 10/21 19:00 · for 4']], ['confirm', []]]) {
+  assert.deepEqual(late.sent.filter(x => x.kind === 'released').map(x => x.text), ['↩ Released the held table (timed out): Tue 10/20 7:00 PM · for 2']);
+  for (const [answer, texts] of [['cancel', ['↩ Released the held table (cancelled): Wed 10/21 7:00 PM · for 4']], ['confirm', []]]) {
     const { machine, sent } = setupCarbone({ over: { testMode: true }, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000), release: refuses } });
     const p = machine.tick();
     await until(() => kinds(sent).includes('approval'));
@@ -1730,7 +1731,7 @@ test('a booking unlocks by itself the day after its date, and says so', async ()
   assert.equal((await machine.tick()).phase, 'watching');
   assert.equal(store.readState().booked, null);
   assert.equal(machine.status().booked, null);
-  assert.match(sent.find(s => s.kind === 'bookedOver').text, /The booking date Mon 10\/12 19:00 has passed, so watching resumes/);
+  assert.match(sent.find(s => s.kind === 'bookedOver').text, /The booking date Mon 10\/12 7:00 PM has passed, so watching resumes/);
   assert.equal(store.readEvents().filter(e => e.kind === 'booked_over').length, 1);
 });
 
@@ -1789,7 +1790,7 @@ test('an auto rule still running keeps the restaurant locked after its booked da
   assert.equal(machine.status().booked.slot.date, '2026-10-12'); // no second table
   assert.equal(adapter.calls.filter(c => c[0] === 'listSlots').length, 1); // a held restaurant does not even search
   assert.deepEqual(kinds(sent).filter(k => k === 'bookedHeld' || k === 'bookedOver' || k === 'booked'), ['booked', 'bookedHeld']);
-  assert.match(sent.find(s => s.kind === 'bookedHeld').text, /The booking date Mon 10\/12 19:00 has passed, but an auto-book rule is still running[\s\S]*'Forget this booking'/);
+  assert.match(sent.find(s => s.kind === 'bookedHeld').text, /The booking date Mon 10\/12 7:00 PM has passed, but an auto-book rule is still running[\s\S]*'Forget this booking'/);
   now = new Date('2026-11-01T16:00:00Z'); // the rule has ended
   assert.equal((await machine.tick()).phase, 'watching');
   assert.deepEqual(kinds(sent).filter(k => k === 'bookedHeld' || k === 'bookedOver'), ['bookedHeld', 'bookedOver']);
@@ -2220,7 +2221,7 @@ function ticking(start = ONE_PM) {
   return { clock: () => new Date(at), step: (ms = 11 * 60_000) => { at += ms; } };
 }
 const linkOnly = { linkOnly: true };
-const linksFor = (sent, time) => sent.filter(x => x.kind === 'slotAlert' && x.text.includes(time)).length;
+const linksFor = (sent, time) => sent.filter(x => x.kind === 'slotAlert' && x.text.includes(` ${clock12(time)} · `)).length;
 
 test('a table that stays open is linked once, however long it stays', async () => {
   const c = ticking();
@@ -2589,7 +2590,7 @@ test('a day an exclude rule takes out and gives back is treated as one that the 
         change(back);
         await check(2);
         told[way] = [sent.map(x => x.text), store.readSentLinks()];
-        assert.equal(sent.filter(x => x.text.includes('Wed 10/21 19:00')).length, times, `${way}, ${reads}, every ${minutes} min`);
+        assert.equal(sent.filter(x => x.text.includes('Wed 10/21 7:00 PM')).length, times, `${way}, ${reads}, every ${minutes} min`);
       }
       assert.deepEqual(told['the rule'], told['the wanted days'], reads);
     }
@@ -3022,7 +3023,7 @@ test("in Tokyo the machine checks Tokyo's dates, ends fast mode on Tokyo's clock
   assert.equal((await b.machine.tick()).phase, 'booked');
   now = new Date('2026-10-12T15:30:00Z'); // 00:30 on 10/13
   assert.equal((await b.machine.tick()).phase, 'watching');
-  assert.match(b.sent.find(s => s.kind === 'bookedOver').text, /The booking date Mon 10\/12 19:00 has passed/);
+  assert.match(b.sent.find(s => s.kind === 'bookedOver').text, /The booking date Mon 10\/12 7:00 PM has passed/);
 });
 
 test('alerts that carry a booking link pass it as link', async () => {

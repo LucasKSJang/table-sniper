@@ -152,16 +152,16 @@ The dashboard also fits in a narrow window at the side of your screen.
 
 ## What happens at a release
 
-Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "Drops", for example `09:58` and `31 days out` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The new tables are due just after that time, and the bot checks most often in the minutes around it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
+Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "Drops", for example `9:58 AM` and `31 days out` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The new tables are due just after that time, and the bot checks most often in the minutes around it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
 
-Outside those minutes, from 7:00 in the morning until 1:00 at night, the bot checks about every ten minutes for tables people have given up. On DoorDash it goes through one date after another, so it can take a quarter of an hour or more until the same date comes up again. Most tables for this week were released weeks ago, so this is how you get one at short notice.
+Outside those minutes, from 7 AM to 1 AM, the bot checks about every ten minutes for tables people have given up. On DoorDash it goes through one date after another, so it can take a quarter of an hour or more until the same date comes up again. Most tables for this week were released weeks ago, so this is how you get one at short notice.
 
 When a release is due, it helps to be ready. Log in to Resy or DoorDash on your phone beforehand, so you only have to open the link and book.
 
 ## What an alert looks like
 
 ```text
-[Carbone] 🍽 Table open: Fri 1/15 19:30 · for 2
+[Carbone] 🍽 Table open: Fri 1/15 7:30 PM · for 2
 Book it: https://resy.com/cities/new-york-ny/venues/carbone?date=2027-01-15&seats=2
 ```
 
@@ -171,7 +171,7 @@ The bot can't tell that you booked through a link. Once you have your table, swi
 
 If a table disappears and comes back, the bot sends the link again. If that's too much, open "Settings" on the dashboard and switch off "Alert again for the same table".
 
-The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 22:00, the bot also sends a summary of its day. If the summary doesn't arrive, the bot has stopped.
+The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 10 PM, the bot also sends a summary of its day. If the summary doesn't arrive, the bot has stopped.
 
 ## Let the bot hold or book a table
 
@@ -224,7 +224,7 @@ Press "Add a restaurant" at the top of the dashboard and paste the address of th
 
 The new restaurant starts switched off, with "Links only" selected and test mode on. Press "Close", and click the name of the restaurant under "Not watching" to open its panel. Fill in three things there, from top to bottom.
 
-1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's page on Resy or DoorDash often says so, for example that new tables come out at 10:00 every morning, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
+1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's page on Resy or DoorDash often says so, for example that new tables come out at 10 AM every day, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
 2. Under "Wanted days and times", choose the days and times you want.
 3. The bot looks for a table for 2, as it does at every restaurant at first. If you need another number, find "Party sizes" under "Settings", enter up to three numbers, such as `2,4`, and press "Save settings".
 
@@ -351,7 +351,7 @@ copy /Y .env.bak .env
 | "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt, as in [step 1](#1-open-a-terminal). |
 | "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
 | No message arrives on your phone. | Type `npm run setup` and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
-| The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1:00 and 7:00 in the morning. |
+| The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1 AM and 7 AM. |
 | "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
 | "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |
 

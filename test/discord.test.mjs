@@ -318,7 +318,7 @@ test('the channel loads discord.js only when used, asks for the Guilds intent on
   assert.equal(channel.photos, true);
   assert.equal(discord.loads(), 0);
 
-  const table = alert({ text: '[Carbone] 🍽 Table open: Mon 12/21 19:00 · for 2\nBook it: https://example.test/book', link: 'https://example.test/book' });
+  const table = alert({ text: '[Carbone] 🍽 Table open: Mon 12/21 7:00 PM · for 2\nBook it: https://example.test/book', link: 'https://example.test/book' });
   await channel.send(table);
   assert.equal(discord.loads(), 1);
   assert.equal(discord.clients.length, 1);

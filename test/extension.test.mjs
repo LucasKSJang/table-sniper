@@ -135,11 +135,11 @@ test("pause and resume go through the bot's endpoints", async () => {
   const api = { request: async (method, path, opts = {}) => {
     calls.push([method, path, opts.body, opts.headers]);
     return path === '/api/pause'
-      ? { status: 200, body: { pause: {}, text: '⏸ Paused until 2026-12-22 07:00 (New York time).' }, headers: {} }
+      ? { status: 200, body: { pause: {}, text: '⏸ Paused until Tue 12/22 7:00 AM (New York time).' }, headers: {} }
       : { status: 200, body: { resumed: 1, text: '▶ Watching again.' }, headers: {} };
   } };
   const tools = createTools(api);
-  assert.equal(await tools.pause({ until: '7am' }), '⏸ Paused until 2026-12-22 07:00 (New York time).');
+  assert.equal(await tools.pause({ until: '7am' }), '⏸ Paused until Tue 12/22 7:00 AM (New York time).');
   assert.equal(await tools.resume({}), '▶ Watching again.');
   assert.deepEqual(calls, [['POST', '/api/pause', { kind: '7am' }, undefined], ['POST', '/api/resume', undefined, undefined]]);
   // The bot's refusal of a kind is passed on as it is; the extension makes no second check.

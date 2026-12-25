@@ -306,7 +306,7 @@ test('tickerItems gives each line in three parts, with the name in its own place
   }
   assert.deepEqual(cuts.map(x => x.before + x.after).filter(l => l.includes('@@')), []);
   assert.deepEqual(board.tickerItems(ev.slice(0, 1), NOW, { oresh: 'A' }), [
-    { before: 'A table opened at ', name: 'A', after: ', and a link was sent: Fri Dec 25 at 19:00 for 2.' }]);
+    { before: 'A table opened at ', name: 'A', after: ', and a link was sent: Fri Dec 25 at 7:00 PM for 2.' }]);
   assert.deepEqual(board.tickerItems(ev.slice(1, 2), NOW, { oresh: 'Table' }), [
     { before: '', name: 'Table', after: ' has tables open on Sat Dec 26, and a link was sent.' }]);
   assert.equal(board.tickerItems(ev.slice(0, 1), NOW)[0].name, 'oresh'); // an unknown restaurant goes by its id
@@ -388,8 +388,8 @@ test('six alerts for one table give one ticker line, placed by the newest', () =
   ev.push({ at: ago(5 * 60_000), kind: 'slot_alert', restaurant: 'oresh', slot: slot({ time: '20:00' }) });
   const lines = tickerLines(ev, NOW, { oresh: 'Oresh' });
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /20:00/);
-  assert.match(lines[1], /19:00/);
+  assert.match(lines[0], /8:00 PM/);
+  assert.match(lines[1], /7:00 PM/);
 });
 
 test('six alerts for one table give one ticket', () => {
@@ -418,7 +418,7 @@ test('a found or sent ticket is dropped when the same table is held, asked or bo
 
 test('a held line claims neither the platform nor the mode', () => {
   const [held] = tickerLines([{ at: ago(1000), kind: 'held', restaurant: 'oresh', slot: slot() }], NOW, { oresh: 'Oresh' });
-  assert.equal(held, 'The bot is working on a table at Oresh: Fri Dec 25 at 19:00 for 2.');
+  assert.equal(held, 'The bot is working on a table at Oresh: Fri Dec 25 at 7:00 PM for 2.');
 });
 
 // It says the same to someone who never logged in as to someone whose login ran out, and what that means for the restaurant.
@@ -431,5 +431,17 @@ test('the line of a login that is not there says whether links keep coming or no
 // Resy holds nothing, so the bot has nothing to let go of there.
 test('a hand-off line says that the table is left to the person, never that the bot had it', () => {
   const [line] = tickerLines([{ at: ago(1000), kind: 'handoff', restaurant: 'oresh', holdId: 'h1', slot: slot(), released: true }], NOW, { oresh: 'Oresh' });
-  assert.equal(line, 'The bot left a table at Oresh for you to book yourself: Fri Dec 25 at 19:00 for 2.');
+  assert.equal(line, 'The bot left a table at Oresh for you to book yourself: Fri Dec 25 at 7:00 PM for 2.');
+});
+
+// New York reads 7:30 PM, not 19:30. A range names the half of the day once where both ends share it.
+test('a time is written with AM or PM, and so is a range of two', () => {
+  const times = { '00:00': '12:00 AM', '00:05': '12:05 AM', '07:00': '7:00 AM', '09:58': '9:58 AM', '11:59': '11:59 AM', '12:00': '12:00 PM', '19:30': '7:30 PM', '23:59': '11:59 PM',
+    '00:00:05': '12:00:05 AM', '10:23:15': '10:23:15 AM', '19:07:09': '7:07:09 PM' };
+  assert.deepEqual(Object.keys(times).map(t => board.clock12(t)), Object.values(times));
+  for (const other of ['', '19', 'soon', '7:3', null, undefined]) assert.equal(board.clock12(other), String(other)); // no time, so it stays what it is
+  const ranges = { '09:58 10:05': '9:58–10:05 AM', '18:00 21:00': '6:00–9:00 PM', '12:00 17:30': '12:00–5:30 PM', '00:02 00:09': '12:02–12:09 AM',
+    '10:58 12:06': '10:58 AM–12:06 PM', '23:58 00:05': '11:58 PM–12:05 AM', '11:00 01:00': '11:00 AM–1:00 AM' }; // the last goes on past midnight
+  assert.deepEqual(Object.keys(ranges).map(r => board.clockRange(...r.split(' '))), Object.values(ranges));
+  assert.deepEqual([board.clockRange('08:58', '09:05', ' to '), board.clockRange('23:58', '00:05', ' to ')], ['8:58 to 9:05 AM', '11:58 PM to 12:05 AM']);
 });

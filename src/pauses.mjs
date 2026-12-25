@@ -1,5 +1,6 @@
 import { zonedParts, zonedToDate, addDays, zoneCity, getTimeZone } from './time.mjs';
 import { newId, pauseActiveAt } from './rules.mjs';
+import { fmtWhen } from './messages.mjs';
 
 // A pause stops every restaurant. kind: '1h' | '7am' | 'inf'; source: 'telegram', 'dashboard' and so on.
 // Returns null for any other kind.
@@ -40,5 +41,5 @@ export function pauseState(rules, now, zone = getTimeZone()) {
 
 // The chat's words for the same actions, shared by the chat and the dashboard.
 export const pauseText = (pause, zone = getTimeZone()) =>
-  (pause.to ? `⏸ Paused until ${pause.to.replace('T', ' ')} (${zoneCity(zone)} time).` : '⏸ Paused until you resume.');
+  (pause.to ? `⏸ Paused until ${fmtWhen(...pause.to.split('T'))} (${zoneCity(zone)} time).` : '⏸ Paused until you resume.');
 export const resumeText = resumed => (resumed ? '▶ Watching again.' : 'Nothing is paused right now.');

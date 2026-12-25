@@ -1,8 +1,8 @@
 import { zonedParts, toMinutes } from './time.mjs';
-import { fmtDate, HOST } from './messages.mjs';
+import { fmtDate, fmtWhen, HOST } from './messages.mjs';
 import { PLATFORMS } from './rules.mjs';
 import { fastWindowAt, inRange, sameWindow } from './schedule.mjs';
-import { CHECK_BOOKING } from './dashboard/board.mjs';
+import { CHECK_BOOKING, clockRange } from './dashboard/board.mjs';
 
 // Once a day the bot says what it watched. A bot that is stuck says nothing, and that silence reads as "no
 // tables". A summary that does not come is the alarm.
@@ -26,7 +26,7 @@ export function lastDigestDate(events) {
   return e ? zonedParts(new Date(e.at)).dateStr : null;
 }
 
-const clock = ms => { const [h, m] = zonedParts(new Date(ms)).timeStr.split(':'); return `${Number(h)}:${m}`; };
+const clock = ms => zonedParts(new Date(ms)).timeStr;
 const duration = min => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
 const count = x => x.toLocaleString('en-US');
 const plural = (n, one, many) => `${count(n)} ${n === 1 ? one : many}`;
@@ -66,7 +66,7 @@ function coverage(obs, schedule, from, to, before = null) {
 }
 
 const hourOf = w => Number(w.end.slice(0, 2));
-const hourName = h => (h === 0 ? 'midnight' : h === 12 ? 'noon' : h < 12 ? `${h} am` : `${h - 12} pm`);
+const hourName = h => (h === 0 ? 'midnight' : h === 12 ? 'noon' : h < 12 ? `${h} AM` : `${h - 12} PM`);
 
 // A restaurant is watched from its last switch-on, unlock, reset or addition in the 24 hours: the hours before
 // are no gap the computer made. A bot restart is none of these, so its downtime still shows.
@@ -95,7 +95,7 @@ function windowsRun(x, obs, events, from, to) {
 
 function restaurantLine(x, st, obs, events, from, to, before) {
   if (st?.booked) {
-    const when = `(${fmtDate(st.booked.slot.date)} ${st.booked.slot.time})`;
+    const when = `(${fmtWhen(st.booked.slot.date, st.booked.slot.time)})`;
     return `• ${x.name}: ${st.booked.uncertain ? `${CHECK_BOOKING} ${when}, resting meanwhile` : `booked, so resting ${when}`}`;
   }
   const mine = obs.filter(o => o.restaurant === x.id);
@@ -114,7 +114,7 @@ function restaurantLine(x, st, obs, events, from, to, before) {
   const second = [];
   if (windows.length) second.push(`Fast watching: ${windows.map(({ w, n }) => `${n ? plural(n, 'check', 'checks') : 'missed'} at ${hourName(hourOf(w))}`).join(' · ')}`);
   if (gapMin >= GAP_SHOWN_MIN) {
-    second.push(`Unwatched: ${duration(gapMin)} (longest ${clock(longest.start)}–${clock(longest.start + longest.len * MIN_MS)})`);
+    second.push(`Unwatched: ${duration(gapMin)} (longest ${clockRange(clock(longest.start), clock(longest.start + longest.len * MIN_MS))})`);
   }
   return `• ${x.name}: ${first.join(', ')}${second.length ? `\n  ${second.join(' / ')}` : ''}`;
 }
@@ -147,7 +147,7 @@ export function buildDigest({ now, rules, observations, events, states, host = H
     if (x.enabled === false || states?.[x.id]?.booked) continue;
     for (const r of x.rules ?? []) {
       if (r.type !== 'auto' || r.dateTo < today) continue;
-      const key = `through ${fmtDate(r.dateTo)}, ${r.timeFrom === null ? 'all day' : `${r.timeFrom}–${r.timeTo}`}`;
+      const key = `through ${fmtDate(r.dateTo)}, ${r.timeFrom === null ? 'all day' : clockRange(r.timeFrom, r.timeTo)}`;
       groups.set(key, [...(groups.get(key) ?? []), x.name]);
     }
   }
@@ -156,7 +156,7 @@ export function buildDigest({ now, rules, observations, events, states, host = H
   const restarts = new Set(events.filter(e => e.kind === 'loop_stalled' && Date.parse(e.at) >= from).map(e => e.at.slice(0, 16))).size;
   if (restarts) lines.push(`The bot found itself stuck and restarted ${plural(restarts, 'time', 'times')}.`);
   if (lines.some(l => l.includes('Unwatched:'))) lines.push(`Unwatched time is when the ${host.computer} was off or asleep, or the bot was paused, resting or waiting for a login.`);
-  lines.push('If this summary does not come around 10 pm each night, the bot has stopped.');
+  lines.push('If this summary does not come around 10 PM each night, the bot has stopped.');
   return lines.join('\n');
 }
 
