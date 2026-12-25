@@ -1,6 +1,6 @@
 # Setting up table-sniper
 
-This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You type a few lines and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter.
+This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You type a few lines and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter. If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
 
 The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
 

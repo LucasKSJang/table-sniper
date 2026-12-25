@@ -6,6 +6,10 @@ table-sniper watches Resy and DoorDash for hard-to-get restaurant tables and sen
 
 As soon as the bot sees a table at a restaurant you've chosen, it sends the link to your phone. For each restaurant, you can also let it hold a table and wait for your OK, or book one under a rule you set. It runs on your own Mac or Windows PC and comes with a list of 15 New York restaurants, including Carbone, Tatiana and Lilia. You can add others by pasting a link. The bot is for booking your own table, not for reselling reservations.
 
+<a href="docs/GUIDE.md"><picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="The bot on your computer uses its own Chrome to look for tables on Resy and DoorDash. It sends a link to your phone through Telegram. You tap the link and book the table. You can also pause and resume the bot from your phone."></picture></a>
+
+The [picture guide](docs/GUIDE.md) shows every step on one page, from downloading the bot to booking your first table.
+
 ![On the left of the table-sniper dashboard, large yellow digits count down the 34 minutes until The Four Horsemen releases its tables. On the right, four paper tickets lie on a photo of a pizza. The front ticket says that a table at Or'esh is held for you, with the buttons Book it for me and Skip.](docs/images/dashboard.png)
 
 The dashboard shows which restaurant will release its tables next and which tables are waiting for your answer. Click a restaurant to open its panel. There you choose what the bot may do, when it should expect new tables, and which days and times you want. The bookings and the release time in these pictures are made up.
