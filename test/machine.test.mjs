@@ -918,8 +918,8 @@ test('the one note about a login that was never there is offered again until an 
   assert.deepEqual(window.told.map(x => x[0]), [1]);
 });
 
-// A page that did not load in time shows neither a login nor "Log in". A login that was there before counts as still there. Where
-// none was ever seen, that is no login: said to be confirmed, it would be told as lost at the next reading.
+// A page that did not load in time shows neither a login nor "Log in". That is no answer, so what the bot knew stands: nobody hears
+// of a logout while it counts on a login, nor of a login while it knows that there is none.
 test('a login check without a clear answer confirms no first login', async () => {
   const login = (_, minute) => (minute >= 20 && minute < 40 ? 'unclear' : 'logged_out');
   const links = newBot([['Lilia', 'resy', 'links']], { login });
@@ -943,12 +943,41 @@ test('a login check without a clear answer confirms no first login', async () =>
   const never = newBot([['Lilia', 'resy', 'links'], ['Carbone', 'resy', 'hold']], { login: () => 'unclear' });
   await never.until(60);
   assert.deepEqual([never.told, never.statusOf('Lilia').watchingLoggedOut, never.statusOf('Carbone').phase], [[], false, 'watching']);
-  const doubted = newBot([['Carbone', 'resy', 'hold']], { login: (_, minute) => (minute === 1 ? 'unclear' : 'logged_out') });
+  const doubted = newBot([['Carbone', 'resy', 'hold']], { login: (_, minute) => (minute === 0 ? 'logged_out' : 'unclear') });
   await doubted.until(30);
   assert.deepEqual([doubted.told, doubted.statusOf('Carbone').phase], [[], 'watching']);
-  const seen = newBot([['Lilia', 'resy', 'links']], { login: (_, minute) => (minute < 5 ? 'logged_out' : 'unclear'), before: dir => fs.writeFileSync(path.join(dir, 'state.json'), '{"restaurants":{}}') });
-  await seen.until(30);
-  assert.deepEqual(seen.told.map(x => x[2]), [msg.login('Resy', { watching: true }), '🔓 Login confirmed.']);
+});
+
+// The second reading of a logout met such a page, and the logout was told only six hours later. The page settles nothing: the login is
+// read once more at the next routine check, and only once more while no page is clear.
+test('a logout whose second reading has no clear answer is told minutes later, not hours', async () => {
+  for (const [mode, at] of [['links', 7], ['hold', 3]]) {
+    const asked = [];
+    const bot = newBot([['Lilia', 'resy', mode]], { login: (_, minute) => { asked.push(minute); return minute === 1 ? 'unclear' : 'logged_out'; } });
+    await bot.until(30);
+    assert.deepEqual(bot.told, [[at, 'Lilia', noLogin('Resy', mode)]], mode);
+    assert.deepEqual(asked.slice(0, 4), [0, 1, at - 1, at], mode);
+    const never = [];
+    const vague = newBot([['Lilia', 'resy', mode]], { login: (_, minute) => { never.push(minute); return minute === 0 ? 'logged_out' : 'unclear'; } });
+    await vague.until(5 * 60);
+    assert.deepEqual([vague.told, never], [[], [0, 1, at - 1]], mode);
+  }
+});
+
+// Such a page used to end a logout that had been told: "Login confirmed" went out, and the login was read again only six hours later.
+test('a login check without a clear answer ends no logout that was told', async () => {
+  for (const [mode, back] of [['links', [41, 'Lilia', '🔓 Login confirmed.']], ['hold', [40, 'Lilia', '🔓 Login confirmed. Watching again.']]]) {
+    const bot = newBot([['Lilia', 'resy', mode]], {
+      login: (_, minute) => (minute >= 40 ? 'ok' : minute >= 20 && minute < 30 ? 'unclear' : 'logged_out'),
+      before: dir => fs.writeFileSync(path.join(dir, 'state.json'), '{"restaurants":{}}'), // a login was seen there
+    });
+    const out = [1, 'Lilia', msg.login('Resy', { watching: mode === 'links' })];
+    await bot.until(30);
+    assert.deepEqual([bot.told, bot.root.forRestaurant('lilia').readState().loggedOut, bot.statusOf('Lilia').phase], [[out], true, 'watching'], mode);
+    await bot.until(60);
+    assert.deepEqual(bot.told, [out, back], mode);
+    assert.equal(bot.root.readEvents(Infinity).filter(e => e.kind === 'logged_in').length, 1, mode);
+  }
 });
 
 // While a restaurant that is to hold watches on without a clear answer, its login costs it no fast check, and a hold that meets the

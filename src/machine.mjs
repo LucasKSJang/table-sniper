@@ -172,8 +172,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   let wallStreak = 0;
   let wallTold = false;
   let loginTold = null; // { at, watching, seen }: the last 🔑 of this logout, and which wording it had
-  // No login was ever seen, and the last reading was unclear: a restaurant that is to hold watches on then, and reads its login as
-  // one that only sends links does (see the tick), until a reading is clear or a hold meets a login wall.
+  // The restaurant is logged out, and the last reading was unclear: one that is to hold watches on then, and reads its login as
+  // one that only sends links does (see the tick), until a reading is clear or a hold or a search meets a login wall.
   let loginUnclear = false;
 
   // Logging must never be the thing that breaks a booking flow.
@@ -858,13 +858,15 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (s !== null) {
         loginReadFails = 0;
         loginReadTold = false;
-        store.writeState({ sessionCheckedAt: t.toISOString() });
+        // An unclear page settles no doubt of a logout. The doubt goes, but the login is read once more at the next routine check,
+        // not six hours later.
+        store.writeState({ sessionCheckedAt: s === 'unclear' && doubt ? null : t.toISOString() });
       }
       if (s === 'ok' && !store.readLogin().seen) store.writeLogin({ seen: true });
-      // A page can show neither a login nor that there is none. A login that was there then counts as still there, so nobody is told
-      // of a logout that is none. Where none was ever seen, it is no answer: the restaurant stays logged out, and nobody is told of
-      // a login. One that is to hold watches on all the same, since a hold will tell.
-      loginUnclear = s === 'unclear' && state.loggedOut && !store.readLogin().seen;
+      // A page can show neither a login nor that there is none. That is no answer, so what the bot knew stands: a login it counts on
+      // is still there, and a restaurant that is logged out stays so. Nobody is told of a logout or of a login that is none. One
+      // that is to hold watches on all the same, since a hold will tell.
+      loginUnclear = s === 'unclear' && state.loggedOut;
       if (s === 'unclear') s = loginUnclear ? null : 'ok';
       if (s === 'logged_out') {
         const out = await loggedOut(t, 'session');
