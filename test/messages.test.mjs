@@ -307,23 +307,24 @@ test('the host is "the computer" on every platform', () => {
   for (const platform of ['darwin', 'win32', 'linux']) assert.equal(hostFor(platform).computer, 'computer', platform);
   assert.deepEqual([hostFor('darwin').start, hostFor('darwin').window], ['start.command', 'Terminal window']);
   assert.deepEqual([hostFor('win32').start, hostFor('win32').window], ['start.bat', 'console window']);
-  // The same words everywhere, but for the file to start and the window it runs in.
+  // The same words everywhere, but for the window it runs in.
   const told = host => [msgs.missed({ start: '09:58', end: '10:05' }, host), msgs.chromeDown(host), msgs.chromeStuck(host), msgs.loopStalled(['Carbone'], host),
     msgs.answerOnDashboard(host), msgs.crashed(host), msgs.badSetting('TS_CDP_PORT must be a port number from 1024 to 65535', host)]
-    .map(text => text.replaceAll(host.start, '<start>').replaceAll(host.window, '<window>'));
+    .map(text => text.replaceAll(host.window, '<window>'));
   for (const text of told(hostFor('darwin'))) assert.match(text, /\bthe computer\b/i, text);
   assert.deepEqual(told(hostFor('darwin')), told(hostFor('win32')));
 });
 
-test('alerts that send the user to the computer name the file that starts the bot there', () => {
+// Whoever starts the bot with its app may never have seen the start file. The app also opens a Chrome that was closed.
+test('alerts that send the user to the computer say what to open there', () => {
   const mac = hostFor('darwin');
-  assert.equal(msgs.chromeDown(mac), "🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Run start.command on the computer again.");
-  assert.equal(msgs.chromeDown(hostFor('win32')), "🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Run start.bat on the computer again.");
-  assert.match(msgs.chromeStuck(mac), /Close all of its windows, then run start\.command on the computer again\.$/);
-  assert.match(msgs.loopStalled(['Carbone'], mac), /^🔌 Watching Carbone has been stuck .* within 2 minutes, run start\.command on the computer\.$/);
-  assert.match(msgs.crashed(mac), /Check the start\.command window on the computer\.$/);
+  assert.equal(msgs.chromeDown(mac), "🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Open Table Sniper on the computer again.");
+  assert.match(msgs.chromeStuck(mac), /Close all of its windows, then open Table Sniper on the computer again\.$/);
+  assert.match(msgs.loopStalled(['Carbone'], mac), /^🔌 Watching Carbone has been stuck .* within 2 minutes, open Table Sniper on the computer\.$/);
+  assert.match(msgs.crashed(mac), /Check its Terminal window on the computer\.$/);
+  assert.match(msgs.crashed(hostFor('win32')), /Check its console window on the computer\.$/);
   assert.equal(msgs.badSetting('TS_CDP_PORT must be a port number from 1024 to 65535', mac),
-    '💥 The bot cannot start: TS_CDP_PORT must be a port number from 1024 to 65535. Put that right on the computer, then run start.command again. Settings come from .env or from environment variables.');
+    '💥 The bot cannot start: TS_CDP_PORT must be a port number from 1024 to 65535. Put that right on the computer, then open Table Sniper again. Settings come from .env or from environment variables.');
   assert.equal(msgs.missed({ start: '09:58', end: '10:05' }, mac), '😴 The computer was asleep, so the 09:58–10:05 fast watching was missed.');
   assert.equal(msgs.answerOnDashboard(mac), 'To answer, open the dashboard on the computer the bot runs on.');
   assert.equal(msgs.chromeDown(), msgs.chromeDown(hostFor(process.platform)));

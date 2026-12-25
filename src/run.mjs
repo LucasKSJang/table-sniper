@@ -11,6 +11,9 @@ export function shouldRestart(startTimes, now, max = 10) {
   return startTimes.filter(t => now - t < 3_600_000).length < max;
 }
 
+// What the bot is started with. Its dashboard opens with the first start only (--open), not each time it comes back after a crash.
+export const botArgs = (args, start) => args.filter(arg => start === 1 || arg !== '--open');
+
 // Keeps the computer from idle-sleeping while the bot runs, and ends with it. On a Mac: -i no idle sleep, -s no
 // system sleep while on power, -w until the process pid exits.
 export function keepAwakeCommand(platform, pid, root) {
@@ -42,7 +45,7 @@ function launch() {
     return;
   }
   starts.push(now);
-  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'main.mjs'), ...process.argv.slice(2)], { stdio: 'inherit' });
+  const child = spawn(process.execPath, [path.join(ROOT, 'src', 'main.mjs'), ...botArgs(process.argv.slice(2), starts.length)], { stdio: 'inherit' });
   child.on('exit', code => {
     if (code === EXIT_ALREADY_RUNNING) {
       console.error('Another table-sniper is already running. This window can be closed.');

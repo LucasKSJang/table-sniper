@@ -10,13 +10,19 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT } from '../src/env.mjs';
 import { msg } from '../src/messages.mjs';
-import { shouldRestart } from '../src/run.mjs';
+import { botArgs, shouldRestart } from '../src/run.mjs';
 
 test('the supervisor allows at most 10 starts per rolling hour', () => {
   const now = 10_000_000;
   assert.equal(shouldRestart(Array(9).fill(now - 1000), now), true);
   assert.equal(shouldRestart(Array(10).fill(now - 1000), now), false);
   assert.equal(shouldRestart(Array(10).fill(now - 3_700_000), now), true);
+});
+
+// The icon has the dashboard opened. After a crash the bot starts again by itself, perhaps while the person is doing something else.
+test('the dashboard is opened at the first start only', () => {
+  assert.deepEqual(botArgs(['--open', '--fake'], 1), ['--open', '--fake']);
+  assert.deepEqual(botArgs(['--open', '--fake'], 2), ['--fake']);
 });
 
 // The bot keeps its computer awake until it exits.
@@ -109,7 +115,7 @@ async function supervisor(t, { settings = {}, rules, from = ROOT } = {}) {
     fs.mkdirSync(env.TS_DATA_DIR);
     fs.writeFileSync(path.join(env.TS_DATA_DIR, 'rules.json'), rules);
   }
-  const own = Object.entries(process.env).filter(([key]) => !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key));
+  const own = Object.entries(process.env).filter(([key]) => key === 'TS_APPS_DIR' || !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key)); // keep-out.mjs would make another folder
   const child = spawn(process.execPath, [path.join(from, 'src', 'run.mjs'), '--fake'],
     { env: { ...Object.fromEntries(own), TS_ENV_FILE: path.join(dir, '.env') }, detached: process.platform !== 'win32' });
   const run = { child, alerts, port: Number(env.TS_DASHBOARD_PORT), said: '' };
@@ -177,7 +183,7 @@ test('each start file says where to get Node when it is missing or too old', () 
 // cmd and Windows PowerShell read them in the code page of the computer.
 test('the files for Windows have its line ends and nothing but ASCII, and the start files of the Mac have no CR', () => {
   const text = name => fs.readFileSync(path.join(ROOT, name), 'latin1');
-  for (const name of ['start.bat', 'start-chrome.bat', 'scripts/keepawake.ps1']) {
+  for (const name of ['start.bat', 'start-chrome.bat', 'scripts/keepawake.ps1', 'scripts/shortcut.ps1']) {
     assert.doesNotMatch(text(name), /(?<!\r)\n/, name);
     assert.doesNotMatch(text(name), /[^\t\r\n -~]/, name);
   }
@@ -198,7 +204,7 @@ test('the start files of the Mac stop with that sentence, and go on with a Node 
   };
   for (const [name, next] of [['start.command', /^npm ci failed; see the lines above\.$/m], ['start-chrome.sh', /Cannot find module .*start-chrome\.mjs/]]) {
     const file = path.join(dir, name);
-    fs.writeFileSync(file, fs.readFileSync(path.join(ROOT, name), 'utf8').replace('/opt/homebrew/bin:/usr/local/bin:', ''));
+    fs.writeFileSync(file, fs.readFileSync(path.join(ROOT, name), 'utf8').replace(':/opt/homebrew/bin:/usr/local/bin', ''));
     const says = version => {
       node(version);
       const r = spawnSync('/bin/bash', [file], { env: { PATH: bin }, input: '\n', encoding: 'utf8', timeout: 10_000 });
@@ -208,6 +214,22 @@ test('the start files of the Mac stop with that sentence, and go on with a Node 
     for (const version of ['22.21.1', '9.11.2']) assert.deepEqual(says(version), [1, '', `${OLD_NODE}\n`], `${name}, ${version}`);
     for (const version of ['24.0.0', '100.0.0']) assert.match(says(version)[2], next, `${name}, ${version}`);
   }
+});
+
+// The Table Sniper app passes --open, which is for the bot. A double click passes nothing.
+// The setup ran with the Node that the terminal finds first. An older one in another place must not take over afterwards.
+test('start.command hands what it was given to the bot, and starts it with the Node of the terminal', { skip: process.platform === 'win32' ? 'it is for bash' : false }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-start-'));
+  for (const folder of ['bin', 'src', 'scripts', path.join('node_modules', 'playwright-core')]) fs.mkdirSync(path.join(dir, folder), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'bin', 'node'), `#!/bin/sh\nOF_THE_TERMINAL=yes exec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'bin', 'sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  for (const name of ['start.command', 'start-chrome.sh']) fs.copyFileSync(path.join(ROOT, name), path.join(dir, name));
+  fs.writeFileSync(path.join(dir, 'scripts', 'start-chrome.mjs'), 'console.log(process.env.OF_THE_TERMINAL);');
+  fs.writeFileSync(path.join(dir, 'src', 'run.mjs'), 'console.log(process.env.OF_THE_TERMINAL, JSON.stringify(process.argv.slice(2)));');
+  const given = (...args) => spawnSync('/bin/bash', [path.join(dir, 'start.command'), ...args],
+    { env: { PATH: `${path.join(dir, 'bin')}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 10_000 }).stdout;
+  assert.equal(given(), 'yes\nyes []\n');
+  assert.equal(given('--open'), 'yes\nyes ["--open"]\n');
 });
 
 // The same for the files of Windows, with cmd itself. A double click gives it the whole path in quotes, and it starts in a folder
@@ -254,7 +276,7 @@ test('the start files of Windows stop with that sentence and wait for a key, and
 // them.
 test('on Windows the window of the bot stays open after every end but a good one, and after that one for ten seconds', () => {
   assert.match(fs.readFileSync(path.join(ROOT, 'start.bat'), 'utf8'),
-    /\r?\nnode src\\run\.mjs\r?\n(rem .*\r?\n)*if %errorlevel% neq 0 goto :stop\r?\n(rem .*\r?\n)*echo It closes by itself in 10 seconds\.\r?\nnode -e "setTimeout\(\(\) => \{\}, 10000\)"\r?\ngoto :eof\r?\n\r?\n:stop\r?\npause\r?\n/);
+    /\r?\nnode src\\run\.mjs %\*\r?\n(rem .*\r?\n)*if %errorlevel% neq 0 goto :stop\r?\n(rem .*\r?\n)*echo It closes by itself in 10 seconds\.\r?\nnode -e "setTimeout\(\(\) => \{\}, 10000\)"\r?\ngoto :eof\r?\n\r?\n:stop\r?\npause\r?\n/);
 });
 
 // The real start.bat, with a stand-in for the bot that ends as it is told. Its input is a pipe here, with which the timeout command
@@ -273,6 +295,23 @@ test('start.bat waits for a key after every end but a good one, and ten seconds 
     assert.match(out, waits ? /^last words\. (?!It closes)\S/ : /^last words\. It closes by itself in 10 seconds\.\r\n$/, `code ${code}`);
     assert.equal(seconds >= 10, !waits, `code ${code} took ${seconds} s`);
   }
+});
+
+// The shortcut in the Start menu passes --open. scripts/open-dashboard.mjs ends with 0 when the bot runs already and its dashboard
+// is open: then there is nothing to start, and the window closes.
+test('start.bat --open starts a bot only when none is running, and hands --open to it', CMD, t => {
+  const { dir, open } = cmdFolder(t);
+  fs.copyFileSync(path.join(ROOT, 'start.bat'), path.join(dir, 'start.bat'));
+  fs.writeFileSync(path.join(dir, 'start-chrome.bat'), '@echo Chrome\r\n@exit /b 0\r\n');
+  for (const folder of ['src', 'scripts', path.join('node_modules', 'playwright-core')]) fs.mkdirSync(path.join(dir, folder), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'run.mjs'), 'console.log(JSON.stringify(process.argv.slice(2))); process.exit(3);'); // 3: no wait of ten seconds
+  const runs = code => fs.writeFileSync(path.join(dir, 'scripts', 'open-dashboard.mjs'), `console.log('asked'); process.exit(${code});`);
+  const lines = arg => { const { status, out } = open('start.bat', { arg }); return [status, ...out.split(/\r?\n/).filter(line => /^(asked|Chrome|\[)/.test(line))]; };
+  runs(0);
+  assert.deepEqual(lines('--open'), [0, 'asked']);
+  assert.deepEqual(lines(''), [1, 'Chrome', '[]'], 'a double click does not ask');
+  runs(1);
+  assert.deepEqual(lines('--open'), [1, 'asked', 'Chrome', '["--open"]']);
 });
 
 test('any other end of the bot goes on as before: a crash is restarted, and a second bot is told so', { timeout: 20_000 }, async t => {

@@ -2,7 +2,7 @@
 
 This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You type a few lines and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter.
 
-The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
+The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
 
 Once the bot is running, you can learn more in these sections.
 
@@ -81,7 +81,7 @@ When a question suggests an answer, press Return to accept it. Nothing is saved 
    - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can use your bot.
    - Open the chat with your new bot, press "Start" and send it any message. Then go back to the terminal and press Return. When the setup asks whether the message came from you, type `yes`.
    - A test message arrives on your phone.
-4. **Answer the last question.** The setup shows you what it will write and where. Type `yes`.
+4. **Answer the last question.** The setup shows you what it will write and where. Type `yes`. It also makes the Table Sniper app, with which you start the bot.
 
 To use an app other than Telegram, or more than one app, type `o` when the setup offers Telegram. Then type the numbers of the apps you want, such as `2` or `1,3`.
 
@@ -117,30 +117,26 @@ There are two things to know about ntfy. The server can read the text of every a
 
 ## 5. Start the bot
 
-```bash
-open .
-```
+Hold down Command, press the space bar, type `table sniper` and press Return.
 
-This opens the folder in Finder. Double-click `start.command`. A new Terminal window opens, and after a few seconds it says `dashboard: http://127.0.0.1:8686`. The bot's own Chrome opens too, separate from the Chrome you use every day. At the same time, you get a message on your phone saying table-sniper has started and listing the restaurants it watches. Next time, double-clicking this file is all you need to do.
+This opens the Table Sniper app, which the setup has put into your Applications folder. A new Terminal window opens, in which the bot runs. The bot's own Chrome opens too, separate from the Chrome you use every day. After a few seconds, the bot's dashboard opens in your browser, and you get a message on your phone saying table-sniper has started and listing the restaurants it watches.
+
+From now on, this app is all you need. When the bot is already running, the app just opens the dashboard. To keep it at hand, drag Table Sniper from your Applications folder to the Dock. If it isn't there, your account isn't an administrator of this Mac, and the app is in the Applications folder inside your home folder.
 
 A little later, the bot also tells you that its Chrome isn't logged in to Resy or DoorDash. You don't need a login for links, so there's nothing to do. You only need one if you want to [let the bot hold or book a table](#let-the-bot-hold-or-book-a-table).
 
-Leave the Terminal window and the bot's Chrome open. You can minimize both. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. Please don't use this Chrome for anything else.
+Leave the Terminal window and the bot's Chrome open. You can minimize both, but if you close the Terminal window, the bot stops. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. Please don't use this Chrome for anything else.
 
 <details>
 <summary>On Windows</summary>
 
-```bat
-start .
-```
-
-This opens the folder. Double-click `start.bat`, which Windows may show as just `start`. The bot runs in the window that opens, and after a few seconds you see the same line there as on a Mac. If you close this window, the bot stops right away.
+Press the Windows key, type `table sniper` and press Enter. The setup has put the app into your Start menu. The bot runs in the window that opens, and if you close this window, the bot stops right away. To keep the app at hand, search for it again, right-click it and choose "Pin to taskbar".
 
 </details>
 
 ## 6. Say which tables you want
 
-Open http://127.0.0.1:8686 in the browser you normally use. This is the dashboard. It opens only on the computer running the bot. You can't open it on your phone.
+The page that has just opened in your browser is the dashboard. If you closed it, open Table Sniper again, or go to http://127.0.0.1:8686. It opens only on the computer running the bot. You can't open it on your phone.
 
 At first, the bot watches for tables on any day and at any time, so you may get a lot of links for one restaurant. It sends at most three at each check, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
 
@@ -242,14 +238,14 @@ The bot can only watch for tables while it's running and the computer is awake.
 
 **The bot keeps your computer from going to sleep on its own**, though the screen may go dark. It can't do anything about a closed lid, a power button or an empty battery. Plug the computer in and leave the lid open. If the computer still sleeps through a release, the bot tells you when it wakes up.
 
-**The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose `start.command` in the `table-sniper` folder.
+**The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose Table Sniper in your Applications folder. The dashboard then opens each time too. If you don't want that, choose `start.command` in the `table-sniper` folder instead.
 
 <details>
 <summary>On Windows</summary>
 
-In the `table-sniper` folder, right-click `start.bat` and choose "Create shortcut". On Windows 11, it's hidden until you choose to show more options. You then have a new file called "start - Shortcut" in the same folder.
+Press the Windows key and type `table sniper`. Right-click the app and choose "Open file location". A folder opens with the Table Sniper shortcut in it. Click the shortcut once and press Ctrl+C to copy it.
 
-Now hold down the Windows key and press R. Type `shell:startup` and press Enter. A folder called "Startup" opens. Drag the shortcut into it, and Windows will start the bot whenever you log in. Leave `start.bat` itself where it is, because it only works in the `table-sniper` folder.
+Now hold down the Windows key and press R. Type `shell:startup` and press Enter. A folder called "Startup" opens. Click an empty spot in it and press Ctrl+V. Windows will then start the bot whenever you log in.
 
 </details>
 
@@ -259,12 +255,14 @@ Now hold down the Windows key and press R. Type `shell:startup` and press Enter.
 
 **To stop the bot**, close its Terminal window. When your Mac asks whether you want to terminate what's running there, click "Terminate". On Windows, close the bot's window, and the bot stops without asking. You can then close the bot's Chrome as well.
 
-**To update the bot**, stop it first. Then type these two lines in the `table-sniper` folder and start the bot again with `start.command` or `start.bat`. Your restaurants and settings stay as they are.
+**To update the bot**, stop it first. Then type these two lines in the `table-sniper` folder and open Table Sniper again. Your restaurants and settings stay as they are. If you don't have the app yet, type `npm run app` as well.
 
 ```bash
 git pull
 npm ci
 ```
+
+**To get the app again**, type `npm run app` in the `table-sniper` folder. You need this when you've moved the folder or deleted the app. Your restaurants and settings stay as they are here too. You can also start the bot without the app, by double-clicking `start.command` in the folder, or `start.bat` on Windows.
 
 ## Ask Claude to do it
 
@@ -342,7 +340,9 @@ copy /Y .env.bak .env
 | "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
 | "Resy refused the bot's requests" or "DoorDash refused the bot's requests" | You can simply wait here too. The bot rests until the time in the message and then tries again. If it's refused again, it rests twice as long each time, up to half an hour, and never less than the site asks for. It only tells you the first time. |
 | "The times could not be read." | The bot saw that Resy has a table that day, but not at what time. Open the link to see the times. The bot keeps trying to read them. |
-| "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Double-click `start.command` or `start.bat` again to open the bot's Chrome. The new window will say that table-sniper is already running. You can then close that window. On Windows, it closes by itself after 10 seconds. |
+| "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Open Table Sniper again. It opens the bot's Chrome too when that is closed. |
+| "Table Sniper can't find its folder." | You've moved or deleted the `table-sniper` folder. If you moved it, open a terminal, go to the folder in its new place with `cd` and type `npm run app`. If Windows starts the bot when you log in, copy the new shortcut into the Startup folder too. |
+| Searching for "table sniper" finds nothing. | Type `npm run app` in the `table-sniper` folder. It makes the app again and says where it is. |
 | "table-sniper is already running (port 8686 is taken). Exiting." | The bot is already running in another window, so keep that one open. On Windows, the new window closes by itself after 10 seconds. If you're sure that the bot isn't running, another program is using this port. Open your settings with `open -e .env` on a Mac or `notepad .env` on Windows, add the line `TS_DASHBOARD_PORT=8687` and start the bot again. The dashboard will then be at http://127.0.0.1:8687. |
 | "Port 8690 is in use, perhaps by another demo." | This comes from `npm run demo`. Close the other demo, or type the line that the message suggests. |
 | "Press any key to continue . . ." | On Windows, this means that the bot couldn't start or has given up. The lines above it tell you why, and some of them are explained in this table. Press any key to close the window. |
@@ -352,7 +352,7 @@ copy /Y .env.bak .env
 | "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
 | No message arrives on your phone. | Type `npm run setup` and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
 | The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1:00 and 7:00 in the morning. |
-| "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, start the bot. |
+| "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
 | "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |
 
 If none of this helps, [open an issue](https://github.com/LucasKSJang/table-sniper/issues) and copy the last lines from the bot's window into it. Leave out your tokens, and never attach the file `.env`.

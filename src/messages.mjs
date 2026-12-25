@@ -8,10 +8,11 @@ export function fmtDate(d) {
   const x = new Date(`${d}T00:00:00Z`);
   return `${WD[x.getUTCDay()]} ${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
-// What the messages call the computer the bot runs on, the file that starts the bot there and the window it then runs in.
+// What the messages call the computer the bot runs on, the file that starts the bot there and the window it then runs in. search: how
+// a person opens the Table Sniper app there (scripts/app.mjs).
 export const hostFor = platform => (platform === 'darwin'
-  ? { computer: 'computer', start: 'start.command', window: 'Terminal window' }
-  : { computer: 'computer', start: 'start.bat', window: 'console window' });
+  ? { computer: 'computer', start: 'start.command', window: 'Terminal window', search: 'Press Command and the space bar, type table sniper and press Return.' }
+  : { computer: 'computer', start: 'start.bat', window: 'console window', search: 'Press the Windows key, type table sniper and press Enter.' });
 export const HOST = hostFor(process.platform);
 
 export const fmtSlot = s => `${fmtDate(s.date)} ${s.time} · for ${s.partySize}`;
@@ -100,9 +101,9 @@ export const msg = {
   challenge: until => `🧩 A puzzle check or a block page appeared. The bot does not solve it and has stopped. It tries again at ${until}.`,
   blocked: (status, until, label = 'DoorDash') => `⛔ ${label} refused the bot's requests (HTTP ${status}). It rests until ${until} and then tries again, more slowly.`,
   missed: (w, host = HOST) => `😴 The ${host.computer} was asleep, so the ${w.start}–${w.end} fast watching was missed.`,
-  chromeDown: (host = HOST) => `🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Run ${host.start} on the ${host.computer} again.`,
-  chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, then run ${host.start} on the ${host.computer} again.`,
-  loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, run ${host.start} on the ${host.computer}.`,
+  chromeDown: (host = HOST) => `🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Open Table Sniper on the ${host.computer} again.`,
+  chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, then open Table Sniper on the ${host.computer} again.`,
+  loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, open Table Sniper on the ${host.computer}.`,
   tickErrors: (n, detail) => `⚠ The bot hit ${n} errors in a row (${detail}).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. It will try to reconnect.`,
   confirmFailed: (slot, reason) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}). Watching again.`,
   uiChanged: (slot, url) => `🛠 The page layout changed, so the bot could not go on: ${fmtSlot(slot)}\nBook it yourself: ${url}`,
@@ -118,9 +119,9 @@ export const msg = {
     return `The rules changed meanwhile, from ${chats.length ? `${chats.join(', ')} or ` : ''}another tab. The latest rules are loaded now; please make your change again.`;
   },
   expiredTap: () => 'That table was already released.',
-  crashed: (host = HOST) => `💥 The bot stopped more than 10 times in an hour, so it no longer restarts. Check the ${host.start} window on the ${host.computer}.`,
+  crashed: (host = HOST) => `💥 The bot stopped more than 10 times in an hour, so it no longer restarts. Check its ${host.window} on the ${host.computer}.`,
   // problem: a sentence of env.mjs (settingProblem).
-  badSetting: (problem, host = HOST) => `💥 The bot cannot start: ${problem}. Put that right on the ${host.computer}, then run ${host.start} again. Settings come from .env or from environment variables.`,
+  badSetting: (problem, host = HOST) => `💥 The bot cannot start: ${problem}. Put that right on the ${host.computer}, then open Table Sniper again. Settings come from .env or from environment variables.`,
   // 2026-12-05: names only the restaurants switched on; the others are counted in one line.
   started: (names = [], off = 0) =>
     `▶ table-sniper started. ${names.length ? `Watching: ${names.join(', ')}` : 'No restaurant is switched on.'}${off ? `\n${msg.offCount(off)}` : ''}`,

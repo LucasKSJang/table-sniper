@@ -165,7 +165,6 @@ test('the bot takes its time zone from rules.json at start and keeps it until th
 
 // Anonymous watching and the slot's link reach the live wiring.
 import { delegating, attachDoorDash } from '../src/main.mjs';
-import { hostFor } from '../src/messages.mjs';
 
 // A stand-in for the bot's one link to its Chrome (browser.mjs createChromeLink, 2026-12-12): the connection,
 // the tabs it opened in the watch window and in the normal window, and the connections an attach dropped.
@@ -858,11 +857,10 @@ test('an attach without a link fails instead of connecting to a Chrome by itself
   await assert.rejects(attachResy({ store: carboneStore }), /needs the bot's link/);
 });
 
-// The hint names the start file of the computer the bot runs on (start.bat, or start.command on a Mac).
 test('attaching to a Chrome with no window says how to start the bot Chrome, and drops the connection', async () => {
   const browser = { on: () => {}, contexts: () => [] };
   const link = linkTo(browser);
-  const hint = `no browser context (is the bot Chrome running? ${hostFor(process.platform).start} starts it)`;
+  const hint = 'no browser context (is the bot Chrome running? Opening Table Sniper starts it)';
   await assert.rejects(attachDoorDash({ store: eightySixStore, link }), e => e.message.includes(hint));
   assert.deepEqual(link.dropped, [browser]);
 });
@@ -938,7 +936,7 @@ test('when Chrome answers but attaching keeps failing, one alert for the whole b
   assert.match(fleet[0].text, /Close all of its windows/);
 });
 
-test('when Chrome itself is down, one alert for the whole bot asks for start.bat after 5 minutes, and a failing heal never stops an attach', async () => {
+test('when Chrome itself is down, one alert for the whole bot asks for Table Sniper after 5 minutes, and a failing heal never stops an attach', async () => {
   let t = 0;
   let attempts = 0;
   const perRestaurant = [];

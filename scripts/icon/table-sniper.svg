@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The icon of the Table Sniper app: the tables of a restaurant from above, and one of them is free. table-sniper.icns (for a
+       Mac) and table-sniper.ico (for Windows) are pictures of this one. In the .ico those of 32 pixels and less have larger circles. -->
+  <defs>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a20"/><stop offset=".45" stop-color="#1f1511"/><stop offset="1" stop-color="#0d0806"/></linearGradient>
+    <radialGradient id="table" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffe27a"/><stop offset=".45" stop-color="#ffc700"/><stop offset="1" stop-color="#dc9500"/></radialGradient>
+    <radialGradient id="free" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ff7a66"/><stop offset=".45" stop-color="#e8262a"/><stop offset="1" stop-color="#a80d12"/></radialGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ff4a3a" stop-opacity=".62"/><stop offset=".55" stop-color="#ff3a2a" stop-opacity=".2"/><stop offset="1" stop-color="#ff3a2a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".3" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".34"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#board)" filter="url(#shadow)"/>
+  <circle cx="512" cy="512" r="300" fill="url(#glow)"/>
+  <g fill="url(#table)">
+    <circle cx="292" cy="292" r="68"/>
+    <circle cx="512" cy="292" r="68"/>
+    <circle cx="732" cy="292" r="68"/>
+    <circle cx="292" cy="512" r="68"/>
+    <circle cx="732" cy="512" r="68"/>
+    <circle cx="292" cy="732" r="68"/>
+    <circle cx="512" cy="732" r="68"/>
+    <circle cx="732" cy="732" r="68"/>
+  </g>
+  <circle cx="512" cy="512" r="138" fill="url(#free)"/>
+  <circle cx="512" cy="512" r="84" fill="#fff6ee"/>
+  <circle cx="512" cy="512" r="55" fill="none" stroke="#e0b9a5" stroke-width="9"/>
+  <rect x="102.5" y="102.5" width="819" height="819" rx="182.5" fill="none" stroke="url(#edge)" stroke-width="5"/>
+</svg>

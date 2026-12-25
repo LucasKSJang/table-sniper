@@ -15,7 +15,8 @@ import { setTimeZone, getTimeZone } from './time.mjs';
 import { createDoorDashAdapter, restaurantPage, DOORDASH_PACE, DOORDASH_COOLDOWN, DOORDASH_WATCH } from './platforms/doordash.mjs';
 import { createResyAdapter, venuePage } from './platforms/resy.mjs';
 import { createFakeAdapter } from './platforms/adapter.mjs';
-import { msg, HOST } from './messages.mjs';
+import { msg } from './messages.mjs';
+import { isRunning, openPage } from './open-page.mjs';
 import { autoRulesLeft, newWindowInMs, timeZoneOf } from './rules.mjs';
 
 export { loadEnv } from './env.mjs'; // where it lives now; the tests still import it from here
@@ -98,7 +99,7 @@ async function attachTabs({ store, home, makeAdapter, link, onLost, previous, li
   let watchPage;
   try {
     context = browser.contexts()[0];
-    if (!context) throw new Error(`bot Chrome has no browser context (is the bot Chrome running? ${HOST.start} starts it)`);
+    if (!context) throw new Error(`bot Chrome has no browser context (is the bot Chrome running? Opening Table Sniper starts it)`);
     page = await normalTabAt({ link, browser, context, url: homeUrl, limitMs })
       ?? await tabWithin(() => link.normalTab({ browser, context }), limitMs, 'new booking tab');
     // The booking tab is found again by its address. A blank one cannot be, so every re-attach opened another
@@ -433,7 +434,8 @@ export function createRoster({ entries, makeEntry, startLoop, onAdded = () => {}
   };
 }
 
-export async function main({ env = loadSettings(), fake = process.argv.includes('--fake') } = {}) {
+// open: show the dashboard in the browser once it is there. The Table Sniper app asks for that.
+export async function main({ env = loadSettings(), fake = process.argv.includes('--fake'), open = process.argv.includes('--open') } = {}) {
   checkDataDir(env);
   const store = createStore(dataDir(env));
   const rules = store.readRules(); // reads a v1 file as v2 without writing; fails fast on a broken one
@@ -470,6 +472,7 @@ export async function main({ env = loadSettings(), fake = process.argv.includes(
   } catch (err) {
     if (err.code === 'EADDRINUSE') {
       console.error(`table-sniper is already running (port ${port} is taken). Exiting.`);
+      if (open && await isRunning(port)) await openPage(`http://127.0.0.1:${port}`);
       return EXIT_ALREADY_RUNNING;
     }
     throw err;
@@ -484,6 +487,7 @@ export async function main({ env = loadSettings(), fake = process.argv.includes(
     try { store.appendEvent({ kind: 'token_file_failed', error: String(err?.message ?? err) }); } catch { /* disk trouble: the bot runs on */ }
   }
   console.log(`dashboard: http://127.0.0.1:${port}`);
+  if (open) openPage(`http://127.0.0.1:${port}`);
   const onUpdate = createCommands({ store, fleet });
   const listening = new AbortController(); // aborted just before the one exit, so no channel is left polling
   startListening(channels, onUpdate, { signal: listening.signal });

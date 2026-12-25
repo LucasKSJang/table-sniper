@@ -237,8 +237,8 @@ function restaurantLines({ list, zone, restaurants, apps }) {
 }
 
 // What the yes is asked for. A setting is named, never shown: one of them is a token. keys: the settings that change.
-// copies: the names for a copy of .env and of the list, or null where none is made.
-function summary({ list, zone, restaurants, settings, keys, copies, envFile, rulesFile, platform }) {
+// copies: the names for a copy of .env and of the list, or null where none is made. app: the Table Sniper app, or null.
+function summary({ list, zone, restaurants, settings, keys, copies, envFile, rulesFile, platform, app }) {
   const config = channelConfig(settings);
   const apps = Object.keys(CHANNEL_LABELS).filter(name => config[name]).map(name => CHANNEL_LABELS[name]);
   const lines = [
@@ -253,6 +253,7 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
   if (copies.env) lines.push(`    The file you have now is kept as ${path.basename(copies.env)}.`);
   lines.push(`  ${rulesFile}`);
   if (copies.list) lines.push(`    The list you have now is replaced, and kept as ${path.basename(copies.list)}.`);
+  if (app) lines.push(`  ${app.file}`, '    This is the app that starts the bot from this folder.');
   if (keys.length && platform === 'win32') {
     lines.push('On Windows .env gets the permissions of its folder. Inside your own user folder,',
       'other accounts on this computer cannot read it.');
@@ -264,17 +265,24 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
   return lines.join('\n');
 }
 
-// What is left for the user to do. port: the dashboard's. copies: those the summary did not name, as [what, file]. The start comes
-// before the login: a restaurant on Links only needs none (it is watched in the anonymous window), and the regular window that a
-// login goes into opens with the bot. npm start alone opens no Chrome.
-function nextSteps({ platform, port, copies }) {
+// What is left for the user to do. port: the dashboard's. copies: those the summary did not name, as [what, file]. hasApp: whether the
+// Table Sniper app was made. The start comes before the login: a restaurant on Links only needs none (it is watched in the anonymous
+// window), and the regular window that a login goes into opens with the bot. npm start alone opens no Chrome.
+function nextSteps({ platform, port, copies, hasApp }) {
   const host = hostFor(platform);
-  return [
-    '', ...copies.map(([what, file]) => `The ${what} that was there until now is kept as ${path.basename(file)}.`),
-    'Everything is written. This is what to do next:',
+  const start = hasApp ? [
+    '1. Open the Table Sniper app.', `   ${host.search}`,
+    "   It starts the bot and the bot's own Chrome, and opens the dashboard.",
+    `   You can also double-click ${host.start} in the table-sniper folder.`,
+  ] : [
     `1. Start the bot: double-click ${host.start} in the table-sniper folder.`,
     "   It opens the bot's own Chrome too.",
     `   Or type ${platform === 'darwin' ? './start-chrome.sh' : '.\\start-chrome.bat'} here and press Enter, and then npm start.`,
+  ];
+  return [
+    '', ...copies.map(([what, file]) => `The ${what} that was there until now is kept as ${path.basename(file)}.`),
+    'Everything is written. This is what to do next:',
+    ...start,
     `   If the bot is already running, close its ${host.window} first: it reads the`,
     '   new settings only when it starts.',
     "2. For links you don't have to log in anywhere. If you want the bot to hold or",
@@ -289,8 +297,9 @@ function nextSteps({ platform, port, copies }) {
 
 // envFile and dataDir have no default, so a call that forgets one cannot reach the files of a running bot. channelSteps
 // asks about the alert apps and returns their .env keys. environment: the process environment, which the bot puts over .env
-// (loadSettings). Answers { wrote }: whether everything was written.
-export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {},
+// (loadSettings). app: the Table Sniper app, as { file, make } with its place and what makes it, or null for none. Answers { wrote }:
+// whether everything was written.
+export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null,
   systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform }) {
   const io = { ask, say };
   const rulesFile = path.join(dataDir, 'rules.json');
@@ -330,7 +339,7 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
     env: keys.length && fs.existsSync(envFile) ? copyName(envFile) : null,
     list: isReplaced(now, answers) ? copyName(rulesFile) : null,
   };
-  say(summary({ list: now ?? list, ...answers, settings, keys, copies, envFile, rulesFile, platform }));
+  say(summary({ list: now ?? list, ...answers, settings, keys, copies, envFile, rulesFile, platform, app }));
   if (!await askYesNo(io, 'Write these files?')) return stop();
 
   // Nothing is awaited from here on, so a Ctrl+C that the prompt handles comes after every file or before the first.
@@ -375,7 +384,12 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
       'Once that is mended, type npm run setup again.'].join('\n'));
     return { wrote: false };
   }
+  let hasApp = Boolean(app);
+  try { app?.make(); } catch (err) { // the bot has a start file as well, so nothing of the setup has to be done again
+    hasApp = false;
+    say(`\nThe Table Sniper app was not made. ${err.message}`);
+  }
   const { TS_DASHBOARD_PORT } = { ...settings, ...environment };
-  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed }));
+  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp }));
   return { wrote: true };
 }

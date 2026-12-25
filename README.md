@@ -25,7 +25,9 @@ npm run setup
 
 During setup, you'll be asked for your time zone, the restaurants you want to watch and which alert app to use. You'll get a test message on your phone. Nothing is saved until you say yes at the end.
 
-Then start the bot. Double-click `start.command` on a Mac or `start.bat` on Windows. This also opens the bot's own Chrome, which is separate from the one you use every day. If you'd rather stay in the terminal, type `./start-chrome.sh` on a Mac or `.\start-chrome.bat` on Windows, and then `npm start`. While the bot runs, you can open its dashboard at http://127.0.0.1:8686 on the same computer.
+The setup also puts an app called Table Sniper on your computer, and from then on you start the bot with that. On a Mac, press Command and the space bar, type `table sniper` and press Return. On Windows, press the Windows key, type `table sniper` and press Enter. The app starts the bot and opens its dashboard in your browser. The bot's own Chrome opens too, separate from the one you use every day.
+
+If you'd rather stay in the terminal, type `./start-chrome.sh` on a Mac or `.\start-chrome.bat` on Windows, and then `npm start`. While the bot runs, its dashboard is at http://127.0.0.1:8686 on the same computer.
 
 You don't have to log in anywhere to get links. If you want the bot to hold or book a table, log in to Resy or DoorDash in the bot's Chrome, as the [setup guide](docs/SETUP.md#log-in-to-resy-or-doordash) explains. The bot never asks for your passwords.
 
@@ -63,7 +65,7 @@ table-sniper uses plain JavaScript for Node and needs no build step. It controls
 - A small supervisor restarts the bot after a crash. You get an alert on your phone when the bot's Chrome stays closed, when a restaurant's loop gets stuck and when the supervisor gives up.
 - The dashboard is a single page of HTML and JavaScript with no framework. It's served only on 127.0.0.1:8686. Each call it makes requires a token from the page, which changes every time the bot starts, so no other website can control the bot.
 - The bot needs two packages, playwright-core and discord.js, each at an exact version.
-- More than 1,300 tests run with Node's own test runner on macOS and Windows. None of them uses a real Chrome or a real account. The start files for Windows have also been tried with a real Chrome, on Windows Server 2025.
+- More than 1,300 tests run with Node's own test runner on macOS and Windows. None of them uses a real Chrome or a real account. The app and the start files have also been tried with a real Chrome, on a Mac and on Windows Server 2025.
 
 If you want to change something, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 

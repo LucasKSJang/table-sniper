@@ -45,7 +45,7 @@ A new test file begins with this line:
 import './keep-out.mjs';
 ```
 
-It keeps the test, and every program the test starts, out of the `data` folder and the `.env` file of this checkout. A bot may be running from the same folder, and a test must not read or change its files. Tests write to a temporary folder instead.
+It keeps the test, and every program the test starts, out of the `data` folder and the `.env` file of this checkout, and away from the Table Sniper app on this computer. A bot may be running from the same folder, and a test must not read or change its files. Tests write to a temporary folder instead.
 
 To run a single file, type for example:
 

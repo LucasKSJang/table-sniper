@@ -5,6 +5,7 @@
 // npm test loads this into every test file. A test file that starts a program, or that reads the settings itself, also
 // imports it, so it holds when that file is run alone. Every program started from there gets it too (NODE_OPTIONS), with
 // an empty TS_ENV_FILE, so a program finds no settings in a file but those its test puts there.
+// The Table Sniper app of this computer is kept out in the same way: TS_APPS_DIR names a temporary folder for the apps a test makes.
 // It also takes away the temporary folders of a test file when that file ends.
 import fs from 'node:fs';
 import promises from 'node:fs/promises';
@@ -14,7 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const CLOSED = [path.join(ROOT, 'data'), path.join(ROOT, '.env'), path.join(os.homedir(), 'table-sniper', 'data')];
+const APPS = ['/Applications/Table Sniper.app', path.join(os.homedir(), 'Applications', 'Table Sniper.app'),
+  path.join(process.env.APPDATA ?? os.homedir(), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Table Sniper.lnk')];
+const CLOSED = [path.join(ROOT, 'data'), path.join(ROOT, '.env'), path.join(os.homedir(), 'table-sniper', 'data'), ...APPS.map(app => path.resolve(app))];
 const TAKES_TWO_PATHS = /^(rename|copyFile|cp|link|symlink)/;
 
 // The temporary folders that a test file made go when its process ends, whether its tests passed or not: a run would leave some 700
@@ -58,9 +61,13 @@ syncBuiltinESMExports(); // for import { readFile } from 'node:fs/promises' and 
 if (!process.env.NODE_OPTIONS?.includes(import.meta.url)) {
   process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --import=${import.meta.url}`.trim();
 }
-if (process.env.TS_ENV_FILE === undefined) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-env-'));
+const ownFolder = name => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
   note(dir);
-  process.env.TS_ENV_FILE = path.join(dir, '.env');
+  return dir;
+};
+if (process.env.TS_ENV_FILE === undefined) {
+  process.env.TS_ENV_FILE = path.join(ownFolder('ts-env-'), '.env');
   fs.writeFileSync(process.env.TS_ENV_FILE, '');
 }
+if (process.env.TS_APPS_DIR === undefined) process.env.TS_APPS_DIR = ownFolder('ts-apps-');

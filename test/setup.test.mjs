@@ -95,10 +95,10 @@ const contents = at => Object.fromEntries(fs.readdirSync(at.dir, { recursive: tr
 // One run of the wizard. channelSteps, the part that asks about the alert apps, is a stand-in that asks nothing.
 const everyQuestion = [];
 async function setup(at, answers, { channelSteps = async () => TELEGRAM, systemZone = 'America/New_York', platform = 'darwin',
-  environment, wizard = runSetup } = {}) {
+  environment, app, wizard = runSetup } = {}) {
   const p = person(answers);
   try {
-    const { wrote } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment });
+    const { wrote } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app });
     assert.deepEqual(p.left, [], 'every answer was asked for');
     return { wrote, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
   } finally {
@@ -732,6 +732,39 @@ test("the next steps name this computer's scripts, and where the dashboard is", 
   }
 });
 
+// The Table Sniper app (scripts/app.mjs), as the wizard gets it: where it goes, and what makes it.
+test('the app is named in the summary, made after the yes, and the first way to start the bot', async t => {
+  const answers = ['', '', 'yes'];
+  const at = files(t);
+  const made = [];
+  const app = { file: '/Applications/Table Sniper.app', make: () => made.push(fs.existsSync(at.rulesFile)) };
+  const refused = await setup(at, ['', '', 'no'], { app });
+  assert.deepEqual([refused.end, made], ['Nothing was written.', []]);
+  const mac = await setup(at, answers, { app });
+  assert.deepEqual(made, [true], 'the files are written first');
+  assert.match(mac.summary, /\n  \/Applications\/Table Sniper\.app\n    /);
+  const windows = await setup(files(t), answers, { platform: 'win32', app });
+  for (const [run, keys, file] of [[mac, 'Press Command and the space bar, type table sniper and press Return.', 'start.command'], [windows, 'Press the Windows key, type table sniper and press Enter.', 'start.bat']]) {
+    const [start, login] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
+    assert.ok(start.startsWith(` 1. Open the Table Sniper app. ${keys} It starts the bot and the bot's own Chrome, and opens the dashboard. `), start);
+    assert.ok(start.includes(`double-click ${file} in the table-sniper folder`), start);
+    assert.match(start, /If the bot is already running, close its /);
+    assert.match(login, /^ 2\. For links you don't have to log in anywhere\./);
+    assert.deepEqual(run.end.split('\n').filter(line => line.length > 80), []);
+  }
+});
+
+test('an app that cannot be made is no reason to do the setup again: the start file is there', async t => {
+  const at = files(t);
+  const app = { file: '/Applications/Table Sniper.app', make: () => { throw new Error('There is another app called Table Sniper already: /Applications/Table Sniper.app'); } };
+  const run = await setup(at, ['', '', 'yes'], { app });
+  assert.equal(run.wrote, true);
+  assert.ok(fs.existsSync(at.rulesFile));
+  const [said, start] = run.end.replace(/\s+/g, ' ').split(' 1. ');
+  assert.match(said, /The Table Sniper app was not made\. There is another app called Table Sniper already: \/Applications\/Table Sniper\.app/);
+  assert.match(start, /^Start the bot: double-click start\.command in the table-sniper folder\./);
+});
+
 test('a zone typed in other capitals is written in its own', async t => {
   const at = files(t);
   await setup(at, ['america/new_york', '', 'yes']);
@@ -898,7 +931,7 @@ test('the ignore file covers .env and its backup', { skip: !fs.existsSync(path.j
 // runs.
 function command(t, at, { answers = [], open = false, args = ['--env-file', at.envFile], env = {}, first = '', root = ROOT, terminal = false } = {}) {
   const [, ...words] = JSON.parse(read(path.join(ROOT, 'package.json'))).scripts.setup.split(' ');
-  const own = Object.entries(process.env).filter(([key]) => key === 'TS_ENV_FILE' || !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key));
+  const own = Object.entries(process.env).filter(([key]) => ['TS_ENV_FILE', 'TS_APPS_DIR'].includes(key) || !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key));
   const node = [process.execPath, '--import', `data:text/javascript,${encodeURIComponent(first)}`, ...words, ...args];
   // script makes the terminal. It wants a plain pipe to type from, not the socket that Node gives a child, hence the cat.
   const [file, ...rest] = terminal ? ['sh', '-c', 'cat | script -q /dev/null "$@"', 'sh', ...node] : node;
@@ -984,6 +1017,25 @@ test("without --env-file the settings are those of the bot's own .env", LIMIT, a
   const run = await command(t, files(t), { args: [] }).ended;
   assert.equal(run.code, 1);
   assert.ok(run.out.includes(`a test must not open ${path.join(ROOT, '.env')}`), run.out + run.err);
+});
+
+// A copy of the bot in a folder of its own, because the app is made for the bot's own settings only, not with --env-file.
+test('npm run setup makes the app for the folder it is in, and not when it writes another file', { ...LIMIT, skip: !['darwin', 'win32'].includes(process.platform) && 'there is none here' }, async t => {
+  const at = files(t);
+  const copy = path.join(at.dir, 'table-sniper');
+  for (const name of ['src', 'scripts', 'package.json']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+  const apps = path.join(at.dir, 'apps');
+  const answers = ['', '', ...NO_APPS, 'yes'];
+  const other = await command(t, at, { answers, root: copy, env: { TS_APPS_DIR: apps } }).ended;
+  assert.deepEqual([other.code, fs.existsSync(apps)], [0, false], other.out + other.err);
+  const run = await command(t, at, { answers, root: copy, args: [], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } }).ended;
+  assert.equal(run.code, 0, run.out + run.err);
+  const [name] = fs.readdirSync(apps);
+  assert.ok(run.out.includes(path.join(apps, name)), run.out);
+  const made = path.join(apps, name);
+  const text = process.platform === 'win32' ? fs.readFileSync(made, 'utf16le') + fs.readFileSync(made).subarray(1).toString('utf16le')
+    : fs.readFileSync(path.join(made, 'Contents', 'MacOS', 'Table Sniper'), 'utf8');
+  assert.ok(text.includes(fs.realpathSync(copy)), 'it starts the bot in this folder');
 });
 
 // Under npm a Ctrl+C arrives twice: from the terminal, and from npm, which passes on its own.

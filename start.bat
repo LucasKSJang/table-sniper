@@ -1,5 +1,6 @@
 @echo off
-rem table-sniper: start the bot Chrome if needed, then the bot with auto-restart.
+rem table-sniper: start the bot Chrome if needed, then the bot with auto-restart. The Table Sniper shortcut in the Start menu passes
+rem --open: when the bot runs already, its dashboard opens and this window closes. Otherwise the dashboard opens with the bot.
 cd /d "%~dp0"
 where node >nul 2>&1
 if errorlevel 1 (
@@ -10,6 +11,10 @@ node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)
 if errorlevel 1 (
   echo table-sniper needs Node 24 or newer. Get it from nodejs.org, then start this again.
   goto :stop
+)
+if "%~1"=="--open" (
+  node scripts\open-dashboard.mjs
+  if not errorlevel 1 goto :eof
 )
 if not exist "node_modules\playwright-core" (
   call npm ci --no-audit --no-fund
@@ -24,7 +29,7 @@ if errorlevel 1 (
   goto :stop
 )
 timeout /t 3 /nobreak >nul
-node src\run.mjs
+node src\run.mjs %*
 rem Every code but 0 means trouble, and one from a crash inside Node is negative. The window stays open for what was said last.
 if %errorlevel% neq 0 goto :stop
 rem Code 0 means that the bot was running already. What it said about that stays for ten seconds. Node does the waiting, because

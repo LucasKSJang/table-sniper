@@ -28,6 +28,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `npm test` | Runs all tests. In `extension/`, `npm ci` and `npm test` do the same for the extension. |
 | `node --import ./test/keep-out.mjs --test test/rules.test.mjs` | Runs one test file. |
 | `npm run demo` | Serves the dashboard with invented data. `npm run demo 8691` uses another port. |
+| `npm run app` | Puts the Table Sniper app for this folder on the user's computer, in place of the one that is there. Run it only when the user asks for it. |
 
 ## Where things are
 
@@ -44,13 +45,13 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `src/channels/`, `src/notifier.mjs`, `src/messages.mjs`, `src/commands.mjs` | The alert apps, what the bot says, and what a chat can ask for. |
 | `src/dashboard/` | The dashboard: `server.mjs` serves it, `index.html` is the page, `board.mjs` holds its logic, and `demo.mjs` invents the demo's data. |
 | `src/setup.mjs`, `src/setup-channels.mjs` | The setup, which `npm run setup` starts. |
-| `scripts/` | The small programs behind the start files and the `npm run` commands. |
+| `scripts/` | The small programs behind the start files and the `npm run` commands. `app.mjs` makes the Table Sniper app, and `open-dashboard.mjs` is what the app asks first. |
 | `extension/` | The extension for Claude Desktop, which uses the dashboard's API. |
 
 ## Tests
 
 - They run with Node's own test runner. Write the test first and see it fail.
-- A new test file begins with `import './keep-out.mjs';`. It keeps the test, and every program the test starts, out of this checkout's `data/` and `.env`.
+- A new test file begins with `import './keep-out.mjs';`. It keeps the test, and every program the test starts, out of this checkout's `data/` and `.env`, and away from the Table Sniper app of this computer.
 - They have to pass on macOS and on Windows, so mind paths and line endings.
 
 ## Text that people read

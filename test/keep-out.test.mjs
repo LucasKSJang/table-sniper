@@ -30,6 +30,9 @@ const TRIES = `
     'add to data': () => fs.appendFileSync('data/rules.json', 'more'),
     'copy into data': () => fs.copyFileSync('other.txt', 'data/rules.json'),
     'delete data': () => fs.rmSync('data', { recursive: true }),
+    'see the app of this computer': () => fs.existsSync('/Applications/Table Sniper.app/Contents'), // the real place, so it only looks
+    'delete the app at home': () => fs.promises.rm(path.join(os.homedir(), 'Applications', 'Table Sniper.app'), { recursive: true }),
+    'replace the shortcut': () => fs.renameSync('other.txt', path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Table Sniper.lnk')),
     "read the extension's folder": () => readFile(path.join(os.homedir(), 'table-sniper', 'data', 'dashboard-token.json')),
     'read .env.example': () => fs.readFileSync('.env.example', 'utf8'),
     'make a folder called database': () => fs.mkdirSync('database'),
@@ -52,7 +55,7 @@ test("a test cannot open the checkout's own data folder or .env, and can open wh
     fs.writeFileSync(path.join(root, name), text);
   }
   const run = spawnSync(process.execPath, ['--import', './test/keep-out.mjs', '--input-type=module', '-e', TRIES],
-    { cwd: root, env: { ...process.env, NODE_OPTIONS: '', HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+    { cwd: root, env: { ...process.env, NODE_OPTIONS: '', HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'Roaming') }, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const through = JSON.parse(run.stdout).filter(([, came]) => !came.startsWith('a test must not open ')).map(([what, came]) => `${what}: ${came}`);
   assert.deepEqual(through, ['read .env.example: opened', 'make a folder called database: opened', 'write the word data to a file: opened']);
@@ -61,6 +64,13 @@ test("a test cannot open the checkout's own data folder or .env, and can open wh
 });
 
 // It only asks whether the folder is there, so nothing is opened even where the guard is missing.
+test('a program that a test starts puts an app into a temporary folder of its own', () => {
+  const ask = 'console.log(process.env.TS_APPS_DIR); console.log(require("fs").readdirSync(process.env.TS_APPS_DIR).length)';
+  const [dir, count] = spawnSync(process.execPath, ['-e', ask], { encoding: 'utf8', env: { ...process.env, TS_APPS_DIR: undefined } }).stdout.trim().split(/\r?\n/);
+  assert.ok(path.basename(dir).startsWith('ts-apps-') && !fs.existsSync(dir), dir);
+  assert.equal(count, '0');
+});
+
 test('a program a test starts is kept out too, and so is one that program starts; both get an empty env file', () => {
   const ask = `try { console.log(require('fs').existsSync(process.argv[1])); } catch (err) { console.log(err.message); }
     console.log(JSON.stringify(require('fs').readFileSync(process.env.TS_ENV_FILE, 'utf8')));`;

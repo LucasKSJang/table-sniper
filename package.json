@@ -16,6 +16,7 @@
     "test": "node --import ./test/keep-out.mjs --test \"test/*.test.mjs\"",
     "setup": "node -- scripts/setup.mjs",
     "start": "node src/run.mjs",
+    "app": "node scripts/app.mjs",
     "report": "node src/report.mjs",
     "resy-rehearse": "node scripts/resy-rehearse.mjs",
     "whoami": "node scripts/whoami.mjs",

@@ -76,11 +76,15 @@ async function setup(file) {
   const { dataDir } = await import('../src/store.mjs');
   const { runSetup } = await import('../src/setup.mjs');
   const { channelSteps } = await import('../src/setup-channels.mjs');
+  const { appPlace, makeApp } = await import('./app.mjs');
   const envFile = file ? path.resolve(file) : path.join(ROOT, '.env');
   const inFile = loadEnv(envFile);
   const settings = { ...inFile, ...process.env };
   for (const env of [inFile, process.env]) secrets.push(env.TELEGRAM_BOT_TOKEN, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
+  // The app starts the bot with its own settings, so there is none to make for another file.
+  const place = file ? null : appPlace();
   return runSetup({
+    app: place && { file: place, make: () => makeApp({ file: place }) },
     ask: createAsk(), say: text => print(`${text}\n`), envFile, dataDir: dataDir(settings), environment: process.env,
     // The wizard hands over what the file holds, and a server can be named in the process environment too.
     channelSteps: io => channelSteps({ ...io, env: { ...io.env, NTFY_SERVER: settings.NTFY_SERVER } }),
