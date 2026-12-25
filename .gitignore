@@ -1,0 +1,9 @@
+node_modules/
+data/
+chrome-profile/
+.env
+.env.*
+!.env.example
+.worktrees/
+.claude/worktrees/
+extension/dist/

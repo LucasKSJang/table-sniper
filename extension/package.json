@@ -1,0 +1,16 @@
+{
+  "name": "table-sniper-extension",
+  "version": "1.1.1",
+  "private": true,
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "build": "npx --yes @anthropic-ai/mcpb@2.1.2 pack . dist/table-sniper.mcpb"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  }
+}

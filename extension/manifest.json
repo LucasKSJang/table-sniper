@@ -1,0 +1,77 @@
+{
+  "manifest_version": "0.3",
+  "name": "table-sniper",
+  "version": "1.1.1",
+  "description": "Lets Claude list, add, remove, switch on and off, pause and resume the restaurants your table-sniper bot watches, through the bot's dashboard on this computer.",
+  "author": {
+    "name": "table-sniper"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LucasKSJang/table-sniper.git"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs"],
+      "env": {
+        "TS_DATA_DIR": "${user_config.data_dir}"
+      }
+    }
+  },
+  "user_config": {
+    "data_dir": {
+      "type": "directory",
+      "title": "table-sniper data folder",
+      "description": "The data folder of your table-sniper bot. The bot keeps its rules there and writes the token file the extension reads to reach it.",
+      "required": true,
+      "default": "${HOME}/table-sniper/data"
+    }
+  },
+  "tools": [
+    {
+      "name": "list_restaurants",
+      "description": "Lists the restaurants on the bot's list and the time zone the bot uses. For each restaurant it gives the id the other tools take, its name and platform, whether it is switched on, whether it only sends links, whether it is in test mode, its wanted days and times, whether the restaurant runs a robot check, and what the bot is doing for it now. Use this first when the person asks about their restaurants or names one to change."
+    },
+    {
+      "name": "switch_restaurant",
+      "description": "Switches one restaurant on or off by its id. The bot watches a restaurant for tables only while it is on, and up to 5 can be on at once. Use this when the person asks to start or stop watching a restaurant."
+    },
+    {
+      "name": "add_restaurant",
+      "description": "Adds a restaurant to the bot's list from a Resy venue link or a DoorDash reservations link. The new restaurant starts switched off, sending links only and in test mode. Looking up a restaurant the bot does not know can take up to a minute. When the link's page serves more than one restaurant, the answer lists them with a store_id each; ask the person which one they mean, then call this tool again with the same link and that store_id."
+    },
+    {
+      "name": "set_wanted_times",
+      "description": "Replaces the days and times the person wants tables at one restaurant; the bot skips tables outside them. Each entry lists days (sun to sat) and a time range, from and to as HH:MM in the bot's time zone, or both null for all day. There can be at most 10 entries, and an empty list means any day at any time. Use this when the person says which days or times they want at a restaurant."
+    },
+    {
+      "name": "pause",
+      "description": "Pauses the bot for every restaurant: for one hour (1h), until 7 am in the bot's time zone (7am), or until it is resumed (inf). Use this when the person asks the bot to stop watching for a while."
+    },
+    {
+      "name": "resume",
+      "description": "Ends the pause in effect now, so the bot watches its switched-on restaurants again. Use this when the person asks the bot to start watching again."
+    },
+    {
+      "name": "remove_restaurant",
+      "description": "Removes one restaurant from the bot's list by its id. The restaurant must be switched off first: the bot refuses to remove one that is on, and the answer says so. Removing it ends the bot's watching for it and clears what the bot keeps for it: its wanted times and rules, the table links it sent and any booking it has recorded. A reservation the person has at the restaurant stays. Use this only when the person asks to remove a restaurant from the list."
+    },
+    {
+      "name": "show_status",
+      "description": "Shows what the bot is doing now for each restaurant it runs: its phase, its last and next checks, any table it holds or has booked, any pause, and its last error. Use this when the person asks how the bot is doing or whether it has found a table."
+    },
+    {
+      "name": "list_catalog",
+      "description": "Lists the restaurants in the catalog the bot ships with. For each it gives the link, platform, party sizes, how many days ahead its tables open, the New York times its tables are released, whether it runs a robot check, and its id on the list when it is already listed. Use this when the person asks which restaurants they can add; to add one, pass its link to add_restaurant."
+    }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "node": ">=20.3.0"
+    }
+  }
+}

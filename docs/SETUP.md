@@ -1,0 +1,365 @@
+# Setting up table-sniper
+
+This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You type a few lines and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter.
+
+The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
+
+Once the bot is running, you can learn more in these sections.
+
+- [What happens at a release](#what-happens-at-a-release)
+- [What an alert looks like](#what-an-alert-looks-like)
+- [Let the bot hold or book a table](#let-the-bot-hold-or-book-a-table)
+- [Add another restaurant](#add-another-restaurant)
+- [Keep it running](#keep-it-running)
+- [Pause, stop and update](#pause-stop-and-update)
+- [Ask Claude to do it](#ask-claude-to-do-it)
+- [Your files and their copies](#your-files-and-their-copies)
+- [When something does not work](#when-something-does-not-work)
+
+## What you need
+
+- The bot runs on a Mac or a Windows PC, and that computer has to stay on while the bot watches for tables.
+- It needs [Google Chrome](https://www.google.com/chrome/), even if you normally use another browser.
+- To book a table, you need an account with Resy or DoorDash, depending on where the restaurant takes reservations. The bot can send you links without one.
+- The messages come to your phone through Telegram, which is free. If you'd rather use Discord or plain notifications, that works too.
+
+## 1. Open a terminal
+
+A terminal is a window where you type commands instead of clicking. Hold down Command, press the space bar, type `Terminal` and press Return.
+
+When you see lines in a gray box, copy the first one, paste it into this window with Command-V and press Return. Wait until the line with your name reappears, then move on to the next line.
+
+<details>
+<summary>On Windows</summary>
+
+Press the Windows key, type `cmd` and press Enter. The window that opens is called Command Prompt. Use it instead of PowerShell because PowerShell often refuses to run `npm`. Wherever this guide says Return, press Enter, and paste with Ctrl-V. If Windows warns you that you're pasting several lines, choose "Paste anyway".
+
+To copy something from this window, drag over it with the mouse and then right-click. Don't use Ctrl-C for that, because it can stop what's running in the window.
+
+</details>
+
+## 2. Get Git and Node
+
+Git downloads table-sniper and, later, its updates. Node is the program that runs it.
+
+1. Type `git --version` and press Return. If you see a version number, you already have Git. If your Mac offers to install the command line developer tools instead, click "Install" and wait for it to finish.
+2. Open [nodejs.org](https://nodejs.org), download the macOS installer for the version marked LTS and run it. Any version from 24 onward will work. The installer asks for your Mac password.
+3. Close the terminal, open a new one and type `node --version`. The version number should start with `v24` or a higher number.
+
+<details>
+<summary>On Windows</summary>
+
+Download Git from [git-scm.com](https://git-scm.com) and Node from [nodejs.org](https://nodejs.org), and run both installers. When Windows asks whether they may change your computer, say yes. You can accept all the suggested settings. Then close Command Prompt, open it again and type `git --version` and `node --version`. Both commands should show a version number. Node's should start with `v24` or a higher number.
+
+</details>
+
+## 3. Get table-sniper
+
+```bash
+git clone https://github.com/LucasKSJang/table-sniper.git
+cd table-sniper
+npm ci
+```
+
+The first line copies table-sniper into a new folder called `table-sniper` in your home folder. The second takes you into that folder, and the third downloads the packages the bot needs. All three lines are the same on Windows.
+
+Run every other command in this guide from this folder. When you open a new terminal later, type `cd table-sniper` first.
+
+## 4. Answer the setup's questions
+
+```bash
+npm run setup
+```
+
+When a question suggests an answer, press Return to accept it. Nothing is saved until you say yes at the end, and you can run the setup again whenever you like.
+
+1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time.
+2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`, then enter how many people you want a table for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list.
+3. **Set up Telegram.** Your messages come from your own bot. A bot is a free Telegram account that a program uses. The setup shows you each step on the screen.
+   - Install Telegram on your phone. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste.
+   - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name for your bot and a username that ends in `bot`.
+   - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can use your bot.
+   - Open the chat with your new bot, press "Start" and send it any message. Then go back to the terminal and press Return. When the setup asks whether the message came from you, type `yes`.
+   - A test message arrives on your phone.
+4. **Answer the last question.** The setup shows you what it will write and where. Type `yes`.
+
+To use an app other than Telegram, or more than one app, type `o` when the setup offers Telegram. Then type the numbers of the apps you want, such as `2` or `1,3`.
+
+<details>
+<summary>Discord, step by step</summary>
+
+Discord has the same buttons as Telegram. Your messages come from your own bot on a server just for you. Install the Discord app on your phone and open Discord on this computer too. The setup asks for what it needs as you go.
+
+1. Open https://discord.com/developers/applications and log in. Press "New Application" and give it a name.
+2. Open the "Bot" page, press "Reset Token" and copy the token. Discord shows it only once. Keep it to yourself, because anyone who has it can use your bot.
+3. Open the "General Information" page and copy the Application ID.
+4. In Discord itself, press + at the end of your list of servers and then "Create My Own".
+5. The setup shows you a link. Open it, choose your new server and press "Authorize" to let your bot join.
+6. In Discord's settings, open "Advanced" and turn on "Developer Mode". Right-click the channel for your alerts and press "Copy Channel ID". Then right-click your own name and press "Copy User ID". Only the person with this ID can answer the alerts.
+
+At the end, a test message arrives in that channel. Once the bot is running, you can also type `/status`, `/pause` and `/resume` there.
+
+</details>
+
+<details>
+<summary>ntfy, step by step</summary>
+
+ntfy shows plain notifications on your phone, and you don't need an account.
+
+1. The setup asks which server the alerts should go through. Press Return for `https://ntfy.sh` unless you run your own server.
+2. Install the ntfy app from the App Store or Google Play and let it show notifications.
+3. The setup shows a topic, which is a long mix of letters and digits and can have - and _ in it too. Press + in the app and subscribe to that exact topic. Uppercase and lowercase letters count as different letters. Keep the topic to yourself, because anyone who knows it can read your alerts.
+4. The setup sends a test message and asks whether it arrived.
+
+There are two things to know about ntfy. The server can read the text of every alert, and the notifications have no buttons. If you use only ntfy, you'll need to approve a held table on the dashboard at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
+
+</details>
+
+## 5. Start the bot
+
+```bash
+open .
+```
+
+This opens the folder in Finder. Double-click `start.command`. A new Terminal window opens, and after a few seconds it says `dashboard: http://127.0.0.1:8686`. The bot's own Chrome opens too, separate from the Chrome you use every day. At the same time, you get a message on your phone saying table-sniper has started and listing the restaurants it watches. Next time, double-clicking this file is all you need to do.
+
+A little later, the bot also tells you that its Chrome isn't logged in to Resy or DoorDash. You don't need a login for links, so there's nothing to do. You only need one if you want to [let the bot hold or book a table](#let-the-bot-hold-or-book-a-table).
+
+Leave the Terminal window and the bot's Chrome open. You can minimize both. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. Please don't use this Chrome for anything else.
+
+<details>
+<summary>On Windows</summary>
+
+```bat
+start .
+```
+
+This opens the folder. Double-click `start.bat`, which Windows may show as just `start`. The bot runs in the window that opens, and after a few seconds you see the same line there as on a Mac. If you close this window, the bot stops right away.
+
+</details>
+
+## 6. Say which tables you want
+
+Open http://127.0.0.1:8686 in the browser you normally use. This is the dashboard. It opens only on the computer running the bot. You can't open it on your phone.
+
+At first, the bot watches for tables on any day and at any time, so you may get a lot of links for one restaurant. It sends at most three at each check, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
+
+To get only the tables you want, click the restaurant's name. In the panel that opens, go to "Wanted days and times". Tick the days, enter the earliest and latest times, and press "Add". For dinner on a Friday, tick "Fri" and enter 6:00 PM and 9:00 PM. Each restaurant has its own days and times, so do this for each one you watch.
+
+The bot will also tell you about Fridays in the weeks to come. If you only want a table this week, tell it which days to leave out. Further down in the panel, under "Rules", choose "Exclude". Enter the first day you no longer want and a last day some months ahead, leave the times empty and press "Add". To hear about those days again, delete the rule.
+
+That was the last step. When a table opens up, you'll get a link on your phone.
+
+The dashboard also fits in a narrow window at the side of your screen.
+
+<img src="images/dashboard-mobile.png" width="260" alt="The dashboard in a narrow window. The countdown to the next release at The Four Horsemen stands above a paper ticket for a table held at Or'esh, with the buttons Book it for me and Skip.">
+
+## What happens at a release
+
+Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "Drops", for example `09:58` and `31 days out` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The new tables are due just after that time, and the bot checks most often in the minutes around it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
+
+Outside those minutes, from 7:00 in the morning until 1:00 at night, the bot checks about every ten minutes for tables people have given up. On DoorDash it goes through one date after another, so it can take a quarter of an hour or more until the same date comes up again. Most tables for this week were released weeks ago, so this is how you get one at short notice.
+
+When a release is due, it helps to be ready. Log in to Resy or DoorDash on your phone beforehand, so you only have to open the link and book.
+
+## What an alert looks like
+
+```text
+[Carbone] 🍽 Table open: Fri 1/15 19:30 · for 2
+Book it: https://resy.com/cities/new-york-ny/venues/carbone?date=2027-01-15&seats=2
+```
+
+The alert names the restaurant, the day, the time and the number of people. Open the link and book the table as usual.
+
+The bot can't tell that you booked through a link. Once you have your table, switch the restaurant off on the dashboard or you'll get more links.
+
+If a table disappears and comes back, the bot sends the link again. If that's too much, open "Settings" on the dashboard and switch off "Alert again for the same table".
+
+The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 22:00, the bot also sends a summary of its day. If the summary doesn't arrive, the bot has stopped.
+
+## Let the bot hold or book a table
+
+Every restaurant starts on "Links only". If you want the bot to hold or book tables there, log in first and then choose another mode.
+
+### Log in to Resy or DoorDash
+
+The bot books with your account, so it needs a login on the site where the restaurant takes reservations. Without one, it doesn't watch a restaurant that is set to hold or book. You log in yourself, in the bot's own Chrome, which opens when you start the bot.
+
+1. Go to the regular window of the bot's Chrome, not the incognito one, and open a new tab.
+2. Type `resy.com` into the address bar and log in as usual. Please type the address yourself. A link that you click in this guide opens in the browser you use every day, and a login there doesn't reach the bot.
+3. Do the same with `doordash.com`. If all the restaurants you want the bot to book are on one of the two sites, you only need to log in there.
+
+The bot notices the login by itself and usually confirms it on your phone within about ten minutes. It never asks for your passwords. The logins stay on this computer, in the `chrome-profile` folder inside `table-sniper`, so never share that folder with anyone.
+
+Use this Chrome for nothing else. The bot can control everything in it, so don't log in to your email or your bank there. While this Chrome is open, other programs on this computer can control it too, and so can other people who are logged in to the computer. So run the bot on a computer that only you use.
+
+### Choose a mode
+
+Click the restaurant's name on the dashboard and choose a mode.
+
+| Mode | What the bot does when it finds a table |
+|---|---|
+| **Links only** | It sends you the link, and you book the table yourself. |
+| **Hold for my OK** | It holds the table and asks whether you want to book it. You answer with a button in the alert or on the dashboard. The alert tells you how long you have, usually about five minutes. |
+| **Book under my rule** | It books and pays without asking if the table matches one of your rules. It asks you about any other table. |
+
+Resy doesn't let you hold a table. The bot opens the booking window and asks whether you want to book, but someone else can still take the table until you say yes.
+
+**Test mode** is on for every restaurant at first. While it's on, the bot goes through every step and stops just before pressing the final button, so it books nothing and pays nothing. Try your chosen mode this way first. When you switch test mode off, the dashboard asks you to confirm because bookings are real from then on.
+
+On DoorDash, nobody else can book a table while the bot holds it for you, and that is so in test mode too. If you don't want the table, press "Cancel" in the alert or "Skip" on the dashboard instead of letting the five minutes run out.
+
+Here are a few things to know before you switch test mode off.
+
+- You add a rule in the restaurant's panel. An "Auto-book" rule has a start date, an end date, an optional time of day and a charge cap. If the table costs more than the cap at booking time, the bot asks you first. Without a cap, there's no limit. The cap doesn't count a fee for cancelling late or not coming, so the bot may book such a table without asking. Read the restaurant's policy in the message about the booking.
+- An "Exclude" rule does the opposite. The bot ignores every table it covers, even if an "Auto-book" rule covers the same table.
+- If several tables fit, the bot takes the nearest day first and, on the same day, the time closest to the "Preferred time" in the restaurant's panel. That is 7:00 PM at first.
+- "Add auto-book" in the chat creates a rule for one date with no cap.
+- When you tap "I'll book it" in an alert, the bot sends you the link and leaves the booking to you. Tap "I booked it" afterwards, or the bot may book a second table.
+- While the bot holds or books a table, its Chrome comes to the front. Leave it alone until the next message arrives.
+- After a booking, the bot stops watching that restaurant until the date has passed. Press "Forget this booking" in the restaurant's panel to start watching again sooner. If one of your rules there still covers days to come, delete it first, or the bot books another table. Your reservation stays either way, and you cancel it yourself on Resy or DoorDash.
+- Your rules for two restaurants can cover the same evening. Once a table is booked at one DoorDash restaurant, your rules at the other DoorDash restaurants ask you first. Two restaurants on Resy don't wait for each other, and neither do one on Resy and one on DoorDash, so the bot can book both. Give those different days.
+- To book on Resy, the bot needs a card in your Resy account. You can add one in the Resy app under Account and then Payment Methods.
+- Some restaurants on Resy, such as Torrisi and 4 Charles Prime Rib, ask for a robot check before booking. The bot never solves it. It sends you the link, and you finish the booking yourself.
+
+## Add another restaurant
+
+Press "Add a restaurant" at the top of the dashboard and paste the address of the restaurant's page. It looks like `https://resy.com/cities/new-york-ny/venues/lilia` on Resy and `https://www.doordash.com/reservations/r/theeightysix` on DoorDash. The bot may take a minute or two to look it up.
+
+The new restaurant starts switched off, with "Links only" selected and test mode on. Press "Close", and click the name of the restaurant under "Not watching" to open its panel. Fill in three things there, from top to bottom.
+
+1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's page on Resy or DoorDash often says so, for example that new tables come out at 10:00 every morning, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
+2. Under "Wanted days and times", choose the days and times you want.
+3. The bot looks for a table for 2, as it does at every restaurant at first. If you need another number, find "Party sizes" under "Settings", enter up to three numbers, such as `2,4`, and press "Save settings".
+
+Now close the panel and switch the restaurant on. Up to five restaurants can be on at the same time.
+
+The list has room for 20 restaurants, and 15 are there from the start. To make room, switch a restaurant off, open its panel and press "Remove from the list" at the very end.
+
+## Keep it running
+
+The bot can only watch for tables while it's running and the computer is awake.
+
+**The bot keeps your computer from going to sleep on its own**, though the screen may go dark. It can't do anything about a closed lid, a power button or an empty battery. Plug the computer in and leave the lid open. If the computer still sleeps through a release, the bot tells you when it wakes up.
+
+**The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose `start.command` in the `table-sniper` folder.
+
+<details>
+<summary>On Windows</summary>
+
+In the `table-sniper` folder, right-click `start.bat` and choose "Create shortcut". On Windows 11, it's hidden until you choose to show more options. You then have a new file called "start - Shortcut" in the same folder.
+
+Now hold down the Windows key and press R. Type `shell:startup` and press Enter. A folder called "Startup" opens. Drag the shortcut into it, and Windows will start the bot whenever you log in. Leave `start.bat` itself where it is, because it only works in the `table-sniper` folder.
+
+</details>
+
+## Pause, stop and update
+
+**To pause the bot**, press "Pause all" at the top of the dashboard. You can pause it for an hour, until 7 in the morning, or until you press "Resume". If you'll be away for a while, open "Settings" and add a pause with a start and end time.
+
+**To stop the bot**, close its Terminal window. When your Mac asks whether you want to terminate what's running there, click "Terminate". On Windows, close the bot's window, and the bot stops without asking. You can then close the bot's Chrome as well.
+
+**To update the bot**, stop it first. Then type these two lines in the `table-sniper` folder and start the bot again with `start.command` or `start.bat`. Your restaurants and settings stay as they are.
+
+```bash
+git pull
+npm ci
+```
+
+## Ask Claude to do it
+
+If you use the Claude Desktop app, you can connect it to your bot. Then you can ask Claude to show your restaurants, switch one on or off, add one from a link, set the days and times you want, pause the bot, or tell you what it's doing. Claude can't change a restaurant's mode, rules or test mode, and it can't tell the bot when new tables come out. You do that on the dashboard.
+
+Claude can also remove a restaurant that is switched off. Its rules go with it, and so does any booking the bot has recorded there. A reservation you have at the restaurant stays.
+
+1. Type these lines in the `table-sniper` folder. They're the same on Windows and create the file `table-sniper.mcpb` in the `extension/dist` folder.
+
+   ```bash
+   cd extension
+   npm ci
+   npm run build
+   ```
+
+   Then type `open dist` to see the file, or `start dist` on Windows. Type `cd ..` after that, so that you're back in the `table-sniper` folder.
+
+2. Double-click that file. Claude Desktop asks whether you want to install the extension. If nothing opens, look for "Extensions" in Claude Desktop's settings and install the file from there.
+3. Claude Desktop asks for the "table-sniper data folder". If you followed this guide, the suggested folder is the right one. If you put table-sniper somewhere else, choose the `data` folder inside it.
+4. While the bot is running, ask Claude something like "Which restaurants is my table-sniper watching?"
+
+## Your files and their copies
+
+The `data` folder holds your list of restaurants, the bot's log and its screenshots. The `.env` file holds your alert app's token and other settings. The `chrome-profile` folder belongs to the bot's Chrome and holds your Resy and DoorDash logins, if you logged in there. All three are private, so never share the whole `table-sniper` folder with anyone.
+
+**You can move the data folder.** Choose a location for `data` on the computer's own disk. Avoid drives you unplug and folders that sync to the cloud. A new folder starts with its own list, and nothing moves over automatically. Stop the bot first, then copy the old folder.
+
+```bash
+cp -R data ~/table-sniper-data
+open -e .env
+```
+
+The second line opens your settings. Add the following line at the end, save the file and start the bot again.
+
+```text
+TS_DATA_DIR=~/table-sniper-data
+```
+
+If you use the Claude Desktop extension, choose the new folder in its settings too. The extension has its own setting for the data folder.
+
+**You can go back to an old copy.** When the setup replaces your list or settings, it keeps the old file alongside the new one. The first copy has the same name with `.bak` at the end. Later copies end in `.bak-2`, `.bak-3` and so on, so the one with the highest number is the newest. To go back, stop the bot, type the line for the file you want to restore and start the bot again.
+
+```bash
+cp data/rules.json.bak data/rules.json
+cp .env.bak .env
+```
+
+The first line restores your list of restaurants, and the second restores your settings. Both take the first copy, so put in the name of a newer one if that is the one you want. If you have moved the data folder, the copies of your list are in the new folder.
+
+<details>
+<summary>On Windows</summary>
+
+Use these lines to copy the data folder and open your settings.
+
+```bat
+xcopy data "%USERPROFILE%\table-sniper-data" /E /I
+notepad .env
+```
+
+The line to add is the same as on a Mac. To go back to an old copy, use the first line for your list of restaurants and the second for your settings.
+
+```bat
+copy /Y data\rules.json.bak data\rules.json
+copy /Y .env.bak .env
+```
+
+</details>
+
+## When something does not work
+
+| What you see | What to do |
+|---|---|
+| "A puzzle check or a block page appeared. The bot does not solve it and has stopped." | You can simply wait. The message tells you when the bot will try again. It waits half an hour, or a day if this is the third time within 24 hours. |
+| "The bot's Chrome isn't logged in to Resy." or "The bot's Chrome isn't logged in to DoorDash." | You don't need a login for links, so you can ignore this message and "Not logged in" on the dashboard. As long as you only want links, the bot says it once for each site. If you want it to hold or book a table, [log in](#log-in-to-resy-or-doordash). A restaurant that is set to hold or book isn't watched until you do. |
+| "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
+| "Resy refused the bot's requests" or "DoorDash refused the bot's requests" | You can simply wait here too. The bot rests until the time in the message and then tries again. If it's refused again, it rests twice as long each time, up to half an hour, and never less than the site asks for. It only tells you the first time. |
+| "The times could not be read." | The bot saw that Resy has a table that day, but not at what time. Open the link to see the times. The bot keeps trying to read them. |
+| "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Double-click `start.command` or `start.bat` again to open the bot's Chrome. The new window will say that table-sniper is already running. You can then close that window. On Windows, it closes by itself after 10 seconds. |
+| "table-sniper is already running (port 8686 is taken). Exiting." | The bot is already running in another window, so keep that one open. On Windows, the new window closes by itself after 10 seconds. If you're sure that the bot isn't running, another program is using this port. Open your settings with `open -e .env` on a Mac or `notepad .env` on Windows, add the line `TS_DASHBOARD_PORT=8687` and start the bot again. The dashboard will then be at http://127.0.0.1:8687. |
+| "Port 8690 is in use, perhaps by another demo." | This comes from `npm run demo`. Close the other demo, or type the line that the message suggests. |
+| "Press any key to continue . . ." | On Windows, this means that the bot couldn't start or has given up. The lines above it tell you why, and some of them are explained in this table. Press any key to close the window. |
+| "Node was not found." or "table-sniper needs Node 24 or newer." | Go back to [step 2](#2-get-git-and-node) and install Node. |
+| "npm ci failed; see the lines above." | This usually means the computer has no internet connection. Check the connection and start the bot again. |
+| "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt, as in [step 1](#1-open-a-terminal). |
+| "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
+| No message arrives on your phone. | Type `npm run setup` and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
+| The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1:00 and 7:00 in the morning. |
+| "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, start the bot. |
+| "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |
+
+If none of this helps, [open an issue](https://github.com/LucasKSJang/table-sniper/issues) and copy the last lines from the bot's window into it. Leave out your tokens, and never attach the file `.env`.
+
+<details>
+<summary>On Windows</summary>
+
+Drag over the lines with the mouse and then right-click to copy them. On Windows 10, the mouse may select nothing in the bot's window. In that case, right-click the bar at the top of the window, choose "Edit" and then "Mark", drag over the lines and press Enter. Don't use Ctrl-C to copy, because it can stop the bot.
+
+</details>

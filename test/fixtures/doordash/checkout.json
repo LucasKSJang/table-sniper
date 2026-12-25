@@ -1,0 +1,22 @@
+{
+  "reservation_details": {
+    "store_name": "Quillfish NYC",
+    "party_size_display_string": "2 guests",
+    "date_display_string": "Thu Jan 21",
+    "time_display_string": "6:30 PM",
+    "seating_display_string": "Dining Room",
+    "is_dashpass_exclusive": false,
+    "cancellation_policy": "Please make a cancellation at least 24 hours before the reservation. A later one, or a no-show, costs $20 per person.",
+    "booking_policy": "The kitchen closes at 10 PM. We hold a table for 15 minutes."
+  },
+  "store_policy": {
+    "items": [
+      { "title": "Booking Policy", "description": "The kitchen closes at 10 PM. We hold a table for 15 minutes." }
+    ]
+  },
+  "reservation_payment_details": {
+    "require_credit_card": false,
+    "service_charge": { "unit_amount": 0, "currency": "USD", "display_string": "$0.00", "decimal_places": 2, "sign": true, "symbol": "$" },
+    "total": { "unit_amount": 0, "currency": "USD", "display_string": "$0.00", "decimal_places": 2, "sign": true, "symbol": "$" }
+  }
+}

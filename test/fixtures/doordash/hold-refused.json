@@ -1,0 +1,8 @@
+{
+  "code": "RESERVATION_HOLD_FAILED",
+  "correlation_id": "00000000-0000-4000-8000-000000000000",
+  "localized_title": "Something went wrong",
+  "localized_message": "The table could not be held.",
+  "internal_message": "The table could not be held.",
+  "detail": null
+}

@@ -1,0 +1,7 @@
+# Every text file has LF line endings on every computer, whatever Git is set to there: bash cannot run a start script with
+# CRLF ones, and Git for Windows would turn them all into CRLF.
+* text=auto eol=lf
+# The files for Windows have CRLF ones, and are stored just so. Git then changes nothing in them, and whoever gets them in
+# another way (a download, a copy of what is stored) gets them right too.
+*.bat -text
+*.ps1 -text

@@ -1,0 +1,18 @@
+{
+  "id": { "resy": 900001 },
+  "name": "Marrowby's",
+  "type": "Diner",
+  "url_slug": "marrowbys",
+  "location": {
+    "address_1": "1 Marrowby Lane",
+    "neighborhood": "HARBOR ROW",
+    "locality": "New York",
+    "region": "NY",
+    "code": "ny",
+    "url_slug": "new-york-ny"
+  },
+  "links": { "web": "https://resy.com/cities/new-york-ny/venues/marrowbys" },
+  "min_party_size": 1,
+  "max_party_size": 8,
+  "feature_recaptcha": false
+}

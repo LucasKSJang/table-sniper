@@ -1,0 +1,106 @@
+{
+  "merchant_details": {
+    "store_name": "The Glass Heron",
+    "store_slug": "theglassheron",
+    "page_header": { "store_id": "11111111-1111-4111-8111-111111111111", "image_urls": [] },
+    "mosaic": {
+      "data": [
+        { "lego_id": "101", "lego_type": "common.prism.text", "content": { "value": "The Glass Heron", "semantic_element": "h1" } },
+        { "lego_id": "102", "lego_type": "cx.discovery.store_card.store_info.store_attributes", "content": { "separator": { "value": "•" }, "attributes": [
+          { "attribute_type": "ATTRIBUTE_TYPE_RATING", "rating": { "average": 4.5, "count_display_string": "(90+)" } },
+          { "attribute_type": "ATTRIBUTE_TYPE_DISTANCE", "distance": { "text": { "value": "Chophouse" } } },
+          { "attribute_type": "ATTRIBUTE_TYPE_ETA", "eta": { "text": { "value": "Fern Hill" } } } ] } },
+        { "lego_id": "103", "lego_type": "common.layout.vertical_container", "content": { "components": ["101", "102"] } },
+        { "lego_id": "104", "lego_type": "common.prism.padding", "content": { "block": "103" } },
+        { "lego_id": "105", "lego_type": "cx.dine_out.view_impression_wrapper", "content": { "child_components_ids": ["104"], "view_name": "business_info", "additional_context": [
+          { "key": "reservation_store_id", "value": "11111111-1111-4111-8111-111111111111" }, { "key": "store_name", "value": "The Glass Heron" }, { "key": "is_reservation", "value": "true" } ] } },
+        { "lego_id": "106", "lego_type": "common.prism.text", "content": { "value": "No tables for Mon, Jan 18" } },
+        { "lego_id": "107", "lego_type": "common.prism.text", "content": { "value": "Notify", "max_lines": 1 } },
+        { "lego_id": "108", "lego_type": "common.layout.horizontal_container", "content": { "components": ["107"] } },
+        { "lego_id": "109", "lego_type": "common.layout.vertical_container", "content": { "components": ["108"], "actions": [
+          { "action_type": "cx.dine_out.filter_selected_v2", "content": { "page_id": "notify_me_configuration",
+            "filters": [{ "id": "reservation.party_size", "string_value": "2" }, { "id": "reservation.date", "string_value": "2027-01-18" }],
+            "metadata": [{ "id": "notify_me_store_id", "string_value": "11111111-1111-4111-8111-111111111111" }, { "id": "notify_me_store_name", "string_value": "The Glass Heron" }] } } ] } },
+        { "lego_id": "110", "lego_type": "common.layout.vertical_container", "content": { "components": ["106", "109"] } },
+        { "lego_id": "111", "lego_type": "cx.dine_out.view_impression_wrapper", "content": { "child_components_ids": ["110"], "view_name": "reservation_store_card", "additional_context": [
+          { "key": "reservation_store_id", "value": "11111111-1111-4111-8111-111111111111" }, { "key": "is_reservation", "value": "true" }, { "key": "date", "value": "2027-01-18" },
+          { "key": "reservation_at", "value": "null" }, { "key": "times", "value": "[]" }, { "key": "time_slot_count", "value": "0" }, { "key": "dp_exclusive_slot_count", "value": "0" },
+          { "key": "is_anytime", "value": "false" }, { "key": "chip_render_state", "value": "empty_today" } ] } },
+
+        { "lego_id": "201", "lego_type": "common.shared.image", "content": { "remote": { "uri": "https://images.example/quillfish.jpg" }, "description": "" } },
+        { "lego_id": "202", "lego_type": "common.prism.text", "content": { "value": "Quillfish NYC", "max_lines": 1 } },
+        { "lego_id": "203", "lego_type": "cx.discovery.store_card.store_info.store_attributes", "content": { "separator": { "value": "•" }, "attributes": [
+          { "attribute_type": "ATTRIBUTE_TYPE_RATING", "rating": { "average": 4, "count_display_string": "(300+)" } },
+          { "attribute_type": "ATTRIBUTE_TYPE_PRICE_RANGE", "price_range": { "text": { "value": "$$$" } } },
+          { "attribute_type": "ATTRIBUTE_TYPE_DISTANCE", "distance": { "text": { "value": "Seafood" } } },
+          { "attribute_type": "ATTRIBUTE_TYPE_ETA", "eta": { "text": { "value": "Harbor Row" } } } ] } },
+        { "lego_id": "204", "lego_type": "common.layout.vertical_container", "content": { "components": ["202", "203"] } },
+        { "lego_id": "205", "lego_type": "common.prism.text", "content": { "value": "5:00 PM", "max_lines": 1 } },
+        { "lego_id": "206", "lego_type": "common.layout.horizontal_container", "content": { "components": ["205"] } },
+        { "lego_id": "207", "lego_type": "common.prism.text", "content": { "value": "Bar", "max_lines": 1 } },
+        { "lego_id": "208", "lego_type": "common.layout.vertical_container", "content": { "components": ["206", "207"], "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "/dineout/reservation/checkout?reservation_store_id=22222222-2222-4222-8222-222222222222&date=2027-01-18&time=17%3A00&party_size=2&seating_id=aW52ZW50ZWQ_bar-1.5-0.25&source=merchant_details" } } ] } },
+        { "lego_id": "209", "lego_type": "common.prism.text", "content": { "value": "Dining Room", "max_lines": 1 } },
+        { "lego_id": "210", "lego_type": "common.layout.vertical_container", "content": { "components": ["206", "209"], "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "/dineout/reservation/checkout?reservation_store_id=22222222-2222-4222-8222-222222222222&date=2027-01-18&time=17%3A00&party_size=2&seating_id=aW52ZW50ZWQ_dining-2.5-0.5&source=merchant_details" } } ] } },
+        { "lego_id": "211", "lego_type": "common.prism.text", "content": { "value": "7:15 PM", "max_lines": 1 } },
+        { "lego_id": "212", "lego_type": "common.layout.vertical_container", "content": { "components": ["211", "207"], "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "/dineout/reservation/checkout?reservation_store_id=22222222-2222-4222-8222-222222222222&date=2027-01-18&time=19%3A15&party_size=2&seating_id=aW52ZW50ZWQ_bar-1.5-0.25&source=merchant_details" } } ] } },
+        { "lego_id": "213", "lego_type": "common.layout.horizontal_container", "content": { "components": ["208", "210", "212"] } },
+        { "lego_id": "214", "lego_type": "common.layout.vertical_container", "content": { "components": ["201", "204", "213"], "clickable": true, "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "https://www.doordash.com/reservations/r/quillfishny?party-size=2&date=2027-01-18&time=Anytime" } },
+          { "action_type": "common.basic_logging", "content": { "events": [{ "event_name": "m_dine_out_button_tapped_v2", "attributes": [
+            { "key": "reservation_store_id", "value": "22222222-2222-4222-8222-222222222222" }, { "key": "button_name", "value": "reservation_store_card" }] }] } } ] } },
+        { "lego_id": "215", "lego_type": "cx.dine_out.view_impression_wrapper", "content": { "child_components_ids": ["214"], "view_name": "reservation_store_card", "additional_context": [
+          { "key": "reservation_store_id", "value": "22222222-2222-4222-8222-222222222222" }, { "key": "is_reservation", "value": "true" }, { "key": "date", "value": "2027-01-18" },
+          { "key": "times", "value": "[17:00, 17:00, 19:15]" }, { "key": "time_slot_count", "value": "3" }, { "key": "dp_exclusive_slot_count", "value": "0" },
+          { "key": "seating_ids", "value": "[Bar, Dining Room]" }, { "key": "row_index", "value": "0" }, { "key": "chip_render_state", "value": "time_slots" } ] } },
+
+        { "lego_id": "301", "lego_type": "common.shared.image", "content": { "remote": { "uri": "https://images.example/larder.jpg" }, "description": "" } },
+        { "lego_id": "302", "lego_type": "common.prism.text", "content": { "value": "Pim’s Larder", "max_lines": 1 } },
+        { "lego_id": "303", "lego_type": "cx.discovery.store_card.store_info.store_attributes", "content": { "separator": { "value": "•" }, "attributes": [
+          { "attribute_type": "ATTRIBUTE_TYPE_RATING", "rating": { "average": 4.5, "count_display_string": "(90+)" } },
+          { "attribute_type": "ATTRIBUTE_TYPE_DISTANCE", "distance": { "text": { "value": "Bakery" } } },
+          { "attribute_type": "ATTRIBUTE_TYPE_ETA", "eta": { "text": { "value": "Lamplight Square" } } } ] } },
+        { "lego_id": "304", "lego_type": "common.prism.tag", "content": { "label": "Table drops daily", "is_closable": false } },
+        { "lego_id": "305", "lego_type": "common.prism.padding", "content": { "block": "304" } },
+        { "lego_id": "306", "lego_type": "common.layout.vertical_container", "content": { "components": ["302", "303", "305"] } },
+        { "lego_id": "307", "lego_type": "common.layout.vertical_container", "content": { "components": ["108"], "actions": [
+          { "action_type": "cx.dine_out.filter_selected_v2", "content": { "page_id": "notify_me_configuration",
+            "filters": [{ "id": "reservation.party_size", "string_value": "2" }, { "id": "reservation.date", "string_value": "2027-01-18" }, { "id": "reservation.time", "string_value": "Anytime" }],
+            "metadata": [{ "id": "notify_me_store_id", "string_value": "33333333-3333-4333-8333-333333333333" }, { "id": "notify_me_store_name", "string_value": "Pim’s Larder" }] } } ] } },
+        { "lego_id": "308", "lego_type": "common.layout.vertical_container", "content": { "components": ["301", "306", "307"], "clickable": true, "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "https://www.doordash.com/reservations/r/3lamplightsq?party-size=2&date=2027-01-18&time=Anytime" } },
+          { "action_type": "common.basic_logging", "content": { "events": [{ "event_name": "m_dine_out_button_tapped_v2", "attributes": [
+            { "key": "reservation_store_id", "value": "33333333-3333-4333-8333-333333333333" }, { "key": "button_name", "value": "reservation_store_card" }] }] } } ] } },
+        { "lego_id": "309", "lego_type": "cx.dine_out.view_impression_wrapper", "content": { "child_components_ids": ["308"], "view_name": "reservation_store_card", "additional_context": [
+          { "key": "reservation_store_id", "value": "33333333-3333-4333-8333-333333333333" }, { "key": "is_reservation", "value": "true" }, { "key": "date", "value": "2027-01-18" },
+          { "key": "times", "value": "[]" }, { "key": "time_slot_count", "value": "0" }, { "key": "dp_exclusive_slot_count", "value": "0" },
+          { "key": "seating_ids", "value": "[]" }, { "key": "row_index", "value": "1" }, { "key": "chip_render_state", "value": "empty_today" } ] } },
+
+        { "lego_id": "401", "lego_type": "common.shared.image", "content": { "remote": { "uri": "https://images.example/walrus.jpg" }, "description": "" } },
+        { "lego_id": "402", "lego_type": "common.prism.text", "content": { "value": "The Tin Walrus", "max_lines": 1 } },
+        { "lego_id": "403", "lego_type": "cx.discovery.store_card.store_info.store_attributes", "content": { "separator": { "value": "•" }, "attributes": [
+          { "attribute_type": "ATTRIBUTE_TYPE_RATING", "rating": { "average": 4.5, "count_display_string": "(90+)" } },
+          { "attribute_type": "ATTRIBUTE_TYPE_DISTANCE", "distance": { "text": { "value": "Gastropub" } } },
+          { "attribute_type": "ATTRIBUTE_TYPE_ETA", "eta": { "text": { "value": "Lamplight Square" } } } ] } },
+        { "lego_id": "404", "lego_type": "common.layout.vertical_container", "content": { "components": ["402", "403", "305"] } },
+        { "lego_id": "405", "lego_type": "common.layout.vertical_container", "content": { "components": ["108"], "actions": [
+          { "action_type": "cx.dine_out.filter_selected_v2", "content": { "page_id": "notify_me_configuration",
+            "filters": [{ "id": "reservation.party_size", "string_value": "2" }, { "id": "reservation.date", "string_value": "2027-01-18" }, { "id": "reservation.time", "string_value": "Anytime" }],
+            "metadata": [{ "id": "notify_me_store_id", "string_value": "44444444-4444-4444-8444-444444444444" }, { "id": "notify_me_store_name", "string_value": "The Tin Walrus" }] } } ] } },
+        { "lego_id": "406", "lego_type": "common.layout.vertical_container", "content": { "components": ["401", "404", "405"], "clickable": true, "actions": [
+          { "action_type": "common.deep_link_navigate", "content": { "path": "https://www.doordash.com/reservations/r/thetinwalrus?party-size=2&date=2027-01-18&time=Anytime" } },
+          { "action_type": "common.basic_logging", "content": { "events": [{ "event_name": "m_dine_out_button_tapped_v2", "attributes": [
+            { "key": "reservation_store_id", "value": "44444444-4444-4444-8444-444444444444" }, { "key": "button_name", "value": "reservation_store_card" }] }] } } ] } },
+        { "lego_id": "407", "lego_type": "cx.dine_out.view_impression_wrapper", "content": { "child_components_ids": ["406"], "view_name": "reservation_store_card", "additional_context": [
+          { "key": "reservation_store_id", "value": "44444444-4444-4444-8444-444444444444" }, { "key": "is_reservation", "value": "true" }, { "key": "date", "value": "2027-01-18" },
+          { "key": "times", "value": "[]" }, { "key": "time_slot_count", "value": "0" }, { "key": "dp_exclusive_slot_count", "value": "0" },
+          { "key": "seating_ids", "value": "[]" }, { "key": "row_index", "value": "2" }, { "key": "chip_render_state", "value": "empty_today" } ] } },
+
+        { "lego_id": "501", "lego_type": "common.prism.text", "content": { "value": "More from the same team" } },
+        { "lego_id": "502", "lego_type": "cx.dine_out.layout.carousel_container", "content": { "header": ["501"], "body": ["215", "309", "407"], "show_chevrons": true } }
+      ]
+    }
+  }
+}

@@ -1,0 +1,444 @@
+[
+  {
+    "id": "eightysix",
+    "name": "The Eighty Six",
+    "about": "Steakhouse · West Village",
+    "platform": "doordash",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 14,
+    "doordash": {
+      "slug": "theeightysix",
+      "storeId": "a0b42bce-c259-483a-bf70-1729bbc3d5e4"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "08:58",
+          "end": "09:05"
+        },
+        {
+          "start": "16:58",
+          "end": "17:05"
+        },
+        {
+          "start": "23:58",
+          "end": "00:05"
+        }
+      ],
+      "fastOffsetsDays": [
+        0,
+        14
+      ],
+      "fastIntervalSec": {
+        "min": 25,
+        "max": 30
+      }
+    }
+  },
+  {
+    "id": "oresh",
+    "name": "Or'esh",
+    "about": "Mediterranean · SoHo",
+    "platform": "doordash",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 7,
+    "doordash": {
+      "slug": "450wbroadway",
+      "storeId": "0128c310-5d6e-4cac-95a2-291a356f7dca"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "09:58",
+          "end": "10:10"
+        }
+      ],
+      "fastOffsetsDays": [
+        7
+      ],
+      "fastIntervalSec": {
+        "min": 25,
+        "max": 30
+      }
+    }
+  },
+  {
+    "id": "cornerstore",
+    "name": "The Corner Store",
+    "about": "American · SoHo",
+    "platform": "doordash",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 14,
+    "doordash": {
+      "slug": "thecornerstore",
+      "storeId": "28147fe3-96cf-4826-af76-e54872b4e248"
+    },
+    "schedule": {
+      "fastWindows": [],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 25,
+        "max": 30
+      }
+    }
+  },
+  {
+    "id": "strakers",
+    "name": "Straker's",
+    "about": "Mediterranean · SoHo",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 30,
+    "resy": {
+      "venueId": 97120,
+      "slug": "strakers-nyc",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "23:58",
+          "end": "00:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "torrisi",
+    "name": "Torrisi",
+    "about": "Italian · Nolita",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 31,
+    "resy": {
+      "venueId": 64593,
+      "slug": "torrisi",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "09:58",
+          "end": "10:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    },
+    "robotCheck": true
+  },
+  {
+    "id": "4charles",
+    "name": "4 Charles Prime Rib",
+    "about": "Steakhouse · West Village",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 30,
+    "resy": {
+      "venueId": 834,
+      "slug": "4-charles-prime-rib",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "08:58",
+          "end": "09:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    },
+    "robotCheck": true
+  },
+  {
+    "id": "carbone",
+    "name": "Carbone",
+    "about": "Italian · Greenwich Village",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 31,
+    "resy": {
+      "venueId": 6194,
+      "slug": "carbone",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "09:58",
+          "end": "10:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "tatiana",
+    "name": "Tatiana",
+    "about": "Afro-Caribbean · Lincoln Center",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 28,
+    "resy": {
+      "venueId": 65452,
+      "slug": "tatiana",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "11:58",
+          "end": "12:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "humm",
+    "name": "HUMM",
+    "about": "New American · West Village",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 31,
+    "resy": {
+      "venueId": 97038,
+      "slug": "humm",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "11:58",
+          "end": "12:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "monkeybar",
+    "name": "Monkey Bar",
+    "about": "American · Midtown East",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 21,
+    "resy": {
+      "venueId": 60058,
+      "slug": "monkey-bar-nyc",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "08:58",
+          "end": "09:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "bungalow",
+    "name": "Bungalow",
+    "about": "Indian · East Village",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 21,
+    "resy": {
+      "venueId": 80201,
+      "slug": "bungalow-ny",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "10:58",
+          "end": "11:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "ramenbyra",
+    "name": "Ramen By Ra",
+    "about": "Japanese · East Village",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 45,
+    "resy": {
+      "venueId": 79848,
+      "slug": "ramen-by-ra",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "08:58",
+          "end": "09:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "ambassadors",
+    "name": "Ambassadors Clubhouse",
+    "about": "North Indian · NoMad",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 45,
+    "resy": {
+      "venueId": 94741,
+      "slug": "ambassadors-clubhouse-new-york",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "23:58",
+          "end": "00:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "fourhorsemen",
+    "name": "The Four Horsemen",
+    "about": "New American · Williamsburg",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 30,
+    "resy": {
+      "venueId": 2492,
+      "slug": "the-four-horsemen",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "06:58",
+          "end": "07:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  },
+  {
+    "id": "lilia",
+    "name": "Lilia",
+    "about": "Italian · Williamsburg",
+    "platform": "resy",
+    "partySize": 2,
+    "partySizes": [
+      2
+    ],
+    "daysAhead": 28,
+    "resy": {
+      "venueId": 418,
+      "slug": "lilia",
+      "location": "new-york-ny"
+    },
+    "schedule": {
+      "fastWindows": [
+        {
+          "start": "09:58",
+          "end": "10:05"
+        }
+      ],
+      "fastOffsetsDays": [],
+      "fastIntervalSec": {
+        "min": 12,
+        "max": 15
+      }
+    }
+  }
+]

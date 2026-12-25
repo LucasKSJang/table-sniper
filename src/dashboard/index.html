@@ -1,0 +1,2384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>table-sniper</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cg fill='%23ffc700'%3E%3Ccircle cx='3' cy='3' r='2.4'/%3E%3Ccircle cx='11' cy='3' r='2.4'/%3E%3Ccircle cx='19' cy='3' r='2.4'/%3E%3Ccircle cx='3' cy='11' r='2.4'/%3E%3Ccircle cx='19' cy='11' r='2.4'/%3E%3Ccircle cx='3' cy='19' r='2.4'/%3E%3Ccircle cx='11' cy='19' r='2.4'/%3E%3Ccircle cx='19' cy='19' r='2.4'/%3E%3C/g%3E%3Ccircle cx='11' cy='11' r='2.8' fill='%23e01b1f'/%3E%3C/svg%3E">
+<style>
+/* One dark page in five colours; Doto, which ships in the repo, sets the numbers and the dot-matrix labels, and the
+   system font everything else. */
+@font-face { font-family: 'Doto'; src: url('/assets/doto.woff2') format('woff2'); font-weight: 600 900; font-style: normal; font-display: swap; }
+:root {
+  --page: #110c0a; --text: #f6f1ea; --soft: #ddd0c2; --muted: #b8aa9c; --amber: #ffc700; --red: #e01b1f;
+  --paper: #f8efe1; --ink: #23160f; --paper-muted: #6f5b4c; --line: rgba(255,236,220,0.13);
+  --glow: rgba(255,199,0,0.32); --amber-dim: rgba(255,199,0,0.13); --off-track: rgba(255,236,220,0.16); --error: #ff8a7a;
+  --sys: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; --dot: 'Doto', ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 var(--sys); -webkit-font-smoothing: antialiased; }
+a { color: var(--text); }
+button { font-family: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+@keyframes blink { 0%, 58% { opacity: 1; } 59%, 100% { opacity: .28; } }
+@keyframes print { from { opacity: 0; translate: 0 -22px; } to { opacity: 1; translate: 0 0; } }
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,199,0,0.32); } 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes plate { 0%, 27.8% { opacity: 1; } 33.3%, 94.4% { opacity: 0; } 100% { opacity: 1; } }
+.blink { animation: blink 1.2s steps(1) infinite; }
+.page { min-height: 100vh; overflow: hidden; line-height: normal; } /* the board's lines are as high as their font makes them; the drawers keep 1.5 */
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px 32px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+/* The line under a restaurant's name: its cuisine and neighborhood. Sized where it shows. */
+.about { color: var(--soft); letter-spacing: -0.1px; overflow-wrap: anywhere; }
+
+/* The pill header */
+.nav { position: relative; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 8px 8px 8px 20px; border: 1px solid var(--line); border-radius: 999px; background: rgba(17,12,10,0.7); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.brand { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; }
+.brand-name { font-weight: 700; font-size: 17px; letter-spacing: -0.3px; }
+.live-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.live { width: 7px; height: 7px; border-radius: 999px; background: var(--amber); animation: pulse 1.8s ease-out infinite; }
+.clock-box { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; }
+.clock { font-family: var(--dot); font-weight: 800; font-size: 22px; letter-spacing: 1px; color: var(--amber); text-shadow: 0 0 18px var(--glow); }
+.city { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.btn { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 15px; font-weight: 500; }
+.btn:hover { border-color: rgba(255,236,220,0.3); }
+.btn.light, .btn.primary { padding: 0 20px; border: 0; background: var(--text); color: var(--page); font-weight: 600; }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.pause-wrap { position: relative; }
+.menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; display: grid; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: #1a1310; box-shadow: 0 24px 48px -16px rgba(0,0,0,0.6); }
+.menu button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 15px; text-align: left; }
+.menu button:hover { background: rgba(255,236,220,0.06); }
+.offline { margin: 12px 0 0; padding: 10px 16px; border: 1px solid rgba(255,199,0,0.35); border-radius: 14px; color: var(--amber); font-size: 14px; line-height: 1.45; }
+
+/* Section heads: 01, 02, 03 */
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.sec-head.rule { padding-top: 16px; border-top: 1px solid var(--line); }
+.sec-num { font-family: var(--dot); font-weight: 800; font-size: 40px; line-height: 1; color: var(--amber); opacity: .75; }
+.sec-name { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.sec-note { margin-left: auto; font-size: 14px; color: var(--muted); }
+
+/* 01 Next drop: the countdown, and receipt tickets over three dish photos that crossfade */
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 48px; padding: 56px 0 64px; }
+.drop-text { flex: 1 1 520px; min-width: 0; position: relative; z-index: 1; container-type: inline-size; }
+#drop-name { margin: 22px 0 0; font-size: clamp(40px, 11.6cqi, 72px); line-height: 1; letter-spacing: -2px; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
+#drop-about { margin-top: 8px; font-size: 20px; letter-spacing: -0.2px; line-height: 1.3; }
+.countdown { margin-top: 14px; font-family: var(--dot); font-weight: 900; font-size: clamp(52px, 22.2cqi, 136px); line-height: .92; letter-spacing: 2px; white-space: nowrap; color: var(--amber); text-shadow: 0 0 34px var(--glow); }
+.countdown.dim { opacity: .35; text-shadow: none; }
+.drop-line { margin: 22px 0 0; max-width: 520px; font-size: 17px; line-height: 1.5; letter-spacing: -0.17px; color: var(--muted); overflow-wrap: anywhere; }
+/* Until the board has answered, the first line and its sentence are empty and keep their room, the line under the name
+   included: its margin and height, and the countdown's margin, which this one swallows. */
+#drop-name:empty { min-height: 1em; margin-bottom: 48px; }
+.drop-line:empty { min-height: 3em; }
+.drop-line strong { color: var(--text); font-weight: 600; }
+.tix { flex: 1 1 380px; position: relative; height: 584px; }
+.art { position: absolute; z-index: 0; pointer-events: none; -webkit-mask-image: radial-gradient(closest-side, #000 64%, transparent 100%), linear-gradient(90deg, transparent 6%, #000 36%), linear-gradient(180deg, #000 64%, transparent 84%); -webkit-mask-composite: source-in; mask-image: radial-gradient(closest-side, #000 64%, transparent 100%), linear-gradient(90deg, transparent 6%, #000 36%), linear-gradient(180deg, #000 64%, transparent 84%); mask-composite: intersect; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.art .d1 { opacity: 1; }
+.photo { left: 58%; top: 47%; width: 940px; height: 940px; margin: -470px 0 0 -470px; }
+.photo .plates { position: absolute; inset: 0; }
+.photo img { animation: plate 18s infinite; }
+.photo .d2 { animation-delay: -12s; }
+.photo .d3 { animation-delay: -6s; }
+.tickets { position: absolute; inset: 0; z-index: 1; }
+/* A ticket keeps a layer of its own: rotated without one, its torn edge shows hairlines. */
+.ticket { position: absolute; width: 300px; will-change: transform; }
+/* The tops leave every ticket's name in view above the one that covers it. */
+.ticket.pos-0 { top: 278px; left: 8%; width: 300px; z-index: 4; transform: rotate(-1.2deg); }
+.ticket.pos-1 { top: 160px; left: 30%; width: 290px; z-index: 3; transform: rotate(2.2deg); }
+.ticket.pos-2 { top: 52px; left: 2%; width: 280px; z-index: 2; transform: rotate(-2deg); }
+.ticket.pos-3 { top: -30px; right: 0; width: 270px; z-index: 1; transform: rotate(1.4deg); }
+.ticket.print { animation: print .8s cubic-bezier(.2,.8,.2,1) both; }
+.ticket.pos-0.print { animation-delay: .65s; }
+.ticket.pos-1.print { animation-delay: .4s; }
+.ticket.pos-2.print { animation-delay: .15s; }
+.paper { padding: 16px 18px 18px; border-radius: 6px 6px 0 0; background: var(--paper); color: var(--ink); box-shadow: 0 24px 48px -16px rgba(0,0,0,0.6); }
+.paper:has(.perf) { padding-bottom: 14px; }
+.paper button:focus-visible { outline-color: var(--ink); }
+/* Above 760px the tickets overlap, and only the front one answers: the script marks the others covered. A covered
+   ticket hides its buttons, so nothing of them peeks out, and a click on it brings it to the front. */
+.ticket.covered { cursor: pointer; }
+.ticket.covered :is(.t-main, .t-row) { visibility: hidden; }
+.ticket:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.ticket-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--dot); font-weight: 800; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
+.stamp { padding: 3px 8px; }
+.stamp.hot { background: var(--red); color: #fff; }
+.stamp.ink { background: var(--ink); color: var(--paper); }
+.ticket:is(.pos-2, .pos-3) .ticket-top:has(.stamp.long) { letter-spacing: 0; } /* the two narrowest tickets: with the time left it still fits on one line */
+/* The restaurant's name heads its ticket, as on its own receipt; a longer one steps down (nameSize in the script). */
+.ticket-name { margin: -2px 0 9px; font-size: 38px; font-weight: 800; letter-spacing: -1.4px; line-height: 1; overflow-wrap: anywhere; text-wrap: balance; }
+.ticket-name.m { font-size: 31px; letter-spacing: -1px; line-height: 1.04; }
+.ticket-name.l { font-size: 25px; letter-spacing: -0.7px; line-height: 1.08; }
+.ticket-name.xl { font-size: 21px; letter-spacing: -0.5px; line-height: 1.12; }
+.ticket.pos-3 .ticket-name.l { font-size: 23px; } /* the narrowest ticket: a third line would slide under the next one */
+.ticket .about { margin: -3px 0 10px; color: var(--paper-muted); font-size: 14px; line-height: 1.3; }
+.ticket-slot { margin-top: 9px; font-size: 15px; font-weight: 500; color: var(--ink); }
+.ticket-line { margin-top: 12px; font-size: 14px; line-height: 1.45; }
+.perf { margin: 14px 0 12px; border-top: 1px dashed rgba(35,22,15,0.28); }
+.t-main { width: 100%; min-height: 44px; border: 0; border-radius: 999px; background: var(--red); color: #fff; font-size: 15px; font-weight: 600; }
+.t-row { display: flex; gap: 6px; margin-top: 8px; }
+.t-alt { flex: 1 1 auto; min-height: 44px; border: 1px solid rgba(35,22,15,0.28); border-radius: 999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 500; }
+.t-skip { min-height: 44px; margin-left: auto; padding: 0 14px; border: 0; background: transparent; color: var(--paper-muted); font-size: 14px; font-weight: 500; }
+.tear { height: 14px; background: linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0/14px 14px repeat-x, linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0/14px 14px repeat-x; }
+
+/* 02 Watching now: a row per restaurant on, then a chip per restaurant off */
+.cols, .watch-row { display: grid; grid-template-columns: 68px minmax(0, 2.3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 12px; }
+.cols { margin-top: 18px; padding: 0 8px 10px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.watch-row { grid-template-areas: "sw who drops check state"; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--line); transition: background .2s; cursor: pointer; }
+.watch-row:hover { background: rgba(255,236,220,0.04); }
+.watch-row.sel { box-shadow: inset 2px 0 0 var(--amber); }
+.sw-cell { grid-area: sw; }
+.sw-cell .sw { justify-content: flex-start; }
+.who { grid-area: who; min-width: 0; }
+.drops { grid-area: drops; }
+.check { grid-area: check; font-size: 14px; color: var(--muted); }
+.state { grid-area: state; min-width: 0; }
+.who .name { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font-size: 24px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; text-align: left; overflow-wrap: anywhere; }
+.who .name:hover { color: var(--amber); }
+.sub { margin-top: 3px; font-size: 13px; color: var(--muted); }
+.who .about { margin-top: 3px; font-size: 15px; line-height: 1.3; }
+.who .about + .sub { margin-top: 4px; font-size: 12.5px; }
+.drops .num { font-family: var(--dot); font-weight: 800; font-size: 21px; letter-spacing: 1px; color: var(--amber); }
+.drops .sub { margin-top: 0; font-size: 12px; }
+.tag { display: inline-block; padding: 3px 0; font-family: var(--dot); font-weight: 800; font-size: 16px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.tag.led { color: var(--amber); }
+.tag.hot { padding: 3px 8px; background: var(--red); color: #fff; }
+.tag.booked { padding: 3px 8px; background: var(--paper); color: var(--ink); }
+.lapse { margin-top: 4px; font-size: 12px; color: var(--amber); }
+.err { margin-top: 4px; font-size: 12px; color: var(--error); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.err.muted { color: var(--muted); }
+.sw { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 44px; padding: 0; border: 0; background: transparent; }
+.sw .track { display: block; position: relative; width: 46px; height: 26px; border-radius: 999px; background: var(--off-track); transition: background .2s; }
+.sw .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 999px; background: var(--muted); transition: transform .25s cubic-bezier(.2,.8,.2,1), background .2s; }
+.sw[aria-checked="true"] .track { background: var(--red); }
+.sw[aria-checked="true"] .knob { background: #fff; transform: translateX(20px); }
+.sw.mini { width: 44px; }
+.sw.mini .track { width: 34px; height: 20px; }
+.sw.mini .knob { width: 14px; height: 14px; }
+.sw.mini[aria-checked="true"] .knob { transform: translateX(14px); }
+.empty { margin: 18px 0 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+#cap-note { margin: 12px 0 0; line-height: 1.45; color: var(--error); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.off-label { margin-right: 6px; font-size: 13px; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px 0 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.chip .name { min-height: 42px; padding: 0; border: 0; background: none; color: var(--text); font-size: 16px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+/* With the line under its name, a chip holds two lines, and a click on either opens the panel. */
+.chip.two { padding: 7px 2px 8px 18px; border-radius: 22px; }
+.chip-who { min-width: 0; cursor: pointer; }
+.chip-who .name { display: block; min-height: 0; }
+.chip .about { margin-top: 1px; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.chip .sw.mini { height: 42px; }
+.chip .name:hover { color: var(--amber); }
+.chip.sel { border-color: rgba(255,199,0,0.5); }
+
+/* 03 Tables seen: a dot-matrix bar per day */
+#tables-seen { margin-top: 64px; }
+.seen { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px 56px; margin-top: 28px; }
+.bars-box { flex: 1 1 460px; min-width: 0; overflow-x: auto; }
+.bars { display: flex; align-items: flex-end; gap: 10px; }
+.bar-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.dotbar { position: relative; width: 20px; height: 80px; background-image: radial-gradient(circle at 5px 5px, var(--amber-dim) 2.6px, transparent 3.2px); background-size: 10px 10px; }
+.bar-fill { position: absolute; left: 0; right: 0; bottom: 0; background-image: radial-gradient(circle at 5px 5px, var(--amber) 2.6px, transparent 3.2px); background-size: 10px 10px; }
+.bar-col.today .bar-fill { background-image: radial-gradient(circle at 5px 5px, var(--red) 2.6px, transparent 3.2px); }
+.bar-day { font-size: 11px; color: var(--muted); }
+.bar-col.today .bar-day { color: var(--text); font-weight: 600; }
+.seen-text { flex: 1 1 300px; min-width: 0; }
+.big-num { font-family: var(--dot); font-weight: 900; font-size: 72px; line-height: .9; color: var(--amber); text-shadow: 0 0 28px var(--glow); }
+#week-line { margin: 12px 0 0; max-width: 340px; font-size: 15px; line-height: 1.5; color: var(--muted); }
+
+/* The restaurant panel and Settings: drawers from the right in the sheet's colours, one section per editor */
+.sheet.side { justify-content: flex-end; align-items: stretch; padding: 0; overflow: hidden; }
+.side-card { width: min(640px, 100%); height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px 40px; border-left: 1px solid var(--line); background: #1a1310; box-shadow: -30px 0 80px -20px rgba(0,0,0,0.7); animation: slide .3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes slide { from { opacity: 0; translate: 28px 0; } to { opacity: 1; translate: 0 0; } }
+.sheet-head .sub { margin-top: 4px; }
+.side-card .sheet-head { align-items: flex-start; }
+.sheet-head > div { min-width: 0; }
+#panel-title { font-size: 32px; letter-spacing: -0.9px; line-height: 1.1; overflow-wrap: anywhere; }
+#panel-about { margin-top: 4px; font-size: 16px; line-height: 1.3; }
+.side-card > .muted { margin: 10px 0 0; }
+.ed { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,236,220,0.03); }
+.ed h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ed h3.next { margin-top: 22px; }
+.ed p.muted { margin: 10px 0 0; line-height: 1.45; }
+.ed h3 + p.muted { margin: -4px 0 12px; }
+/* When new tables come out: the line under the two fields says how things stand, so it is brighter than the help above them. */
+#n-ask p.muted { margin: -4px 0 12px; }
+#n-line { margin: 12px 0 0; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+#n-ask[hidden] + #n-line { margin-top: 0; }
+#n-note, #n-line { overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mt { margin-top: 12px; }
+input, select { min-height: 40px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,236,220,0.06); color: var(--text); font: inherit; font-size: 14px; }
+input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; vertical-align: -3px; accent-color: var(--red); }
+input[type="checkbox"].switch { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: radial-gradient(circle at 13px 13px, var(--muted) 9.5px, transparent 10px), var(--off-track); cursor: pointer; }
+input[type="checkbox"].switch:checked { background: radial-gradient(circle at 33px 13px, #fff 9.5px, transparent 10px), var(--red); }
+input[type="checkbox"].switch:disabled { opacity: .5; cursor: default; }
+.switch-row { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 22px; }
+.seg button { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 18px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 1.25; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--page); font-weight: 600; }
+.ed .seg + p.muted { margin-bottom: 10px; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.field { display: grid; align-content: start; gap: 6px; font-size: 13px; color: var(--muted); }
+.field.wide { grid-column: 1 / -1; }
+.field input { width: 100%; }
+.pair { display: flex; align-items: center; gap: 8px; }
+.pair input { flex: 1 1 0; min-width: 0; }
+.row > .pair input { flex: 0 1 auto; }
+#r-cap { width: 190px; }
+#r-note { width: 120px; }
+.table-box { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td, th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+#rules td:nth-child(-n+3) { white-space: nowrap; } /* a rule's type, dates and times never break inside a word */
+th { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.pill.ok { color: var(--text); }
+.pill.warn { color: var(--amber); }
+#status .row { margin-bottom: 8px; }
+.days { display: flex; flex-wrap: wrap; gap: 4px 12px; flex-basis: 100%; }
+.days label { white-space: nowrap; font-size: 14px; }
+.danger { color: var(--error); font-weight: 600; }
+.bar { height: 8px; border-radius: 4px; background: var(--amber); }
+.hint { margin: 0 0 12px; padding: 10px 14px; border: 1px solid rgba(255,199,0,0.35); border-radius: 14px; color: var(--amber); font-size: 14px; line-height: 1.45; }
+.note { margin: 10px 0 0; color: var(--error); font-size: 14px; line-height: 1.45; white-space: pre-line; }
+.remove-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.remove-row .note { margin: 0; }
+#s-remove:not(:disabled) { border-color: rgba(224,27,31,0.55); color: var(--error); }
+
+/* The page's own question: Yes or No, in the middle of the screen */
+.sheet.dialog { z-index: 50; align-items: center; padding: 16px; }
+.dialog-card { width: min(440px, 100%); padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: #1a1310; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.7); }
+#dialog-text { margin: 0; font-size: 17px; line-height: 1.45; }
+.dialog-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+
+/* The ticker of recent events, and the footer line */
+.ticker-box { margin-top: 64px; padding: 16px 0 16px 32px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(0,0,0,0.35); overflow: hidden; white-space: nowrap; }
+.ticker-track { display: inline-flex; animation: ticker 60s linear infinite; font-family: var(--dot); font-weight: 800; font-size: 18px; letter-spacing: 1px; text-transform: uppercase; color: var(--amber); }
+.ticker-track .nm { color: var(--text); }
+.ticker-track.still { animation: none; }
+.ticker-box:hover .ticker-track { animation-play-state: paused; }
+.ticker-group { display: inline-flex; gap: 56px; padding-right: 56px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 22px; padding-bottom: 30px; font-size: 13px; color: var(--muted); }
+
+/* The add sheet and the toast */
+.sheet { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 32px; overflow-y: auto; background: rgba(8,5,4,0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays still behind an open sheet, drawer or dialog */
+.sheet-card { width: min(560px, 100%); padding: 22px 22px 26px; border: 1px solid var(--line); border-radius: 24px; background: #1a1310; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.7); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.4px; }
+.add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.add-row input { flex: 1 1 240px; min-width: 0; min-height: 44px; }
+#add-note { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.choices button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 14px; }
+#catalog-head { margin: 26px 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.cat-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cat-name { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; overflow-wrap: anywhere; }
+.cat-row .about { margin-top: 2px; font-size: 14px; line-height: 1.3; }
+#toast { position: fixed; bottom: 24px; left: 50%; z-index: 60; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 10px 16px; border-radius: 14px; background: var(--text); color: var(--page); font-size: 14px; line-height: 1.4; cursor: pointer; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity .2s; }
+#toast.show { opacity: 1; }
+#toast.there { pointer-events: auto; } /* it takes the clicks on it, so none reaches what it covers: see closeNote */
+
+@media (max-width: 760px) {
+  .wrap { padding-left: 20px; padding-right: 20px; }
+  .nav { border-radius: 24px; }
+  .clock-box { padding: 0; }
+  .pause-wrap { position: static; }
+  .menu { left: auto; right: 8px; width: min(320px, calc(100% - 16px)); }
+  #drop-about { font-size: 17px; }
+  #drop-name:empty { margin-bottom: 44px; }
+  .drop-line:empty { min-height: 4.5em; }
+  .countdown { font-size: clamp(52px, 16vw, 136px); }
+  .tix { height: auto; min-height: 360px; }
+  .tickets { position: relative; display: flex; flex-direction: column; gap: 22px; padding: 8px 0 24px; }
+  .tickets .ticket { position: relative; inset: auto; max-width: 100%; margin: 0 auto; }
+  .art { -webkit-mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); mask-image: radial-gradient(closest-side, #000 58%, transparent 100%); }
+  .photo { left: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; }
+  .cols { display: none; }
+  .watch-row { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "sw who drops" "sw state check"; row-gap: 6px; }
+  .drops, .check { text-align: right; }
+  .chip { width: 100%; justify-content: space-between; }
+  .ticker-box { padding-left: 20px; }
+  .side-card { padding: 20px 20px 32px; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .row > .pair { flex: 1 1 100%; min-width: 0; }
+  .row > .pair input { flex: 1 1 0; }
+  #r-cap { flex: 1 1 100%; }
+  #r-note { flex: 1 1 0; }
+  #rules-box table, #rules { display: block; }
+  #rules-box thead { display: none; }
+  #rules tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  #rules td { padding: 0; border: 0; }
+  #rules td:nth-child(-n+2), #rules td:nth-child(5) { grid-column: 1 / 3; }
+  #rules td:nth-child(6) { grid-column: 3; grid-row: 1 / span 4; align-self: center; }
+  #rules td:empty, #rules tr:not(:has(.danger)) td:nth-child(4) { display: none; }
+}
+/* Where the browser can anchor it, the narrow menu opens under Pause all itself, kept 8px inside the header pill;
+   elsewhere it opens at the pill's right edge, as above. */
+@supports (anchor-name: --pause-all) {
+  @media (max-width: 760px) {
+    #pause-all { anchor-name: --pause-all; }
+    .menu { position-anchor: --pause-all; left: clamp(8px, anchor(left), calc(100% - 208px)); right: auto; width: 200px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blink, .live, .ticket.print, .ticker-track, .photo img, .side-card { animation: none; }
+  .ticker-box { overflow-x: auto; }
+  .ticker-track .copy { display: none; }
+  .sw .track, .sw .knob, #toast { transition: none; }
+}
+</style>
+</head>
+<body>
+<div id="page" class="page">
+  <div class="wrap">
+    <header id="board-header" class="nav">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g fill="rgba(255,199,0,0.13)"><circle cx="3" cy="3" r="2.4"></circle><circle cx="11" cy="3" r="2.4"></circle><circle cx="19" cy="3" r="2.4"></circle><circle cx="3" cy="11" r="2.4"></circle><circle cx="19" cy="11" r="2.4"></circle><circle cx="3" cy="19" r="2.4"></circle><circle cx="11" cy="19" r="2.4"></circle><circle cx="19" cy="19" r="2.4"></circle></g><circle cx="11" cy="11" r="2.8" fill="#e01b1f"></circle></svg>
+        <span class="brand-name">table-sniper</span>
+        <span class="live-pill"><span class="live" aria-hidden="true"></span><span id="watch-count">Watching</span></span>
+      </div>
+      <div class="clock-box" title="All times are __ZONE_CITY__ time">
+        <span id="clock" class="clock" translate="no">--:--:--</span>
+        <span id="zone-city" class="city">__ZONE_CITY__</span>
+      </div>
+      <div class="pause-wrap">
+        <button id="pause-all" class="btn" aria-haspopup="true" aria-expanded="false" aria-controls="pause-menu">Pause all</button>
+        <div id="pause-menu" class="menu" hidden>
+          <button id="pause-1h">1 hour</button>
+          <button id="pause-7am">Until 7 am</button>
+          <button id="pause-inf">Until I resume</button>
+        </div>
+      </div>
+      <button id="settings-open" class="btn">Settings</button>
+      <button id="add-open" class="btn light">Add a restaurant</button>
+    </header>
+    <p id="offline" class="offline" role="status" hidden></p>
+
+    <section id="next-drop" class="drop">
+      <div id="drop-text" class="drop-text">
+        <div class="sec-head"><span class="sec-num">01</span><span class="sec-name">Next drop</span></div>
+        <h1 id="drop-name"></h1>
+        <div id="drop-about" class="about" hidden></div>
+        <div id="countdown" class="countdown dim" translate="no">--:--:--</div>
+        <p id="drop-line" class="drop-line"></p>
+      </div>
+      <div class="tix">
+        <div class="art photo" aria-hidden="true"><div class="plates"><img class="d1" src="/assets/plate-1.jpg" alt=""><img class="d2" src="/assets/plate-2.jpg" alt=""><img class="d3" src="/assets/plate-3.jpg" alt=""></div></div>
+        <div id="tickets" class="tickets"></div>
+      </div>
+    </section>
+
+    <section id="watching">
+      <div class="sec-head rule"><span class="sec-num">02</span><span class="sec-name">Watching now</span><span class="sec-note">Up to __ON_MAX__ at a time, so the checks stay polite.</span></div>
+      <div id="watch-cols" class="cols" aria-hidden="true"><span>On</span><span>Restaurant</span><span>Drops</span><span>Last check</span><span>Status</span></div>
+      <div id="rows"></div>
+      <p id="rows-empty" class="empty" hidden></p>
+      <p id="cap-note" hidden></p>
+      <div id="off-chips" class="chips" hidden></div>
+    </section>
+
+    <section id="tables-seen">
+      <div class="sec-head rule"><span class="sec-num">03</span><span class="sec-name">Tables seen</span><span class="sec-note">For every restaurant on your list</span></div>
+      <div class="seen">
+        <div class="bars-box"><div id="bars" class="bars" role="img"></div></div>
+        <div class="seen-text"><div id="week-count" class="big-num">0</div><p id="week-line"></p></div>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="ticker" class="ticker-box" role="region" aria-label="Recent events"><div id="ticker-track" class="ticker-track"></div></div>
+  <footer id="footer" class="wrap foot"></footer>
+</div>
+
+<div id="add-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><h2 id="add-title">Add a restaurant</h2><button id="add-close" class="btn small">Close</button></div>
+    <div class="add-row">
+      <input id="add-link" placeholder="Paste a Resy or DoorDash link" aria-label="Resy or DoorDash link">
+      <button id="add-go" class="btn primary">Add a restaurant</button>
+    </div>
+    <p id="add-note" hidden></p>
+    <div id="add-choices" class="choices" hidden></div>
+    <h3 id="catalog-head" hidden>From the New York list</h3>
+    <div id="catalog"></div>
+  </div>
+</div>
+
+<div id="panel" class="sheet side" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
+  <div class="side-card">
+    <div class="sheet-head">
+      <div><h2 id="panel-title" translate="no">Restaurant</h2><div id="panel-about" class="about" hidden></div><div id="panel-sub" class="sub"></div></div>
+      <button id="panel-close" class="btn small">Close</button>
+    </div>
+    <p class="muted">All times are __ZONE_CITY__ time.</p>
+
+    <section class="ed"><h3>Status</h3><div id="status">Loading…</div></section>
+
+    <section class="ed">
+      <h3>Mode</h3>
+      <div id="s-mode" class="seg" role="group" aria-label="Mode">
+        <button id="m-links" type="button" aria-pressed="false">Links only</button>
+        <button id="m-hold" type="button" aria-pressed="false">Hold for my OK</button>
+        <button id="m-book" type="button" aria-pressed="false">Book under my rule</button>
+      </div>
+      <p id="mode-line" class="muted"></p>
+      <label class="switch-row"><input id="s-test" class="switch" type="checkbox" role="switch"> Test mode</label>
+      <p class="muted">While test mode is on, the bot stops just before the final reservation button, so nothing is booked for real.</p>
+    </section>
+
+    <section class="ed" role="group" aria-labelledby="n-title" aria-describedby="n-line">
+      <h3 id="n-title">When new tables come out</h3>
+      <div id="n-ask">
+        <p class="muted">Most restaurants put out new tables at the same time every day, for a date some weeks ahead. Tell the bot when, and it checks much more often in those minutes.</p>
+        <div class="fields">
+          <label class="field">Time (__ZONE_CITY__ time) <input id="n-time" type="time"></label>
+          <label class="field">Days ahead <input id="n-days" type="number" min="0" max="45" placeholder="30"></label>
+        </div>
+        <div class="row mt"><button id="n-save" class="btn small primary">Save</button></div>
+        <p id="n-note" class="note" role="alert" hidden></p>
+      </div>
+      <p id="n-line" role="status" aria-atomic="false"><span id="n-saved"></span><span id="n-state"></span></p>
+    </section>
+
+    <section class="ed">
+      <h3>Wanted days and times</h3>
+      <p class="muted">Tables outside these are ignored. With none set, any time is fine.</p>
+      <div class="table-box"><table><tbody id="wants"></tbody></table></div>
+      <div class="row mt">
+        <span id="w-days" class="days"></span>
+        <span class="pair"><input id="w-tfrom" type="time" step="900" aria-label="From"> to <input id="w-tto" type="time" step="900" aria-label="To"></span>
+        <button id="w-add" class="btn small primary">Add</button>
+      </div>
+      <p class="muted">Leave the times empty for the whole day. Tables at the start and end times count.</p>
+    </section>
+
+    <section id="rules-box" class="ed">
+      <h3>Rules</h3>
+      <p class="muted">Wanted days and times apply first, then Exclude, then Auto-book. A table that no rule covers is asked about first.</p>
+      <p id="r-hint" class="hint" hidden></p>
+      <div class="table-box"><table><thead><tr><th>Type</th><th>Dates</th><th>Times</th><th>Charge cap</th><th>Note</th><th></th></tr></thead><tbody id="rules"></tbody></table></div>
+      <div class="row mt">
+        <select id="r-type" aria-label="Rule type"><option value="">Choose…</option><option value="auto">Auto-book</option><option value="exclude">Exclude</option></select>
+        <span class="pair"><input id="r-from" type="date" aria-label="First date"> to <input id="r-to" type="date" aria-label="Last date"></span>
+        <span class="pair"><input id="r-tfrom" type="time" step="900" aria-label="From"> to <input id="r-tto" type="time" step="900" aria-label="To"></span>
+        <input id="r-cap" type="number" min="0" step="1" placeholder="Cap $ (empty: no cap)" aria-label="Charge cap in dollars" hidden>
+        <input id="r-note" placeholder="Note" aria-label="Note">
+        <button id="r-add" class="btn small primary">Add</button>
+      </div>
+      <p id="r-missing" class="note" role="alert" hidden></p>
+      <p class="muted">Leave the times empty for the whole day.<span id="r-books" hidden> Auto-book <span class="danger">books and pays without asking</span>, unless the charge is over your cap. The cap counts what you pay when the table is booked, not a fee for cancelling late or not coming.</span></p>
+    </section>
+
+    <section class="ed">
+      <h3>Settings</h3>
+      <div class="fields">
+        <label class="field">Party sizes <input id="s-party" placeholder="2,4" title="Up to 3, separated by commas (for example 2,4)"></label>
+        <label class="field">Preferred time <input id="s-pref" type="time" step="900"></label>
+        <label class="field">Days ahead <input id="s-days" type="number" min="0" max="45"></label>
+        <label class="field">Name <input id="s-name"></label>
+        <label class="field">Cuisine and neighborhood <input id="s-about"></label>
+      </div>
+      <p id="s-platform" class="muted" translate="no"></p>
+      <p id="s-robot" class="muted" hidden>Resy asks for a robot check before booking at this restaurant. The bot never solves it. It sends you the link, and you finish the booking yourself.</p>
+      <h3 class="next">Watching schedule</h3>
+      <div class="fields">
+        <label class="field wide">Fast watching <input id="w-fast" placeholder="08:58-09:05, 16:58-17:05"></label>
+        <label id="w-off-box" class="field">Dates to check (days ahead) <input id="w-off" placeholder="0,14"></label>
+        <span id="w-off-all" class="field">Checks every date through the calendar</span>
+        <div class="field">Fast interval (s) <span class="pair"><input id="w-min" type="number" step="0.5" min="1.5" aria-label="Shortest fast interval in seconds"> to <input id="w-max" type="number" step="0.5" min="1.5" aria-label="Longest fast interval in seconds"></span></div>
+        <div class="field">Slow watching <span class="pair"><input id="w-sfrom" type="time" aria-label="Slow watching from"> to <input id="w-sto" type="time" aria-label="Slow watching until"></span></div>
+        <label class="field">Every (min) <input id="w-every" type="number" min="1"></label>
+      </div>
+      <p id="w-note" class="muted"></p>
+      <div class="row mt"><button id="s-save" class="btn small primary">Save settings</button><button id="b-reset" class="btn small" hidden>Forget this booking</button></div>
+    </section>
+
+    <section class="ed"><h3>Checks and tables seen</h3><div id="report">-</div></section>
+
+    <section class="ed">
+      <h3>Remove</h3>
+      <div class="remove-row"><button id="s-remove" class="btn small">Remove from the list</button><p id="s-remove-note" class="note" hidden></p></div>
+    </section>
+  </div>
+</div>
+
+<div id="settings" class="sheet side" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <div class="side-card">
+    <div class="sheet-head"><h2 id="settings-title">Settings</h2><button id="settings-close" class="btn small">Close</button></div>
+    <p class="muted">These settings apply to every restaurant. All times are __ZONE_CITY__ time.</p>
+
+    <section class="ed">
+      <h3>Alerts</h3>
+      <label class="switch-row"><input id="a-again" class="switch" type="checkbox" role="switch"> Alert again for the same table</label>
+      <p class="muted">On: a table that comes back, or is still open after an hour without checks, alerts you again. Off: each table alerts you once, until its date has passed.</p>
+    </section>
+
+    <section class="ed">
+      <h3>Pauses</h3>
+      <div class="table-box"><table><tbody id="pauses"></tbody></table></div>
+      <div class="row mt">
+        <input id="p-from" type="datetime-local" aria-label="Pause from"> to <input id="p-to" type="datetime-local" aria-label="Pause until">
+        <button id="p-add" class="btn small primary">Add</button>
+      </div>
+      <p class="muted">Leave the end empty to pause until you resume.</p>
+    </section>
+
+    <section class="ed">
+      <h3>Time zone</h3>
+      <div class="row">
+        <input id="tz" list="tz-list" placeholder="For example Europe/London" aria-label="Time zone" autocomplete="off" spellcheck="false">
+        <button id="tz-save" class="btn small primary">Save</button>
+      </div>
+      <datalist id="tz-list"></datalist>
+      <p id="tz-note" class="note" hidden></p>
+      <p class="muted">Takes effect when the bot restarts.</p>
+    </section>
+  </div>
+</div>
+
+<div id="dialog" class="sheet dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-text" hidden>
+  <div class="dialog-card">
+    <p id="dialog-text"></p>
+    <div class="dialog-row"><button id="dialog-no" class="btn">No</button><button id="dialog-yes" class="btn primary">Yes</button></div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const TOKEN = '__TOKEN__';
+const TIME_ZONE = '__TIME_ZONE__';
+const ZONE_CITY = '__ZONE_CITY__';
+const $ = id => document.getElementById(id);
+const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+const NOTE = {
+  doordash: 'The bot checks DoorDash about 5 times a minute, for all its restaurants together, however short the intervals are. Fast watching can be set to at most 40 checks a minute (dates × party sizes × 60 ÷ shortest interval).',
+  resy: 'Resy loads the calendar once per party size on each check. Fast watching can be set to at most 30 checks a minute (party sizes × 60 ÷ shortest interval), and Resy restaurants whose fast watching overlaps share those 30. Slow watching can go down to every minute.',
+};
+// The shortest slow interval each platform accepts (the server checks it too).
+const SLOW_MIN = { doordash: 1, resy: 1 };
+// The most restaurants switched on at once: the server fills in the number it checks (2026-12-05).
+const ON_MAX = Number('__ON_MAX__') || 5;
+const TOO_MANY_ON = `Up to ${ON_MAX} restaurants can be on at once. Switch one off first.`;
+// How long the page waits for an add to answer. The bot drops the lookup when the request closes.
+const ADD_WAIT_MS = 150_000;
+const PLATFORM = { doordash: 'DoorDash', resy: 'Resy' };
+const MODE_WORDS = { links: 'links only', hold: 'asks before booking', book: 'books under your rule' };
+// The panel's mode control: a button and a line for each of board.mjs's modes, each changed with one click.
+const MODE_IDS = { links: 'm-links', hold: 'm-hold', book: 'm-book' };
+const MODE_NAMES = { links: 'Links only', hold: 'Hold for my OK', book: 'Book under my rule' };
+const MODE_LINES = {
+  links: 'The bot sends you a link the moment a table opens, and you book it yourself.',
+  hold: 'The bot holds a table it finds and asks you before booking it.',
+  book: 'The bot books a table that matches one of your auto-book rules without asking, and asks you about any other table.',
+};
+// Resy holds nothing (holdIsReal: false): a table it offers is not secured until the booking goes through. These two say
+// so: the panel's line for Hold for my OK, and the line of a held ticket with test mode off. The stamp of such a ticket stands
+// for Held for you; the words that the chat has as well are in board.mjs.
+const RESY_HOLD_LINE = "The bot finds a table and asks you before booking it. On Resy the table isn't secured until you say yes.";
+const RESY_HELD_LINE = "This table isn't secured yet. The bot books it the moment you tap Book it for me.";
+const RESY_STAMP = 'Waiting for you';
+// A request refused for a token from before the bot's last start.
+const RESTARTED = 'The bot restarted since this page was opened. Reload the page, then try again.';
+// Why the bot did not take a write: its own words, but for that token, and for a bot that is stopped, which says nothing.
+const refusedWords = e => (e.status === 403 ? RESTARTED : e.status ? e.message : "The bot isn't answering, so this isn't saved yet. Save it again once the bot runs.");
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+let B = null;         // the board's logic (board.mjs), once loaded
+let rules = null;
+let statuses = [];    // the last /api/status answer
+let board = null;     // the last /api/board answer: next drop, pause, alert apps, the week's counts, the built-in list's lines
+let events = [];      // the last 200 events, oldest first
+let rulesRev = null;  // the server refuses saves made from an older copy (409)
+let current = null;   // the selected restaurant's id: the one the panel shows
+let rulesStale = false; // a save went through but reading the rules back failed: the next status poll reads them
+let bookAfterRule = null; // Book under my rule chosen with no auto rule yet: saving one in the rule form switches the mode
+let filledSig = '';   // what the panel's fields were last filled from, so a save that leaves them alone keeps the typing
+let filledRelease = ''; // the same for the fields that say when new tables come out
+let zoneFilled = null; // the time zone the Settings field was last filled with
+let lastOkMs = Date.now(); // when the bot last answered the status poll
+let loaded = false;  // the first statuses and events are in: the tickets and the ticker wait for both
+const dropped = new Set(); // holds the bot answered as expired or unknown: their tickets stay gone
+try { current = localStorage.getItem('ts-restaurant'); } catch { current = null; }
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+// What the page drew last in an element. It draws again only what has changed, and compares with this, never with the text it
+// finds in the document: a browser that translates the page has put other words there. The page decides nothing from those.
+const drawn = new WeakMap();
+function isNew(e, what) {
+  if (drawn.get(e) === what) return false;
+  drawn.set(e, what);
+  return true;
+}
+function setText(e, t) { if (isNew(e, t)) e.textContent = t; }
+// Marked so that a translator leaves it alone: a restaurant's name, which it would take for words ("Carbone" is Italian for
+// coal), and a time, which the page writes again every second or minute.
+function fixed(e) {
+  e.setAttribute('translate', 'no');
+  return e;
+}
+// A sentence as nodes, with the restaurants' names and the times in it marked. more: names that are not on the list (any more).
+const TIME = '\\d{1,2}:\\d{2}(?::\\d{2})?(?: [AP]M)?';
+function words(text, ...more) {
+  const names = [...more, ...(rules?.restaurants ?? []).map(x => x.name), ...statuses.map(s => s.name)].filter(Boolean)
+    .sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return String(text).split(new RegExp(`(${[...names, TIME].join('|')})`))
+    .flatMap((part, i) => (!part ? [] : i % 2 ? fixed(el('span', part)) : document.createTextNode(part)));
+}
+function say(e, text) { if (isNew(e, text)) e.replaceChildren(...words(text)); }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+let toastTimer = null; // the note's next step: that it closes, or that it takes no more clicks
+function toast(t, ...names) {
+  const x = $('toast');
+  if (x.classList.contains('show')) uncover(x);
+  x.replaceChildren(...words(t, ...names));
+  x.classList.add('show', 'there');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => closeNote(250), Math.max(2500, String(t).length * 60)); // 200 ms to fade, and the last frame
+}
+// When its time is over, and at a click on it. It takes the clicks on it for some time more, and does nothing with them: until it has
+// faded, and after a click for half a second, so that the second click of a slow double click reaches nothing under it.
+function closeNote(ms) {
+  const x = $('toast');
+  if (!x.classList.contains('show')) return;
+  uncover(x);
+  x.classList.remove('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => x.classList.remove('there'), ms);
+}
+$('toast').onclick = () => closeNote(500);
+// A note that goes, or gives its place to another one, leaves what it covered under the pointer. Answers under it wait their second
+// then: the next tap of a person who wants the note away would press one.
+function uncover(note) {
+  const n = note.getBoundingClientRect();
+  const under = b => { const r = b.getBoundingClientRect(); return r.left < n.right && n.left < r.right && r.top < n.bottom && n.top < r.bottom; };
+  if (ticketEls.some(x => x.takesAnswers && x.buttons.some(under))) waitToAnswer();
+}
+// A read with no answer in 10 seconds is given up and its request aborted, so a bot that takes requests and never
+// answers cannot hold a poll open. Writes wait: an add can take minutes.
+const READ_WAIT_MS = 10_000;
+async function api(path, init = {}, extraHeaders = {}) {
+  const stop = (init.method ?? 'GET') === 'GET' && !init.signal ? new AbortController() : null;
+  let timer = null;
+  const late = new Promise((_, reject) => {
+    if (stop) timer = setTimeout(() => { reject(new Error("The bot didn't answer within 10 seconds.")); stop.abort(); }, READ_WAIT_MS);
+  });
+  try {
+    const r = await Promise.race([fetch(path, { ...init, signal: stop?.signal ?? init.signal,
+      headers: { 'x-dashboard-token': TOKEN, 'content-type': 'application/json', ...extraHeaders } }), late]);
+    const body = await Promise.race([r.json().catch(() => ({})), late]);
+    if (r.headers.get('x-rules-rev')) rulesRev = r.headers.get('x-rules-rev');
+    if (!r.ok) throw Object.assign(new Error((body.errors ?? [body.error ?? r.status]).join('\n')), { status: r.status, body });
+    return body;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const fmt = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: TIME_ZONE, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '-';
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// Times: an instant is shown on the bot zone's clock, never the browser's. Slot dates and times are wall-clock strings
+// in that zone already, so they are read from their own parts.
+const ZONE_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function zoneAt(ms) {
+  const p = {};
+  for (const { type, value } of ZONE_CLOCK.formatToParts(new Date(ms))) p[type] = value;
+  const hour = p.hour === '24' ? '00' : p.hour;
+  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${hour}:${p.minute}`, hms: `${hour}:${p.minute}:${p.second}` };
+}
+const todayStr = () => zoneAt(Date.now()).date;
+const pad2 = n => String(n).padStart(2, '0');
+const hmAt = iso => { const t = Date.parse(iso); return Number.isNaN(t) ? '' : zoneAt(t).hm; };
+function monthDayAt(iso) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const [, m, d] = zoneAt(t).date.split('-').map(Number);
+  return `${MONTHS[m - 1]} ${d}`;
+}
+// 'YYYY-MM-DD' to its weekday, month and day, read in UTC so that no zone can move the day.
+function dayParts(date) {
+  const [y, m, d] = String(date).split('-').map(Number);
+  return y && m && d ? { wd: new Date(Date.UTC(y, m - 1, d)).getUTCDay(), m, d } : null;
+}
+const slotDay = date => { const p = dayParts(date); return p ? `${WEEKDAYS[p.wd]}, ${MONTHS[p.m - 1]} ${p.d}` : String(date); };
+const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+const people = n => (n === 1 ? '1 person' : `${n} people`);
+function sizesText(sizes) {
+  const list = (sizes ?? []).filter(n => Number.isFinite(n));
+  if (!list.length) return '';
+  if (list.length === 1) return people(list[0]);
+  return `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]} people`;
+}
+const slotLine = t => [slotDay(t.date), t.time ? B.clock12(t.time) : null, Number.isFinite(t.party) ? people(t.party) : null].filter(Boolean).join(' · ');
+// A countdown: 'HH:MM:SS', or 'HH·MM·SS' in a row.
+function hms(ms, sep = ':') {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map(pad2).join(sep);
+}
+// What is left of a hold: '4:40', or '1:04:40' past an hour.
+function left(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${pad2(m)}:${pad2(s % 60)}` : `${m}:${pad2(s % 60)}`;
+}
+function ago(iso) {
+  const t = Date.parse(iso);
+  if (!iso || Number.isNaN(t)) return '-';
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
+}
+
+// The selected restaurant, and an edit that replaces only it: the rest of the file goes back as loaded, and the server
+// refuses the save if anything changed meanwhile (409). R() is the restaurant the panel shows, the first one until
+// another is picked. A write from the panel goes only to the restaurant whose panel is open (openR), never to that
+// fallback, so no write meant for a restaurant removed elsewhere lands on another one.
+const R = () => rules?.restaurants.find(x => x.id === current) ?? rules?.restaurants[0];
+const openR = () => (isOpen($('panel')) ? rules?.restaurants.find(x => x.id === current) : undefined);
+const withR = fn => ({ ...rules, restaurants: rules.restaurants.map(x => (x.id === current ? fn(x) : x)) });
+const nameOf = id => (id ? rules?.restaurants.find(x => x.id === id)?.name ?? id : '');
+// The names by id, for the tickets and the ticker: a restaurant added a moment ago has no status yet to name it.
+const rulesNames = () => Object.fromEntries((rules?.restaurants ?? []).map(x => [x.id, x.name]));
+const statusOf = id => statuses.find(s => s.id === id);
+const platformOf = id => PLATFORM[rules?.restaurants.find(x => x.id === id)?.platform ?? statusOf(id)?.platform] ?? '';
+const onResy = id => platformOf(id) === PLATFORM.resy;
+// The line under a restaurant's name, its cuisine and neighborhood: its own text from the rules (an empty one shows
+// nothing), else the built-in list's from the board's answer.
+function aboutFor(id) {
+  const own = rules?.restaurants.find(x => x.id === id)?.about;
+  const text = typeof own === 'string' ? own : board?.about?.[id];
+  return typeof text === 'string' ? text.trim() : '';
+}
+const aboutLine = text => (text ? [el('div', text, 'about')] : []);
+const sizesOf = x => x.partySizes ?? [x.partySize];
+// One restaurant changed by a patch, the rest of the file as loaded.
+const patched = (id, patch) => ({ ...rules, restaurants: rules.restaurants.map(y => (y.id === id ? { ...y, ...patch } : y)) });
+const scrollMotion = () => (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+function select(id) {
+  current = id;
+  try { localStorage.setItem('ts-restaurant', id); } catch { /* storage blocked: the choice lasts until reload */ }
+  render();
+  loadStatus();
+  loadReport();
+}
+
+// The add sheet, the restaurant panel, Settings and the dialog are modal, newest on top: everything under the top one
+// is inert, focus moves into it and goes back where it was when it closes, and Escape or a tap outside closes it.
+const layers = [];
+const isOpen = box => layers.some(l => l.box === box);
+function syncInert() {
+  for (const id of ['page', 'ticker', 'footer']) $(id).inert = layers.length > 0;
+  layers.forEach((l, i) => { l.box.inert = i < layers.length - 1; });
+}
+function openLayer(box, focus, back = document.activeElement) {
+  if (!isOpen(box)) layers.push({ box, back });
+  box.hidden = false;
+  syncInert();
+  focus?.focus?.();
+}
+function closeLayer(box) {
+  const i = layers.findIndex(l => l.box === box);
+  if (i < 0) return;
+  const [{ back }] = layers.splice(i, 1);
+  box.hidden = true;
+  box.inert = false;
+  syncInert();
+  (typeof back === 'function' ? back() : back)?.focus?.();
+}
+function closeTop() {
+  const top = layers[layers.length - 1]?.box;
+  if (top === $('dialog')) asking?.(false);
+  else if (top === $('panel')) closePanel();
+  else if (top === $('settings')) closeSettings();
+  else if (top === $('add-sheet')) closeSheet();
+}
+
+// The page's own question, never window.confirm: Yes or No, where Escape and a tap outside count as No.
+let asking = null;
+function ask(text) {
+  asking?.(false);
+  $('dialog-text').replaceChildren(...words(text));
+  return new Promise(resolve => {
+    asking = yes => {
+      asking = null;
+      closeLayer($('dialog'));
+      resolve(yes);
+    };
+    openLayer($('dialog'), $('dialog-no'));
+  });
+}
+$('dialog-yes').onclick = () => asking?.(true);
+$('dialog-no').onclick = () => asking?.(false);
+$('dialog').onclick = e => { if (e.target === $('dialog')) asking?.(false); };
+
+// A click on a restaurant opens its panel: its mode, test mode, wanted times, rules, settings and schedule.
+function openPanel(id) {
+  if (isOpen($('panel')) && current === id) return;
+  closeNote(250); // it would lie over the edge of the panel
+  bookAfterRule = null;
+  filledSig = filledRelease = ''; // fields typed in and never saved show what is saved again
+  removeNote = '';
+  $('r-hint').hidden = true;
+  startRuleForm();
+  select(id);
+  // Focus goes back to the restaurant's name when the panel closes, or to Add a restaurant once it is off the list.
+  const back = () => (rules?.restaurants.some(x => x.id === id) ? rowEls.get(id)?.name ?? chipEls.get(id)?.name : null) ?? $('add-open');
+  openLayer($('panel'), $('panel-close'), back);
+  markSelected();
+}
+function closePanel() {
+  bookAfterRule = null;
+  closeLayer($('panel'));
+  markSelected();
+}
+$('panel-close').onclick = closePanel;
+$('panel').onclick = e => { if (e.target === $('panel')) closePanel(); };
+
+// Settings, from the header: what applies to every restaurant.
+function openSettings() {
+  zoneFilled = null;
+  fillZones();
+  if (rules) renderSettings();
+  openLayer($('settings'), $('settings-close'), $('settings-open'));
+}
+function closeSettings() { closeLayer($('settings')); }
+$('settings-open').onclick = openSettings;
+$('settings-close').onclick = closeSettings;
+$('settings').onclick = e => { if (e.target === $('settings')) closeSettings(); };
+let zonesFilled = false;
+function fillZones() {
+  if (zonesFilled) return;
+  zonesFilled = true;
+  $('tz-list').replaceChildren(...(Intl.supportedValuesOf?.('timeZone') ?? []).map(z => {
+    const o = el('option');
+    o.value = z;
+    return o;
+  }));
+}
+
+let panelName = '';
+function render() {
+  if (!rules) return;
+  // The restaurant of an open panel was removed elsewhere (the chat, the extension, another tab): the panel closes
+  // rather than show another restaurant under the same controls.
+  if (isOpen($('panel')) && !rules.restaurants.some(x => x.id === current)) {
+    closePanel();
+    toast(`${panelName} is no longer on the list.`, panelName);
+  }
+  renderBoard();
+  renderEditors();
+  renderSettings();
+}
+function renderBoard() {
+  const list = rules.restaurants;
+  setText($('watch-count'), list.length ? `Watching ${list.filter(x => x.enabled).length} of ${list.length}` : 'No restaurants yet');
+  renderRows();
+  renderChips();
+  markSelected();
+  renderPauseButton();
+  renderTicker();
+  renderTickets(); // the count and the pause button can wrap the header above them
+}
+
+// 02 Watching now. The rows come from the rules, one per restaurant switched on, joined to the statuses by id, so the
+// status of a restaurant just removed never shows. A row is rebuilt only when what it is made of changed, and its cells
+// follow the polls in place: rebuilt every 5 seconds, a row could swallow a tap.
+let rowsSig = '';
+let listShown = false; // the rows, the chips and the next drop wait for the first load: see firstLoad
+const rowEls = new Map();
+function renderRows() {
+  if (!listShown) return;
+  const today = todayStr();
+  const on = rules.restaurants.filter(x => x.enabled);
+  const sig = JSON.stringify(on.map(x => [x.id, x.name, x.platform, sizesOf(x), B.modeOf(x, today), aboutFor(x.id)]));
+  if (sig !== rowsSig) {
+    rowsSig = sig;
+    rowEls.clear();
+    $('rows').replaceChildren(...on.map(x => {
+      const r = buildRow(x, today);
+      rowEls.set(x.id, r);
+      return r.row;
+    }));
+  }
+  const empty = $('rows-empty');
+  setText(empty, !rules.restaurants.length ? 'No restaurants on the list yet. Use Add a restaurant to paste a Resy or DoorDash link.'
+    : !on.length ? 'No restaurant is switched on, so nothing is being watched. Switch one on below to start.' : '');
+  empty.hidden = on.length > 0;
+  $('watch-cols').hidden = on.length === 0;
+  updateRows();
+}
+function switchButton(x, cls) {
+  const sw = el('button', undefined, cls);
+  sw.setAttribute('role', 'switch');
+  sw.setAttribute('aria-checked', String(x.enabled));
+  sw.setAttribute('aria-label', `Watch ${x.name}`);
+  sw.title = x.enabled ? 'Tap to turn off' : 'Tap to turn on';
+  const track = el('span', undefined, 'track');
+  track.append(el('span', undefined, 'knob'));
+  sw.append(track);
+  sw.onclick = e => { e?.stopPropagation?.(); return toggle(x.id); }; // a switch in a row only switches
+  return sw;
+}
+function nameButton(x) {
+  const b = fixed(el('button', x.name, 'name'));
+  b.title = "Open this restaurant's mode and settings";
+  b.onclick = e => { e?.stopPropagation?.(); openPanel(x.id); };
+  return b;
+}
+function buildRow(x, today) {
+  const row = el('div', undefined, 'watch-row');
+  row.onclick = () => openPanel(x.id); // a click anywhere on the row; the name button is the way in by keyboard
+  const swCell = el('div', undefined, 'sw-cell');
+  swCell.append(switchButton(x, 'sw'));
+  const who = el('div', undefined, 'who');
+  const name = nameButton(x);
+  who.append(name, ...aboutLine(aboutFor(x.id)), el('div', [PLATFORM[x.platform] ?? x.platform, sizesText(sizesOf(x)), MODE_WORDS[B.modeOf(x, today)]].filter(Boolean).join(' · '), 'sub'));
+  const drops = el('div', undefined, 'drops');
+  const num = fixed(el('div', '', 'num'));
+  const when = el('div', '', 'sub');
+  drops.append(num, when);
+  const check = fixed(el('div', '-', 'check'));
+  const state = el('div', undefined, 'state');
+  const tag = el('span', undefined, 'tag');
+  const word = el('span', '');
+  const time = fixed(el('span', '')); // what is left of a hold, apart from the word, which stays as it is while it runs
+  tag.append(word, time);
+  const lapse = el('div', '', 'lapse');
+  const err = el('div', '', 'err');
+  lapse.hidden = true;
+  err.hidden = true;
+  state.append(tag, lapse, err);
+  row.append(swCell, who, drops, check, state);
+  return { row, name, num, when, check, tag, word, time, lapse, err };
+}
+function showAbout(e, text) {
+  setText(e, text);
+  e.hidden = !text;
+}
+function setClass(e, c) { if (e.className !== c) e.className = c; }
+function daysOut(x) {
+  const offsets = x.schedule?.fastOffsetsDays ?? [];
+  const n = offsets.length ? Math.max(...offsets) : x.daysAhead;
+  if (!Number.isFinite(n)) return '';
+  return n === 0 ? 'same day' : n === 1 ? '1 day out' : `${n} days out`;
+}
+function everyText(x) {
+  const n = x.schedule?.slow?.everyMin;
+  return n === 1 ? 'checked every minute' : Number.isFinite(n) ? `checked every ${n} min` : '';
+}
+// The next fast window's start on the bot zone's clock, today's or else tomorrow's.
+function nextStart(windows, now) {
+  const hm = zoneAt(now).hm;
+  const starts = windows.map(w => w.start).sort();
+  return starts.find(s => s > hm) ?? starts[0];
+}
+function stateOf(s, now) {
+  if (!s) return { text: B.phaseWord({ phase: 'starting' }), kind: '' };
+  if (B.waitsForAnswer(s, now)) { // in a narrow window the word and the time left still fit on one line
+    return { text: onResy(s.id) ? B.RESY_WAITS : 'Held', time: ` ${left(Date.parse(s.awaiting.deadline) - now)}`, kind: 'hot blink' };
+  }
+  if (s.booked || s.phase === 'booked') return s.booked?.uncertain ? { text: B.CHECK_BOOKING, kind: 'hot' } : { text: 'Booked', kind: 'booked' };
+  return { text: B.phaseWord(s, now), kind: { holding: 'hot', logged_out: 'hot', watching_fast: 'led', backoff: 'led' }[s.phase] ?? '' };
+}
+function updateRows() {
+  const now = Date.now();
+  const drop = board?.nextDrop;
+  for (const [id, r] of rowEls) {
+    const x = rules.restaurants.find(y => y.id === id);
+    if (!x) continue;
+    const s = statusOf(id);
+    const windows = x.schedule?.fastWindows ?? [];
+    const next = drop?.id === id ? hms(Date.parse(drop.at) - now, '·') : windows.length ? nextStart(windows, now) : 'Not set';
+    if (isNew(r.num, next)) {
+      r.num.textContent = next;
+      r.num.setAttribute('translate', windows.length ? 'no' : 'yes'); // a time is not for a translator, and these words are
+    }
+    setText(r.when, windows.length ? daysOut(x) : everyText(x));
+    setText(r.check, ago(s?.lastTickAt));
+    const { text, time = '', kind } = stateOf(s, now);
+    setText(r.word, text);
+    setText(r.time, time);
+    setClass(r.tag, kind ? `tag ${kind}` : 'tag');
+    // A restaurant that only sends links watches on while its login is out, and says so.
+    r.lapse.hidden = !s?.watchingLoggedOut;
+    setText(r.lapse, s?.watchingLoggedOut ? 'Not logged in · links keep coming' : '');
+    // 2026-12-05: an error followed by good checks was a blip; it is shown with its time, greyed out.
+    if (s?.lastError) {
+      const over = Boolean(s.lastErrorAt && s.lastOkAt && s.lastOkAt > s.lastErrorAt);
+      const error = `${s.lastError}${s.lastErrorAt ? ` · ${fmt(s.lastErrorAt)}` : ''}${over ? ' · working again since' : ''}`;
+      say(r.err, error);
+      r.err.title = error;
+      r.err.classList.toggle('muted', over);
+      r.err.hidden = false;
+    } else {
+      setText(r.err, '');
+      r.err.hidden = true;
+    }
+  }
+}
+
+// The restaurants switched off, as chips under the rows: a name opens its panel, a switch turns it on at once.
+let chipsSig = '';
+const chipEls = new Map();
+function renderChips() {
+  if (!listShown) return;
+  const off = rules.restaurants.filter(x => !x.enabled);
+  const box = $('off-chips');
+  box.hidden = off.length === 0;
+  const sig = JSON.stringify(off.map(x => [x.id, x.name, aboutFor(x.id)]));
+  if (sig === chipsSig) return;
+  chipsSig = sig;
+  chipEls.clear();
+  const chips = off.map(x => {
+    const about = aboutLine(aboutFor(x.id));
+    const chip = el('div', undefined, about.length ? 'chip two' : 'chip');
+    const name = nameButton(x);
+    let who = name;
+    if (about.length) {
+      who = el('div', undefined, 'chip-who');
+      who.append(name, ...about);
+      who.onclick = () => openPanel(x.id);
+    }
+    chip.append(who, switchButton(x, 'sw mini'));
+    chipEls.set(x.id, { chip, name });
+    return chip;
+  });
+  box.replaceChildren(...(off.length ? [el('span', `Not watching · ${off.length}`, 'off-label'), ...chips] : []));
+}
+// A mark on the restaurant whose panel is open.
+function markSelected() {
+  const sel = isOpen($('panel')) ? current : null;
+  for (const [id, r] of rowEls) r.row.classList.toggle('sel', id === sel);
+  for (const [id, c] of chipEls) c.chip.classList.toggle('sel', id === sel);
+}
+
+let capTimer = null;
+// A tap while a save is under way is ignored: a double tap turned a restaurant on and off again, or was refused
+// as made from an older copy.
+let switching = false;
+async function toggle(id) {
+  if (switching) return;
+  const x = rules.restaurants.find(y => y.id === id);
+  if (!x) return;
+  if (!x.enabled && rules.restaurants.filter(y => y.enabled).length >= ON_MAX) {
+    const note = $('cap-note');
+    note.textContent = TOO_MANY_ON;
+    note.hidden = false;
+    clearTimeout(capTimer);
+    capTimer = setTimeout(() => { note.hidden = true; }, 5000);
+    return;
+  }
+  switching = true;
+  try {
+    await save({ ...rules, restaurants: rules.restaurants.map(y => (y.id === id ? { ...y, enabled: !x.enabled } : y)) },
+      x.enabled ? `${x.name} is off` : `${x.name} is on. Watching starts within 10 seconds`);
+    await loadStatus();
+  } finally {
+    switching = false;
+  }
+}
+
+// 01 Next drop: the next fast window of a restaurant switched on, counted down on the bot zone's clock.
+let boardAskedAt = 0;
+let dropText = ''; // what the first line says, the countdown's digits apart: its height moves the tickets under it
+function renderDrop() {
+  if (!listShown || !board) return;
+  const d = board.nextDrop;
+  const about = d ? aboutFor(d.id) : '';
+  const off = d?.pause && !(Date.parse(d.pause.until) <= Date.now()) ? d.pause : null; // the pause that holds at its start, begun or planned
+  let next = 'Switch on a restaurant and tell the bot when its new tables come out, and the next release counts down here.';
+  if (d) {
+    const x = rules?.restaurants.find(y => y.id === d.id);
+    const start = zoneAt(Date.parse(d.at));
+    const end = x?.schedule?.fastWindows?.find(w => w.start === start.hm)?.end;
+    const on = platformOf(d.id) ? ` on ${platformOf(d.id)}` : '';
+    const day = start.date === todayStr() ? '' : ' tomorrow';
+    const is = paused() && board.pause.until === off?.until ? 'is' : 'will be';
+    next = off ? ` is next${on}${day} at ${start.hm}, but the bot ${is} paused until ${pauseEnd(off.until)}, so it won't check for tables then.`
+      : ` is next${on}. The bot checks fast${day} from ${start.hm}${end ? ` to ${end}` : ''}, when its new tables are due, so you hear about them first.`;
+  }
+  const text = JSON.stringify([d?.name, about, next]);
+  if (text !== dropText) {
+    dropText = text;
+    setText($('drop-name'), d ? d.name : 'No release time set yet');
+    $('drop-name').setAttribute('translate', d ? 'no' : 'yes');
+    showAbout($('drop-about'), about);
+    $('drop-line').replaceChildren(...(d ? [fixed(el('strong', d.name))] : []), ...words(next));
+  }
+  $('countdown').classList.toggle('dim', !d || Boolean(off));
+  if (d) tickDrop(Date.now());
+  else setText($('countdown'), '--:--:--');
+  renderTickets(); // in the same task as the change, so no tap falls between a move and the answers' wait
+}
+// When a pause ends: '10:30', with its day in front when that is not today.
+function pauseEnd(until) {
+  if (until === null) return 'you resume it';
+  const { date, hm } = zoneAt(Date.parse(until));
+  return date === todayStr() ? hm : `${B.fmtDay(date)} at ${hm}`;
+}
+function tickDrop(now) {
+  const d = board?.nextDrop;
+  if (!d || !listShown) return;
+  const ms = Date.parse(d.at) - now;
+  setText($('countdown'), hms(ms));
+  // Once the window starts, the bot is asked for the next one, at most every 10 seconds.
+  if (ms <= 0 && now - boardAskedAt >= 10_000) loadBoard();
+}
+
+// The tickets of 01: what waits for an answer first (a held table, a hand-off), then the newest found, sent and booked
+// tables. Each is drawn again only when it changed, so a poll never swallows a tap; the hold's time left counts down in place.
+const STAMP = { held: ['Held for you', 'hot blink'], asked: ['Did you book it?', 'hot'], found: ['Table found', 'hot'], sent: ['Link sent', 'ink'], booked: ['Booked', 'ink'] };
+const stampOf = t => (t.uncertain ? [B.CHECK_BOOKING, 'hot'] : t.kind === 'held' && onResy(t.restaurantId) ? [RESY_STAMP, 'hot blink long'] : STAMP[t.kind]);
+// A held ticket offers only the buttons its hold offers: a DoorDash hold has no "I'll book it myself", which would
+// release a real hold there.
+const CHOICES = [['confirm', 'Book it for me', 't-main'], ['manual', "I'll book it myself", 't-alt'], ['cancel', 'Skip', 't-skip']];
+let ticketEls = [];
+const printed = new Set();
+const ticketKey = t => [t.kind, t.restaurantId, t.date, t.time, t.party, t.holdId ?? ''].join('|');
+const isDue = t => t.kind === 'held' || t.kind === 'asked';
+// Above 760px the tickets overlap and only the front one answers; at 760px and narrower they stack and every one answers.
+// The table under a pointer never turns into another. A due front ticket (held or asked) stays in front while it waits,
+// never cut from the four shown, and the tickets that arrive later join behind it; when it leaves, the board's own order
+// picks the next front. A click, Enter or Space on a covered ticket brings it to the front (raises it), where it stays by
+// the same rule. A front ticket that is not due gives way to a new due ticket, and at 760px and narrower to the board's
+// order.
+const narrowLayout = globalThis.matchMedia?.('(max-width: 760px)');
+narrowLayout?.addEventListener?.('change', () => renderTickets());
+let front = null; // the key of the ticket kept in front
+let dueKeys = new Set(); // the held and asked tickets of the last drawing
+// Whenever what lies under a pointer may have changed (the front ticket above 760px, a raise included; the order of the
+// stack at 760px and narrower; a ticket's name or lines, which move what is under them; a text above the tickets; the
+// layout itself), the answers wait at least a second, and until the print of each ticket that takes them has ended. Under
+// reduced motion nothing prints, and the second still holds. What moves them without the page knowing, guardAnswers() sees.
+const SETTLE_MS = 1000;
+let placed = ''; // the last drawing's layout, the texts above the tickets, and the keys, names and lines of those that take answers
+// The texts above the tickets that change on their own, as the page drew them: the offline line, the header's count and pause
+// button, which can wrap it, and the first line. Whatever changes one of them draws the tickets in the same task.
+const above = () => [drawn.get($('offline')), drawn.get($('watch-count')), resumes, dropText];
+let settled = true; // false while the answers wait
+let waits = 0; // only the latest wait wakes the answers
+function renderTickets() {
+  if (!loaded) return;
+  const now = Date.now();
+  for (const id of dropped) {
+    if (!statuses.some(s => s.awaiting?.holdId === id || (s.handoffs ?? []).some(h => h.holdId === id))) dropped.delete(id);
+  }
+  const board = B.ticketsFrom(statuses, events, now, Infinity, todayStr(), rulesNames()).filter(t => !(t.holdId && dropped.has(t.holdId)));
+  const wide = !narrowLayout?.matches;
+  const due = board.filter(isDue).map(ticketKey);
+  const at = board.findIndex(t => ticketKey(t) === front);
+  if (at < 0 || (!isDue(board[at]) && (at >= B.MAX_TICKETS || !wide || due.some(k => !dueKeys.has(k))))) front = null;
+  dueKeys = new Set(due);
+  if (front === null && board[0] && isDue(board[0])) front = ticketKey(board[0]);
+  const list = [...board.filter(t => ticketKey(t) === front), ...board.filter(t => ticketKey(t) !== front)].slice(0, B.MAX_TICKETS);
+  const lines = list.map((t, i) => (i === 0 || (!wide && isDue(t)) ? ticketLine(t) : '')); // the front ticket, and each that takes answers
+  const abouts = list.map((t, i) => (wide && i > 0 ? '' : aboutFor(t.restaurantId))); // on a covered ticket it would push the date out of view
+  const stamps = list.map(stampOf);
+  const places = list.map((t, i) => [ticketKey(t), t.name, stamps[i], lines[i], abouts[i]]);
+  const place = JSON.stringify([wide, above(), wide ? places.slice(0, 1) : places]);
+  const moved = place !== placed;
+  placed = place;
+  if (moved) settled = false;
+  // A ticket that shows the same in the same place keeps its element, and the others are put in around it. Drawn again because
+  // another one came or went, a translated one would show the page's own words until the translator has followed, and its
+  // answers would move while they are awake.
+  const kept = new Map(ticketEls.map(x => [x.sig, x]));
+  ticketEls = list.map((t, i) => {
+    const covered = wide && i > 0;
+    // All that a ticket shows, except its time, which is set in place below: the line itself, not what it is made from.
+    const sig = JSON.stringify([i, covered, ticketKey(t), t.name, t.choices, stamps[i], lines[i], abouts[i]]);
+    return kept.get(sig) ?? { sig, ...buildTicket(t, i, covered, stamps[i], lines[i], abouts[i]) };
+  });
+  const box = $('tickets');
+  for (const x of kept.values()) {
+    if (ticketEls.includes(x)) continue;
+    box.removeChild(x.node);
+    for (const e of [x.node, ...x.buttons]) sizes.unobserve(e);
+  }
+  ticketEls.forEach((x, i) => {
+    if (box.children[i] === x.node) return;
+    box.insertBefore(x.node, box.children[i] ?? null);
+    for (const e of [x.node, ...x.buttons]) sizes.observe(e, { box: 'border-box' });
+  });
+  for (const t of list) printed.add(ticketKey(t));
+  if (moved) waitToAnswer();
+  for (const x of ticketEls) setText(x.when, ticketWhen(x.t, now));
+}
+// The answers wake once a second has passed and the tickets that take them have printed. getAnimations() may also list a
+// print that has finished, which holds nothing up; one cut short (its ticket redrawn, or motion reduced) counts as ended.
+function waitToAnswer() {
+  const wait = ++waits;
+  settled = false;
+  stood = standing();
+  for (const x of ticketEls) for (const b of x.buttons) b.inert = true; // the tickets may be the ones that were awake
+  const prints = ticketEls.filter(x => x.takesAnswers).flatMap(x => (x.node.getAnimations?.() ?? []).filter(a => a.animationName === 'print'));
+  Promise.all([new Promise(resolve => setTimeout(resolve, SETTLE_MS)), ...prints.map(a => a.finished.catch(() => {}))]).then(() => {
+    if (wait !== waits) return;
+    settled = true;
+    for (const x of ticketEls) if (x.takesAnswers) for (const b of x.buttons) b.inert = false;
+  });
+}
+// Where the answers stand in the layout, and how large they are. A print or a scroll changes neither.
+const standing = () => ticketEls.filter(x => x.takesAnswers).flatMap(x => x.buttons).map(b => {
+  let [x, y] = [0, 0];
+  for (let e = b; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+  return [x, y, b.offsetWidth, b.offsetHeight].join();
+}).join(' ');
+let stood = ''; // as their last wait began
+// The rule behind the others: whatever moves the answers, they wait again from that moment. The page cannot know of all of it: a
+// translator writes when it has the words, a window is resized, a font comes late. A change of the document is told before the
+// next task starts, so no press falls between; one of the layout alone, before it is painted: the sizes of all that an answer's
+// place depends on, which are the page, what stands above the tickets and beside them, each ticket, and the answers.
+function guardAnswers() {
+  if (standing() !== stood) waitToAnswer();
+}
+new MutationObserver(guardAnswers).observe($('page'), { subtree: true, childList: true, characterData: true, attributes: true });
+const sizes = new ResizeObserver(guardAnswers);
+for (const id of ['page', 'board-header', 'offline', 'drop-text', 'tickets']) sizes.observe($(id), { box: 'border-box' });
+// The name's size class on a ticket, by its length in characters.
+const nameSize = name => {
+  const n = [...String(name ?? '')].length;
+  return n > 28 ? ' xl' : n > 15 ? ' l' : n > 8 ? ' m' : '';
+};
+function buildTicket(t, i, covered, [stamp, kind], line, about) {
+  const node = el('article', undefined, `ticket pos-${i}${covered ? ' covered' : ''}${printed.has(ticketKey(t)) ? '' : ' print'}`);
+  const paper = el('div', undefined, 'paper');
+  const top = el('div', undefined, 'ticket-top');
+  const when = fixed(el('span', '', 'when'));
+  const slot = el('div', undefined, 'ticket-slot');
+  slot.append(...words(slotLine(t)));
+  top.append(el('span', stamp, `stamp ${kind}`), when);
+  paper.append(fixed(el('div', t.name, `ticket-name${nameSize(t.name)}`)), ...aboutLine(about), top, slot);
+  if (line) paper.append(el('div', line, 'ticket-line'));
+  // The answers of a covered ticket, hidden under the front one, never wake: no click and no Tab focus reach them.
+  const answers = isDue(t) ? answerButtons(t, !covered && settled) : null;
+  if (answers) paper.append(el('div', undefined, 'perf'), ...answers.nodes);
+  node.append(paper, el('div', undefined, 'tear'));
+  if (covered) {
+    // A covered ticket is one button that raises it.
+    node.tabIndex = 0;
+    node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', `Show ${t.name}`);
+    node.onclick = () => raise(t);
+    node.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      raise(t);
+    };
+  }
+  return { node, t, when, buttons: answers?.buttons ?? [], takesAnswers: !covered };
+}
+// A raise answers nothing and sends nothing. The focus goes to the raised ticket itself, outside the Tab order, while its
+// answers wait their second, so it never falls back to the page.
+function raise(t) {
+  const key = ticketKey(t);
+  front = key;
+  renderTickets();
+  const x = ticketEls.find(y => ticketKey(y.t) === key);
+  if (!x) return;
+  x.node.tabIndex = -1;
+  x.node.focus();
+}
+function ticketLine(t) {
+  const s = statusOf(t.restaurantId);
+  if (t.kind === 'held') {
+    if (s?.testMode) return 'Test mode is on, so the bot stops just before the final button.';
+    return onResy(t.restaurantId) ? RESY_HELD_LINE : '';
+  }
+  if (t.kind === 'asked') return 'The bot sent you the link and keeps watching. Once you have booked, tap I booked it so the bot does not book it again.';
+  if (t.kind !== 'booked') return '';
+  const b = s?.booked;
+  const where = platformOf(t.restaurantId);
+  if (b?.via === 'manual') return 'You booked it yourself, and the bot has recorded it.';
+  if (b?.uncertain) return `The bot pressed the final button, but the result was unclear, so please check your reservations${where ? ` on ${where}` : ''}.`;
+  return `The bot pressed the final button, and the confirmation is in your ${where ? `${where} ` : ''}account.`;
+}
+// The newest event behind a found or sent ticket.
+function eventAt(t) {
+  const kinds = t.kind === 'found' ? ['slot_found'] : ['slot_alert', 'day_open'];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.restaurant !== t.restaurantId || !kinds.includes(e.kind)) continue;
+    const s = e.slot ?? { date: e.date, time: null, partySize: e.partySizes?.[0] };
+    if (s.date === t.date && (s.time ?? null) === (t.time ?? null) && s.partySize === t.party) return e.at;
+  }
+  return null;
+}
+function ticketWhen(t, now) {
+  const s = statusOf(t.restaurantId);
+  if (t.kind === 'held') return s?.awaiting ? `${left(Date.parse(s.awaiting.deadline) - now)} left` : '';
+  if (t.kind === 'asked') return hmAt((s?.handoffs ?? []).find(h => h.holdId === t.holdId)?.at);
+  if (t.kind === 'booked') return monthDayAt(s?.booked?.at);
+  return hmAt(eventAt(t));
+}
+// An inert button takes no click and no focus; its handler checks too, where a browser has no inert.
+function answerButtons(t, awake) {
+  const specs = t.kind === 'held'
+    ? CHOICES.filter(([c]) => (t.choices ?? []).includes(c)).map(([c, label, cls]) => [label, cls, '/api/decide', { holdId: t.holdId, decision: c }])
+    : [['I booked it', 't-main', '/api/handoff', { holdId: t.holdId, booked: true }], ["I didn't", 't-alt', '/api/handoff', { holdId: t.holdId, booked: false }]];
+  const buttons = specs.map(([label, cls, path, body]) => {
+    const b = el('button', label, cls);
+    b.inert = !awake;
+    b.onclick = () => (b.inert ? undefined : answer(buttons, path, body, t.holdId));
+    return b;
+  });
+  const rest = buttons.filter(b => b.className !== 't-main');
+  const out = buttons.filter(b => b.className === 't-main');
+  if (rest.length) {
+    const row = el('div', undefined, 't-row');
+    row.append(...rest);
+    out.push(row);
+  }
+  return { nodes: out, buttons };
+}
+// The bot's own words answer every tap. A hold it no longer has (expired, or unknown after a restart) drops its ticket.
+async function answer(buttons, path, body, holdId) {
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    const reply = await api(path, { method: 'POST', body: JSON.stringify(body) });
+    toast(reply.text);
+    if (reply.result === 'expired' || reply.result === 'unknown') {
+      dropped.add(holdId);
+      renderTickets();
+    }
+  } catch (e) {
+    toast(e.message);
+    buttons.forEach(b => { b.disabled = false; });
+  }
+  await loadStatus();
+}
+
+// The ticker: one line per recent event worth telling, newest first, named as the statuses name the restaurants.
+// Rebuilt only when the lines changed, so the scroll does not jump back at every poll.
+let tickerSig = '';
+function renderTicker() {
+  if (!loaded) return;
+  const names = { ...rulesNames(), ...Object.fromEntries(statuses.map(s => [s.id, s.name ?? nameOf(s.id)])) };
+  const lines = B.tickerItems(events, Date.now(), names);
+  const sig = JSON.stringify(lines);
+  if (sig === tickerSig) return;
+  tickerSig = sig;
+  const track = $('ticker-track');
+  track.classList.toggle('still', lines.length === 0);
+  if (!lines.length) {
+    track.replaceChildren(el('span', 'Nothing new right now. Links, holds and bookings show up here as they happen.', 'ticker-group'));
+    return;
+  }
+  const group = () => {
+    const g = el('span', undefined, 'ticker-group');
+    g.append(...lines.map(l => {
+      const line = el('span');
+      line.append(...words(l.before), fixed(el('span', l.name, 'nm')), ...words(l.after));
+      return line;
+    }));
+    return g;
+  };
+  const copy = group();
+  copy.classList.add('copy');
+  copy.setAttribute('aria-hidden', 'true');
+  track.replaceChildren(group(), copy);
+  fitTicker();
+}
+// In a browser: repeats the lines until one copy is as wide as the strip, so the loop never shows a gap, and keeps the
+// scroll at about 50 pixels a second however long the lines are.
+function fitTicker() {
+  const track = $('ticker-track');
+  const first = track.children[0];
+  const width = first?.offsetWidth;
+  const strip = $('ticker').clientWidth;
+  if (!width || !strip || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const times = Math.ceil(strip / width);
+  for (const g of [...track.children]) {
+    const once = [...g.children];
+    for (let i = 1; i < times; i++) g.append(...once.map(n => n.cloneNode(true)));
+  }
+  track.style.animationDuration = `${Math.max(20, Math.round(first.offsetWidth / 50))}s`;
+}
+// The font arriving or the window changing width moves the lines, so they are laid out again.
+const refitTicker = () => { tickerSig = ''; renderTicker(); };
+document.fonts?.load?.('800 18px Doto').then(refitTicker, () => {});
+let resizeTimer = null;
+globalThis.addEventListener?.('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(refitTicker, 300); });
+
+// 03 Tables seen: the tables seen on each of the bot zone's last seven days, as dot-matrix bars of up to eight dots.
+function renderWeek() {
+  const today = todayStr();
+  const bars = B.weekBars(board?.week ?? [], today);
+  if (!isNew($('bars'), JSON.stringify([bars, today]))) return;
+  const max = Math.max(1, ...bars.map(b => b.count));
+  $('bars').replaceChildren(...bars.map(b => {
+    const col = el('div', undefined, b.date === today ? 'bar-col today' : 'bar-col');
+    const bar = el('div', undefined, 'dotbar');
+    const fill = el('div', undefined, 'bar-fill');
+    fill.style.height = `${b.count ? Math.max(1, Math.round((b.count / max) * 8)) * 10 : 0}px`;
+    bar.title = `${slotDay(b.date)}: ${plural(b.count, 'table', 'tables')}`;
+    bar.append(fill);
+    col.append(bar, el('span', String(Number(b.date.slice(8))), 'bar-day'));
+    return col;
+  }));
+  $('bars').setAttribute('aria-label', bars.map(b => `${slotDay(b.date)}: ${plural(b.count, 'table', 'tables')}`).join(', '));
+  const total = bars.reduce((n, b) => n + b.count, 0);
+  $('week-count').textContent = String(total);
+  const most = Math.max(...bars.map(b => b.count));
+  const busiest = bars.filter(b => b.count === most);
+  const day = dayParts(busiest[0].date);
+  let line = `${total === 1 ? 'table came' : 'tables came'} and went over the last 7 days.`;
+  if (total > 0) {
+    line += busiest.length > 1 ? ` The busiest days had ${most} each.`
+      : busiest[0].date === today ? ` Today is the busiest day so far, with ${most}.`
+        : ` ${WEEKDAY_NAMES[day.wd]} the ${ordinal(day.d)} was the busiest day, with ${most}.`;
+  }
+  $('week-line').textContent = line;
+}
+
+function renderFooter() {
+  const line = B.footerLine(board?.channels ?? []);
+  if (!isNew($('footer'), line)) return;
+  const cut = line.indexOf('. ');
+  $('footer').replaceChildren(...(cut < 0 ? [el('span', line)] : [el('span', line.slice(0, cut + 1)), el('span', line.slice(cut + 2))]));
+}
+
+// Pause all: the chat's pauses, answered in the chat's words. While a pause holds, the same button resumes, and it turns back
+// on the second the pause ends. The board says whether one holds and until when, since an empty list has no status to say it;
+// only until the board has answered once do the statuses say it.
+const paused = () => (board ? Boolean(board.pause) && !(Date.parse(board.pause.until) <= Date.now()) : statuses.some(s => s.pause));
+let resumes = false; // what the button says, and does
+function renderPauseButton() {
+  if (paused() === resumes) return;
+  resumes = !resumes;
+  $('pause-all').textContent = resumes ? 'Resume' : 'Pause all';
+  $('pause-all').setAttribute('aria-haspopup', String(!resumes));
+  closeMenu(); // a pause begun elsewhere closes it, so it never stands under Resume
+  renderDrop(); // the first line says whether the bot checks at the next drop
+}
+function closeMenu() {
+  $('pause-menu').hidden = true;
+  $('pause-all').setAttribute('aria-expanded', 'false');
+}
+$('pause-all').onclick = () => {
+  if (resumes) return pauseOrResume('/api/resume', {}); // a click does what the button says, not what may have changed since
+  const menu = $('pause-menu');
+  menu.hidden = !menu.hidden;
+  $('pause-all').setAttribute('aria-expanded', String(!menu.hidden));
+  return undefined;
+};
+async function pauseOrResume(path, body) {
+  closeMenu();
+  try {
+    toast((await api(path, { method: 'POST', body: JSON.stringify(body) })).text);
+  } catch (e) {
+    toast(e.message);
+  }
+  await Promise.all([loadBoard(), refreshRules(), loadStatus()]);
+}
+$('pause-1h').onclick = () => pauseOrResume('/api/pause', { kind: '1h' });
+$('pause-7am').onclick = () => pauseOrResume('/api/pause', { kind: '7am' });
+$('pause-inf').onclick = () => pauseOrResume('/api/pause', { kind: 'inf' });
+// A pause or a resume rewrote the rules on the bot. The page takes them and their revision, so the next save neither
+// undoes the pause nor is refused as made from an older copy. They are drawn like any other read of the rules: an open
+// panel follows what changed elsewhere meanwhile, so Save settings never writes its old values with the new revision,
+// and a panel whose restaurant is gone closes. What is typed stays when only the pauses changed.
+async function refreshRules() {
+  try {
+    await loadRules();
+  } catch { /* the next save reloads them */ }
+}
+
+// Add a restaurant: the header's button opens a sheet with a field for a link and the New York list.
+function openSheet() {
+  if (addedSaid) addNote('');
+  openLayer($('add-sheet'), $('add-link'), $('add-open'));
+  return loadCatalog();
+}
+function closeSheet() { closeLayer($('add-sheet')); }
+$('add-open').onclick = openSheet;
+$('add-close').onclick = closeSheet;
+$('add-sheet').onclick = e => { if (e.target === $('add-sheet')) closeSheet(); };
+async function loadCatalog() {
+  try {
+    const open = (await api('/api/catalog')).restaurants.filter(r => r.listed === null);
+    $('catalog-head').hidden = open.length === 0;
+    listAdds = [];
+    $('catalog').replaceChildren(...open.map(r => {
+      const row = el('div', undefined, 'cat-row');
+      const who = el('div');
+      who.append(fixed(el('div', r.name, 'cat-name')), ...aboutLine(typeof r.about === 'string' ? r.about.trim() : ''), el('div', [PLATFORM[r.platform] ?? r.platform, Number.isFinite(r.daysAhead) ? `${r.daysAhead} days out` : ''].filter(Boolean).join(' · '), 'sub'));
+      const add = el('button', undefined, 'btn small');
+      add.onclick = () => addRestaurant(undefined, r.link, r.id);
+      listAdds.push({ button: add, id: r.id, name: r.name });
+      row.append(who, add);
+      return row;
+    }));
+    renderAdds();
+  } catch (e) {
+    $('catalog-head').hidden = true;
+    $('catalog').replaceChildren(el('p', e.message, 'muted'));
+  }
+}
+
+// One restaurant is added at a time: until its add is over every Add waits, and the one that was pressed says so.
+let adding = null; // which one that is: the restaurant's id in the New York list, or '' for the link's button; null: none
+let listAdds = []; // the list's Add buttons, as { button, id, name }
+function renderAdds() {
+  const show = (b, id) => {
+    b.disabled = adding !== null;
+    setText(b, adding === id ? 'Adding…' : id === '' ? 'Add a restaurant' : 'Add');
+  };
+  show($('add-go'), '');
+  for (const { button, id, name } of listAdds) {
+    show(button, id);
+    button.setAttribute('aria-label', `${adding === id ? 'Adding' : 'Add'} ${name}`);
+  }
+}
+// What the sheet says under its link field. added: the restaurant that it says was added, which is no news when the sheet is opened anew.
+let addedSaid = false;
+function addNote(t, { choices = false, added } = {}) {
+  addedSaid = added !== undefined;
+  $('add-note').replaceChildren(...words(t, added));
+  $('add-note').hidden = !t;
+  $('add-choices').hidden = !choices;
+}
+// Add a restaurant from a pasted link. A DoorDash page that shows several restaurants answers with choices; a tap on
+// one posts the link again with that storeId. The field stays as typed unless it worked. pressed: the Add this comes from,
+// named as in adding.
+async function addRestaurant(storeId, link = $('add-link').value.trim(), pressed = '') {
+  if (adding !== null) return;
+  const note = (t, choices = false) => addNote(t, { choices });
+  if (!link) { note('Paste a Resy venue link or a DoorDash reservations link first.'); return; }
+  adding = pressed;
+  const focused = document.activeElement;
+  renderAdds();
+  note('Looking it up. This can take a minute or two.');
+  const stop = new AbortController();
+  const limit = setTimeout(() => stop.abort(), ADD_WAIT_MS);
+  try {
+    const body = await api('/api/restaurants', { method: 'POST', body: JSON.stringify(storeId ? { link, storeId } : { link }), signal: stop.signal });
+    if (body.choices) {
+      note('This DoorDash page shows more than one restaurant. Which one do you mean?', true);
+      $('add-choices').replaceChildren(...body.choices.map(c => {
+        const b = fixed(el('button', c.name));
+        b.onclick = () => addRestaurant(c.storeId, link, pressed);
+        return b;
+      }));
+      return;
+    }
+    const { name, schedule } = body.restaurant;
+    const added = `${name} is on the list, switched off. ${schedule.fastWindows.length ? "Switch it on when you're ready." : 'Open it to tell the bot when its new tables come out.'}`;
+    toast(added, name);
+    if ($('add-link').value.trim() === link) $('add-link').value = '';
+    addNote(added, { added: name }); // here it stays, and the page's note is soon gone
+    $('add-choices').replaceChildren();
+    await loadRules();
+    select(body.restaurant.id);
+    await loadCatalog();
+  } catch (e) {
+    note(stop.signal.aborted ? "The bot didn't answer in time. Try again in a minute."
+      : e.status === 403 ? RESTARTED : e.message);
+  } finally {
+    clearTimeout(limit);
+    adding = null;
+    renderAdds();
+    // A button that waits loses the focus to the page. It gets it back, unless the person has moved on meanwhile.
+    if (document.activeElement === document.body) focused?.focus({ preventScroll: true }); // the reason stays in view
+  }
+}
+$('add-go').onclick = () => addRestaurant();
+$('add-link').onkeydown = e => {
+  if (e.key !== 'Enter' || e.isComposing) return undefined;
+  e.preventDefault();
+  return addRestaurant();
+};
+// Escape closes the pause menu and the top layer only: a question first, then the panel or sheet under it.
+document.onkeydown = e => {
+  if (e.key !== 'Escape') return;
+  closeMenu();
+  closeTop();
+};
+document.onclick = e => {
+  if (!$('pause-menu').hidden && !e.target?.closest?.('.pause-wrap')) closeMenu();
+};
+
+// The panel's editors (the selected restaurant's status, mode, test mode, wanted times, rules, settings and schedule) and
+// Settings' (the pauses, the same-table switch and the time zone).
+function deleteButton(onClick) {
+  const td = el('td');
+  const b = el('button', 'Delete', 'btn small');
+  b.onclick = onClick;
+  td.append(b);
+  return td;
+}
+
+function cell(text, cls) {
+  const td = el('td', undefined, cls);
+  td.append(...words(text));
+  return td;
+}
+let dayBoxes = [];
+function renderDayPicker() {
+  const box = $('w-days');
+  box.replaceChildren();
+  dayBoxes = DAY_ORDER.map(d => {
+    const label = el('label');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.value = d;
+    label.append(cb, document.createTextNode(` ${DAY_NAMES[d]}`));
+    box.append(label);
+    return cb;
+  });
+}
+
+function renderPauses() {
+  const pb = $('pauses');
+  pb.replaceChildren();
+  if (!rules.pauses.length) {
+    const tr = el('tr');
+    const td = el('td', 'No pause is set.', 'muted');
+    td.setAttribute('colspan', '3');
+    tr.append(td);
+    pb.append(tr);
+  }
+  for (const p of rules.pauses) {
+    const tr = el('tr');
+    tr.append(
+      cell(`${p.from.replace('T', ' ')}${p.to ? ` – ${p.to.replace('T', ' ')}` : ' until you resume'}`),
+      el('td', { telegram: 'Telegram', discord: 'Discord' }[p.source] ?? 'Dashboard', 'muted'),
+      deleteButton(() => save({ ...rules, pauses: rules.pauses.filter(z => z.id !== p.id) })));
+    pb.append(tr);
+  }
+}
+
+function renderSettings() {
+  renderPauses();
+  $('a-again').checked = rules.alertSameTableAgain !== false; // on unless the rules switch it off (2026-12-20)
+  // The field shows the saved zone, and keeps what is typed until the saved zone changes.
+  const zone = rules.timeZone ?? TIME_ZONE;
+  if (zone !== zoneFilled) {
+    $('tz').value = zone;
+    zoneFilled = zone;
+  }
+}
+
+function renderMode(x) {
+  const mode = B.modeOf(x, todayStr());
+  for (const [m, id] of Object.entries(MODE_IDS)) $(id).setAttribute('aria-pressed', String(m === mode));
+  $('mode-line').textContent = mode === 'hold' && x.platform === 'resy' ? RESY_HOLD_LINE : MODE_LINES[mode];
+}
+
+// Remove is for a restaurant switched off. The line under it says why it is not available, or why a removal failed.
+let removing = false;
+let removeNote = '';
+function renderRemove(x) {
+  $('s-remove').disabled = x.enabled;
+  const note = $('s-remove-note');
+  const line = x.enabled ? 'Switch it off first.' : removeNote;
+  say(note, line);
+  note.className = x.enabled ? 'muted' : 'note';
+  note.hidden = !line;
+}
+
+function renderEditors() {
+  const x = R();
+  if (!x) return;
+  current = x.id;
+  panelName = x.name;
+  $('panel-title').textContent = x.name;
+  showAbout($('panel-about'), aboutFor(x.id));
+  $('panel-sub').textContent = [PLATFORM[x.platform] ?? x.platform, x.enabled ? 'switched on' : 'switched off'].join(' · ');
+  renderMode(x);
+  renderRemove(x);
+  renderForget();
+
+  const wb = $('wants');
+  wb.replaceChildren();
+  if (!x.wants.length) {
+    const tr = el('tr');
+    tr.append(el('td', 'Any time (no limit)', 'muted'));
+    wb.append(tr);
+  }
+  x.wants.forEach((w, i) => {
+    const tr = el('tr');
+    tr.append(
+      el('td', DAY_ORDER.filter(d => w.days.includes(d)).map(d => DAY_NAMES[d]).join(' ')),
+      cell(w.timeFrom === null ? 'All day' : `${w.timeFrom}–${w.timeTo}`),
+      deleteButton(() => openR() && save(withR(y => ({ ...y, wants: y.wants.filter((_, j) => j !== i) })))));
+    wb.append(tr);
+  });
+
+  const tb = $('rules');
+  tb.replaceChildren();
+  if (!x.rules.length) {
+    const tr = el('tr');
+    const td = el('td', 'There are no rules yet.', 'muted');
+    td.setAttribute('colspan', '6');
+    tr.append(td);
+    tb.append(tr);
+  }
+  for (const r of x.rules) {
+    const tr = el('tr');
+    tr.append(
+      el('td', r.type === 'auto' ? 'Auto-book' : 'Exclude', r.type === 'auto' ? 'danger' : ''),
+      el('td', r.dateFrom === r.dateTo ? r.dateFrom : `${r.dateFrom} – ${r.dateTo}`),
+      cell(r.timeFrom ? `${r.timeFrom}–${r.timeTo}` : 'All day'),
+      el('td', r.type === 'auto' ? (r.maxChargeUsd === null ? 'No cap' : `$${r.maxChargeUsd}`) : '-'),
+      el('td', r.note ?? ''),
+      deleteButton(() => openR() && save(withR(y => ({ ...y, rules: y.rules.filter(z => z.id !== r.id) })))));
+    tb.append(tr);
+  }
+
+  $('s-test').checked = x.testMode;
+  $('s-platform').textContent = x.platform === 'resy'
+    ? `Resy · ${x.resy.slug} (venue ${x.resy.venueId})`
+    : `DoorDash · ${x.doordash.slug}`;
+  $('s-robot').hidden = x.robotCheck !== true;
+  $('w-off-box').hidden = x.platform === 'resy';
+  $('w-off-all').hidden = x.platform !== 'resy';
+  $('w-every').min = SLOW_MIN[x.platform] ?? 3;
+  $('w-note').textContent = NOTE[x.platform] ?? '';
+  // The fields are filled again only when what they show was saved differently, so a one-click change in the same
+  // panel (the mode, test mode, a rule) keeps what is typed and not saved yet.
+  fillRelease(x);
+  const sc = x.schedule;
+  const sig = JSON.stringify([x.id, x.partySizes, x.partySize, x.preferredTime, x.name, x.about, sc.fastIntervalSec, sc.slow]);
+  if (sig === filledSig) return;
+  filledSig = sig;
+  fillAbout(x.id);
+  $('s-party').value = (x.partySizes ?? [x.partySize]).join(',');
+  $('s-pref').value = x.preferredTime;
+  $('s-name').value = x.name;
+  $('w-min').value = sc.fastIntervalSec.min;
+  $('w-max').value = sc.fastIntervalSec.max;
+  $('w-sfrom').value = sc.slow.from;
+  $('w-sto').value = sc.slow.to;
+  $('w-every').value = sc.slow.everyMin;
+}
+
+// What the Cuisine and neighborhood field was last filled with: Save writes the text only when it differs from this, so
+// the built-in list's text is not copied into the rules.
+let aboutFilled = '';
+function fillAbout(id) {
+  aboutFilled = aboutFor(id);
+  $('s-about').value = aboutFilled;
+}
+// The board's answer can bring or change the line of any restaurant. An open panel follows, but for a field typed in.
+function renderAbouts() {
+  renderRows();
+  renderChips();
+  markSelected();
+  renderTickets();
+  const x = isOpen($('panel')) ? R() : null;
+  if (!x) return;
+  showAbout($('panel-about'), aboutFor(x.id));
+  if ($('s-about').value === aboutFilled) fillAbout(x.id);
+}
+
+// Forget this booking is there only while the bot has one recorded for the restaurant.
+function renderForget() { $('b-reset').hidden = !statusOf(R()?.id)?.booked; }
+
+function renderStatusBox(list) {
+  const id = rules ? R()?.id : list[0]?.id;
+  const s = list.find(x => x.id === id);
+  const box = $('status');
+  if (!s) { setText(box, '-'); return; }
+  const word = B.phaseWord(s, Date.now());
+  const warn = ['logged_out', 'backoff'].includes(s.phase) || word === B.CHECK_BOOKING;
+  const pills = [[word, warn ? 'warn' : s.phase === 'booked' ? 'ok' : '']];
+  // A restaurant that only sends links watches on while its login is out, and says so here.
+  if (s.watchingLoggedOut) pills.push(['Not logged in · links keep coming', 'warn']);
+  pills.push(s.testMode ? ['Test mode on', 'warn'] : ['Live mode', 'ok']);
+  const lines = [['Last check', fmt(s.lastTickAt)], ['Next check', fmt(s.nextTickAt)]];
+  if (s.hold) lines.push([B.tableLabel(s), `${s.hold.slot.date} ${s.hold.slot.time} (until ${fmt(s.hold.expiresAt)})`]);
+  if (s.booked) lines.push([B.bookingLabel(s), `${s.booked.slot.date} ${s.booked.slot.time}`]);
+  if (s.pause) lines.push(['Paused', s.pause.to ? `until ${s.pause.to.replace('T', ' ')}` : 'until you resume']);
+  if (s.backoff) lines.push(['Backing off', `until ${fmt(s.backoff.until)} (${s.backoff.reason})`]);
+  if (s.holdCooldownUntil) lines.push(['Hold cooldown', `until ${fmt(s.holdCooldownUntil)} (links only when a table opens)`]);
+  if (s.lastError) {
+    const over = Boolean(s.lastErrorAt && s.lastOkAt && s.lastOkAt > s.lastErrorAt);
+    lines.push(['Last error', `${s.lastError}${s.lastErrorAt ? ` · ${fmt(s.lastErrorAt)}` : ''}${over ? ' · working again since' : ''}`, over ? 'muted' : '']);
+  }
+  if (!isNew(box, JSON.stringify([pills, lines]))) return;
+  const top = el('div', '', 'row');
+  top.append(...pills.map(([text, kind]) => el('span', text, `pill ${kind}`)));
+  box.replaceChildren(top, ...lines.map(([k, v, cls]) => {
+    const p = el('div');
+    const value = el('span', undefined, cls);
+    value.append(...words(v));
+    p.append(el('span', `${k}: `, 'muted'), value);
+    return p;
+  }));
+}
+
+// Read again, the rules can hold a change made in another tab, in a chat or by Claude. A panel that shows such a change says why it
+// did: never for a change of this page's own, also when the bot has it and has not said so yet. Answers whether it said so.
+let sending = null; // the rules that a save has sent, until the bot answers
+const inPanel = r => JSON.stringify(r?.restaurants.find(x => x.id === current));
+async function loadRules() {
+  const read = await api('/api/rules');
+  const known = [rules, sending].map(inPanel);
+  rules = read;
+  rulesStale = false;
+  render(); // it closes the panel of a restaurant that is gone, which has its own words
+  const changed = isOpen($('panel')) && !known.includes(inPanel(rules));
+  if (changed) sayChanged();
+  return changed;
+}
+const sayChanged = () => toast(`${panelName} was changed somewhere else, so this panel now shows the new settings.`, panelName);
+
+// A write that turns a restaurant whose test mode is off to Book under my rule asks first, in modeChange's words,
+// whichever control makes it: the mode control, or an auto-book rule saved from the rule form.
+function bookingQuestion(next) {
+  const today = todayStr();
+  for (const y of next.restaurants ?? []) {
+    const before = rules?.restaurants.find(z => z.id === y.id);
+    if (y.testMode !== false || B.modeOf(y, today) !== 'book' || (before && B.modeOf(before, today) === 'book')) continue;
+    return B.modeChange(y, 'book', today).confirm ?? null;
+  }
+  return null;
+}
+
+// Every write of the rules goes through here, with the revision the change was made from: when the chat or another tab
+// wrote in between, the bot refuses it (409), and the page loads what changed before it says so, so nothing is written
+// over. Once the bot has taken a write, the write stands: the page shows it at once, and a failed read of the rules
+// after it gets its own line, while the next status poll reads them again.
+async function save(next, done = 'Saved', { asked = false, rev = rulesRev, onSaved = () => toast(done), onError = e => alert(`Could not save:\n${refusedWords(e)}`) } = {}) {
+  if (!asked) {
+    const question = bookingQuestion(next);
+    if (question && !(await ask(question))) return false;
+  }
+  sending = next;
+  try {
+    await api('/api/rules', { method: 'PUT', body: JSON.stringify(next) }, { 'x-rules-rev': rev ?? '' });
+  } catch (e) {
+    if (sending === next) sending = null;
+    const changed = (e.status === 409 || e.status === 428) && await loadRules().catch(() => { rulesStale = true; });
+    onError(e);
+    if (changed) sayChanged(); // once more: the alert stood in front of it
+    return false;
+  }
+  if (sending === next) sending = null;
+  rules = next;
+  render();
+  onSaved();
+  loadBoard(); // 01 Next drop follows a switch or a new schedule at once
+  try {
+    await loadRules();
+  } catch {
+    rulesStale = true;
+    toast("Saved, but the page couldn't load the rules again. It tries again in a few seconds.");
+  }
+  return true;
+}
+
+// The mode control: one click each. Leaving Book under my rule deletes its active auto rules only after a yes, and
+// choosing it with no auto rule opens the rule form instead; the mode changes once that rule is saved.
+let modeSaving = false;
+async function chooseMode(target) {
+  const x = openR();
+  const today = todayStr();
+  if (!x || modeSaving) return;
+  const change = B.modeOf(x, today) === target ? null : B.modeChange(x, target, today);
+  if (change?.openRuleForm) {
+    openRuleForm(x);
+    return;
+  }
+  // Any other choice, the mode there is included, ends the page's asking for a rule, and the form it had put on Auto-book starts over.
+  const asked = bookAfterRule !== null;
+  bookAfterRule = null;
+  $('r-hint').hidden = true;
+  if (asked && !typeChosen) startRuleForm();
+  if (!change) return;
+  const rev = rulesRev;
+  if (change.confirm && !(await ask(change.confirm))) return;
+  modeSaving = true;
+  try {
+    await save(patched(x.id, change.patch), `${x.name} is set to ${MODE_NAMES[target]}.`, { asked: Boolean(change.confirm), rev });
+  } finally {
+    modeSaving = false;
+  }
+}
+for (const [m, id] of Object.entries(MODE_IDS)) $(id).onclick = () => chooseMode(m);
+function openRuleForm(x) {
+  bookAfterRule = x.id;
+  if ($('r-type').value === 'exclude') startRuleForm(); // days that were typed to be left out begin no rule that books
+  $('r-type').value = 'auto';
+  showCap();
+  sayMissing('');
+  $('r-hint').textContent = 'Book under my rule needs an auto-book rule. Add one below, and the mode switches once it is saved.';
+  $('r-hint').hidden = false;
+  $('rules-box').scrollIntoView?.({ block: 'start', behavior: scrollMotion() });
+  $('r-from').focus?.();
+}
+
+// Test mode switches on at once, and off only after a yes: nothing changes before the answer.
+let testSaving = false;
+$('s-test').onchange = async () => {
+  const box = $('s-test');
+  const x = openR();
+  const on = box.checked;
+  if (!x || testSaving) { box.checked = Boolean(R()?.testMode); return; }
+  box.checked = Boolean(x.testMode);
+  if (on === Boolean(x.testMode)) return;
+  const change = B.testModeChange(x, on, todayStr());
+  const rev = rulesRev;
+  if (change.confirm && !(await ask(change.confirm))) return;
+  testSaving = true;
+  try {
+    await save(patched(x.id, change.patch), on ? `Test mode is on for ${x.name}.` : `Test mode is off for ${x.name}, so its bookings are real.`,
+      { asked: Boolean(change.confirm), rev });
+  } finally {
+    testSaving = false;
+    box.checked = Boolean(R()?.testMode);
+  }
+};
+
+// When new tables come out: a time and a number of days, which board.mjs turns into the days ahead, the fast window and, on
+// DoorDash, the dates to check. These are fields of the panel as well, so the five are filled together, and saving the question
+// leaves what is typed in all the others.
+const releaseFields = x => ({ 's-days': String(x.daysAhead), 'w-fast': x.schedule.fastWindows.map(w => `${w.start}-${w.end}`).join(', '), 'w-off': x.schedule.fastOffsetsDays.join(',') });
+function fillRelease(x) {
+  sayRelease(x);
+  const saved = JSON.stringify([x.id, x.daysAhead, x.schedule.fastWindows, x.schedule.fastOffsetsDays]);
+  if (saved === filledRelease) return;
+  filledRelease = saved;
+  const release = B.releaseOf(x);
+  $('n-ask').hidden = !release;
+  $('n-time').value = release?.time ?? '';
+  $('n-days').value = String(release?.days ?? '');
+  answerRelease('');
+  for (const [id, value] of Object.entries(releaseFields(x))) $(id).value = value;
+}
+const sayRelease = x => say($('n-state'), B.releaseLine(x, PLATFORM[x.platform], zoneAt(Date.now())));
+// What Save came to: a refusal in red, or the first word of the line, which stays until something is typed again. The page's
+// own note would cover the line.
+function answerRelease(refusal, saved = '') {
+  setText($('n-saved'), saved);
+  say($('n-note'), refusal);
+  $('n-note').hidden = !refusal;
+}
+// What is typed in the question and not saved, or null. Half a time reads as no time, and only the browser knows of it (badInput).
+// problem: why it cannot be saved.
+function typedRelease(x) {
+  const [time, days] = ['n-time', 'n-days'].map(id => $(id).value);
+  const was = B.releaseOf(x);
+  if (time === (was?.time ?? '') && days === String(was?.days ?? '') && !$('n-time').validity?.badInput && !$('n-days').validity?.badInput) return null;
+  return { time, days: Number(days), problem: B.releaseProblem(time, days) };
+}
+// One save at a time. What stands there when Save is pressed meanwhile is saved after it, unless it is the same.
+let releaseSaving = false;
+let releaseNext = null;
+async function saveRelease() {
+  const x = openR();
+  if (!x) return;
+  closeNote(250); // it could lie over the line, where the answer stands
+  const [time, days] = [$('n-time').value, $('n-days').value];
+  const problem = B.releaseProblem(time, days);
+  answerRelease(problem ?? '');
+  releaseNext = problem ? null : { id: x.id, time, days: Number(days) };
+  if (releaseSaving) return;
+  releaseSaving = true;
+  try {
+    for (let again = false; releaseNext; again = true) {
+      const { id, time: at, days: ahead } = releaseNext;
+      releaseNext = null;
+      const y = rules.restaurants.find(z => z.id === id);
+      if (!y) continue;
+      const next = B.withRelease(y, at, ahead);
+      const tell = (...what) => { if (openR()?.id === id) answerRelease(...what); }; // not in the panel of another one
+      const onSaved = () => tell('', 'Saved. ');
+      if (again && next === y) onSaved();
+      else await save(patched(id, next), undefined, { onSaved, onError: e => tell(refusedWords(e)) });
+    }
+  } finally {
+    releaseSaving = false;
+  }
+}
+$('n-save').onclick = saveRelease;
+for (const id of ['n-time', 'n-days']) {
+  $(id).oninput = () => setText($('n-saved'), '');
+  $(id).onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing) return undefined;
+    e.preventDefault();
+    return saveRelease();
+  };
+}
+
+$('w-add').onclick = () => {
+  if (!openR()) return undefined;
+  const days = dayBoxes.filter(c => c.checked).map(c => c.value);
+  if (!days.length) { alert('Pick at least one day.'); return undefined; }
+  const from = $('w-tfrom').value || null;
+  const to = $('w-tto').value || null;
+  if ((from === null) !== (to === null)) { alert('Fill in both times or leave both empty.'); return undefined; }
+  return save(withR(y => ({ ...y, wants: [...y.wants, { days, timeFrom: from, timeTo: to }] })));
+};
+// The rule form at its start: empty, and without a type, so that nobody who misses its first field adds a rule of the wrong kind. It
+// starts on Auto-book only while the page asks for such a rule. It starts over with each panel that opens and each rule that is
+// added; until then it stays as the person left it.
+const RULE_FIELDS = ['r-from', 'r-to', 'r-tfrom', 'r-tto', 'r-cap', 'r-note'];
+let typeChosen = false; // the type was chosen by hand since the start
+function startRuleForm() {
+  typeChosen = false;
+  $('r-type').value = bookAfterRule === null ? '' : 'auto';
+  for (const id of RULE_FIELDS) $(id).value = '';
+  showCap();
+  sayMissing('');
+}
+// The cap, and what is said of it, are for a rule that books.
+function showCap() { for (const id of ['r-cap', 'r-books']) $(id).hidden = $('r-type').value !== 'auto'; }
+$('r-type').onchange = () => { typeChosen = true; showCap(); };
+// What the form still needs, beside it and with the focus on that field, until something is changed there.
+function sayMissing(text, id) {
+  say($('r-missing'), text);
+  $('r-missing').hidden = !text;
+  if (id) $(id).focus();
+}
+for (const id of ['r-type', ...RULE_FIELDS]) $(id).oninput = () => sayMissing('');
+// A rule that makes the bot book by itself asks first, and any other is saved at once (ruleChange in board.mjs). The rule form
+// that Book under my rule opened switches the mode with the rule. A rule that turns the restaurant to booking for real asks in
+// modeChange's words; one question either way. Add waits while a rule is saved, and never saves one that is there already: a
+// double click added it twice. The second click of one can also come later, to the form that has started over.
+$('r-add').onclick = async e => {
+  const x = openR();
+  const add = $('r-add');
+  if (!x || add.disabled || e?.detail > 1) return;
+  const type = $('r-type').value;
+  if (!type) { sayMissing('Choose Auto-book or Exclude first.', 'r-type'); return; }
+  // Half a time reads as no time, which is the whole day, and half a cap as no cap. Only the browser knows of it.
+  const half = RULE_FIELDS.find(id => $(id).validity?.badInput && !$(id).hidden);
+  if (half) { sayMissing('One field is only half filled in. Finish it or clear it, then press Add.', half); return; }
+  const from = $('r-from').value;
+  if (!from) { sayMissing('Enter the first date, then press Add.', 'r-from'); return; }
+  const to = $('r-to').value || from;
+  const rule = { id: newId('r'), type, dateFrom: from, dateTo: to,
+    timeFrom: $('r-tfrom').value || null, timeTo: $('r-tto').value || null, note: $('r-note').value };
+  if (rule.type === 'auto') rule.maxChargeUsd = $('r-cap').value === '' ? null : Number($('r-cap').value);
+  const rev = rulesRev;
+  const today = todayStr();
+  let next = patched(x.id, { rules: [...x.rules, rule] });
+  if (bookAfterRule === x.id && rule.type === 'auto') {
+    const switched = patched(x.id, { linkOnly: false, rules: [...x.rules, rule] });
+    if (B.modeOf(switched.restaurants.find(y => y.id === x.id), today) === 'book') next = switched;
+  }
+  const { already, confirm, done } = B.ruleChange(next.restaurants.find(y => y.id === x.id), rule, today);
+  if (already) { toast(done); return; }
+  const question = bookingQuestion(next) ?? confirm;
+  if (question && !(await ask(question))) return;
+  const focused = document.activeElement;
+  add.disabled = true;
+  try {
+    if (!(await save(next, done, { asked: true, rev }))) return;
+  } finally {
+    add.disabled = false;
+    if (document.activeElement === document.body) focused?.focus({ preventScroll: true }); // a button that waits loses it to the page
+  }
+  const y = openR();
+  if (y?.id !== x.id) return;
+  if (B.modeOf(y, todayStr()) === 'book') {
+    bookAfterRule = null;
+    $('r-hint').hidden = true;
+  }
+  startRuleForm();
+};
+// One switch for every restaurant, saved at once like a restaurant's switch. It waits while its save is under way, so
+// a double tap is not refused as made from an older copy. A failed save puts the switch back as saved without showing
+// the page again, so nothing typed elsewhere is lost; a 409 shows what changed elsewhere, as for every control.
+$('a-again').onchange = async () => {
+  const box = $('a-again');
+  const on = box.checked;
+  box.disabled = true;
+  try {
+    await save({ ...rules, alertSameTableAgain: on }, `Alert again for the same table: ${on ? 'on' : 'off'}`);
+  } finally {
+    box.disabled = false;
+    box.checked = rules.alertSameTableAgain !== false;
+  }
+};
+$('p-add').onclick = () => save({ ...rules, pauses: [...rules.pauses,
+  { id: newId('p'), from: $('p-from').value, to: $('p-to').value || null, source: 'dashboard' }] });
+// The time zone is saved with the rules and checked by the bot, whose refusal shows as it is under the field.
+$('tz-save').onclick = () => {
+  const note = $('tz-note');
+  note.textContent = '';
+  note.hidden = true;
+  return save({ ...rules, timeZone: $('tz').value.trim() }, 'The time zone is saved, and it takes effect when the bot restarts.', {
+    onError: e => {
+      note.textContent = e.message;
+      note.hidden = false;
+    },
+  });
+};
+// Test mode has its own switch, so Save settings leaves it as saved. What is typed in the question goes with it, or it would look
+// saved, but for a field that the question fills and that was changed to something else: that one counts then, and the note says so.
+// A question that cannot be saved stops the rest, says why and gets the focus.
+$('s-save').onclick = () => {
+  const x = openR();
+  if (!x) return undefined;
+  let typed = typedRelease(x);
+  let instead = []; // the labels of the fields that count in its place
+  if (typed) {
+    const [was, gives] = [x, typed.problem ? x : B.withRelease(x, typed.time, typed.days)].map(releaseFields);
+    instead = [['s-days', 'Days ahead'], ['w-fast', 'Fast watching'], ['w-off', 'Dates to check']].filter(([id]) => ![was[id], gives[id]].includes($(id).value)).map(([, label]) => label);
+    if (instead.length) typed = null;
+  }
+  if (typed?.problem) {
+    answerRelease(typed.problem);
+    $(typed.time ? 'n-days' : 'n-time').focus();
+    return undefined;
+  }
+  const withTyped = y => (typed ? B.withRelease(y, typed.time, typed.days) : y);
+  const fastWindows = $('w-fast').value.split(',').map(s => s.trim()).filter(Boolean)
+    .map(s => { const [start, end] = s.split('-').map(v => v.trim()); return { start, end }; });
+  // "2,4": every size is watched; the first one is the restaurant's partySize (2026-10-22).
+  const sizes = $('s-party').value.split(',').map(v => v.trim()).filter(Boolean).map(Number);
+  const about = $('s-about').value.trim();
+  return save(withR(y => withTyped({
+    ...y,
+    ...(about === aboutFilled ? {} : { about }),
+    partySize: sizes[0], partySizes: sizes,
+    preferredTime: $('s-pref').value,
+    daysAhead: Number($('s-days').value),
+    name: $('s-name').value.trim(),
+    schedule: {
+      fastWindows,
+      fastOffsetsDays: y.platform === 'resy'
+        ? y.schedule.fastOffsetsDays
+        : $('w-off').value.split(',').map(s => Number(s.trim())).filter(n => !Number.isNaN(n)),
+      fastIntervalSec: { min: Number($('w-min').value), max: Number($('w-max').value) },
+      slow: { from: $('w-sfrom').value, to: $('w-sto').value, everyMin: Number($('w-every').value) },
+    },
+  })), undefined, { onSaved: () => {
+    if (openR()?.id === x.id) { // the question shows what was saved, whatever was typed there
+      filledRelease = '';
+      fillRelease(openR());
+    }
+    toast(instead.length ? B.savedWithout(instead) : 'Saved');
+  } });
+};
+// The restaurants of the list with whether the bot has a booking there, as the two questions below want them.
+const withBooked = x => ({ ...x, booked: Boolean(statusOf(x.id)?.booked) });
+const othersThan = x => rules.restaurants.filter(y => y.id !== x.id).map(withBooked);
+$('b-reset').onclick = async () => {
+  const x = openR();
+  if (!x || !(await ask(B.forgetQuestion(x, PLATFORM[x.platform] ?? x.platform, todayStr(), othersThan(x))))) return;
+  try {
+    await api('/api/reset-booked', { method: 'POST', body: JSON.stringify({ restaurant: x.id }) });
+    toast('Watching again');
+  } catch (e) {
+    alert(e.message);
+  }
+  loadStatus();
+};
+
+// Remove: only a restaurant switched off, after a yes (the bot refuses one that is on). The bot's words for a refusal
+// show under the button; the list may end up empty.
+const removeWords = e => (e.status === 403 ? RESTARTED
+  : e.body?.errors?.length ? e.body.errors.join(' ')
+    : e.body?.error ? String(e.body.error)
+      : 'Could not remove it. Try again in a minute.');
+$('s-remove').onclick = async () => {
+  const x = openR();
+  if (!x || x.enabled || removing) return;
+  if (!(await ask(B.removeQuestion(withBooked(x), todayStr(), othersThan(x))))) return;
+  removing = true;
+  removeNote = '';
+  renderRemove(x);
+  try {
+    await api(`/api/restaurants/${encodeURIComponent(x.id)}`, { method: 'DELETE' });
+  } catch (e) {
+    removing = false;
+    if (e.status === 404 || e.status === 409) await loadRules().catch(() => {});
+    const words = removeWords(e);
+    if (isOpen($('panel')) && current === x.id) {
+      removeNote = words;
+      renderRemove(R());
+    } else toast(words);
+    return;
+  }
+  removing = false;
+  rules = { ...rules, restaurants: rules.restaurants.filter(y => y.id !== x.id) };
+  closePanel();
+  render();
+  toast(`${x.name} was removed from the list.`, x.name);
+  loadBoard();
+  loadRules().catch(() => { rulesStale = true; });
+};
+
+// The polls. The status every 5 seconds: the rows and the tickets follow it. One status request at a time: while one
+// is open, a poll is skipped and any other caller waits for it.
+let statusRun = null;
+function loadStatus() {
+  if (!statusRun) statusRun = readStatus().finally(() => { statusRun = null; });
+  return statusRun;
+}
+async function readStatus() {
+  try {
+    if (!rules) await loadRules();
+    else if (rulesStale) await loadRules().catch(() => {}); // a save went through, and reading the rules back failed
+    statuses = await api('/api/status');
+    lastOkMs = Date.now();
+    if (rules) updateRows();
+    renderPauseButton();
+    renderTickets();
+    renderTicker();
+    renderStatusBox(statuses);
+    renderForget();
+    // The board is asked every minute. Statuses that say otherwise about the pause have newer word, of one begun or ended in
+    // the chat, so it is asked again now.
+    if (statuses.length && statuses.some(s => s.pause) !== paused() && !boardsOpen) loadBoard();
+  } catch (e) {
+    if (e.status === 403) reloadForNewToken(); // it waits while the panel is open, and the status box says so
+    setText($('status'), e.status === 403 ? 'The bot restarted since this page was opened, so the page reloads once you close this panel.'
+      : `Cannot reach the bot: ${e.message}`);
+  }
+  renderOffline(Date.now());
+}
+// The offline line, from the last good answer: the status poll and the clock's tick both draw it, so it shows 15 seconds
+// after that answer even while a request is still open.
+function renderOffline(now) {
+  const line = B.offlineLine(lastOkMs, now) ?? '';
+  if (!isNew($('offline'), line)) return;
+  $('offline').textContent = line;
+  $('offline').hidden = !line;
+  renderTickets(); // the line moves them
+}
+// Each start of the bot makes a new token, so after a restart every call is refused (403) until the page is loaded again.
+// The page reloads itself then, at most once a minute, but never over what is being typed: while the add sheet, a panel
+// or a question is open, or a field has focus, it waits, and the next refused poll tries again.
+const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+function reloadForNewToken() {
+  if (layers.length || typing()) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('ts-reloaded') || 0) < 60_000) return;
+    sessionStorage.setItem('ts-reloaded', String(Date.now()));
+    location.reload();
+  } catch { /* no storage: the offline line stays until the page is reloaded */ }
+}
+// The board, the report and the events every minute. Until the board has answered once, it is asked for with every status
+// poll, unless a request is still open.
+let boardsOpen = 0;
+async function loadBoard() {
+  boardAskedAt = Date.now();
+  boardsOpen += 1;
+  try {
+    board = await api('/api/board');
+    renderPauseButton(); // before the tickets, which it can move
+    renderDrop();
+    renderWeek();
+    renderFooter();
+    if (rules) renderAbouts(); // the rows with them: their drops come from the board
+  } catch { /* the status poll says when the bot is away */ } finally {
+    boardsOpen -= 1;
+  }
+}
+async function loadEvents() {
+  try {
+    // 200, not the default 50, so that the links of a busy day are among them.
+    events = await api('/api/events?limit=200');
+    renderTicker();
+    renderTickets();
+  } catch { /* the status poll says when the bot is away */ }
+}
+async function loadReport() {
+  try {
+    const id = R()?.id ?? null;
+    const r = await api(`/api/report${id ? `?restaurant=${encodeURIComponent(id)}` : ''}`);
+    const box = $('report');
+    if (!isNew(box, JSON.stringify(r))) return;
+    box.replaceChildren(el('div', `${plural(r.ticks, 'check', 'checks')} · ${plural(r.appearances, 'table seen', 'tables seen')}`, 'muted'));
+    const max = Math.max(1, ...Object.values(r.byHour));
+    for (const [h, n] of Object.entries(r.byHour).sort()) {
+      const row = el('div', '', 'row');
+      const bar = el('div', '', 'bar');
+      bar.style.width = `${Math.round((240 * n) / max)}px`;
+      row.append(fixed(el('span', `${h}:00`, 'muted')), bar, el('span', String(n)));
+      box.append(row);
+    }
+    const off = Object.entries(r.byOffset).map(([d, n]) => `${plural(Number(d), 'day', 'days')} ahead: ${n}`).join(' · ');
+    if (off) box.append(el('div', `How far ahead: ${off}`));
+    if (r.opens?.length) {
+      const opened = el('div');
+      opened.append(...words(`New dates opened at: ${r.opens.map(o => `${o.local} (through ${o.horizon})`).join(' · ')}`));
+      box.append(opened);
+    }
+  } catch (e) {
+    setText($('report'), e.message);
+  }
+}
+// Every second: the clock, the offline line, the countdowns, the end of a pause, the time left on a hold, the time since each
+// check, and the date of the next release in an open panel.
+function tick() {
+  const now = Date.now();
+  setText($('clock'), zoneAt(now).hms);
+  renderOffline(now);
+  tickDrop(now);
+  renderPauseButton();
+  if (rules) updateRows();
+  const open = openR();
+  if (open) sayRelease(open);
+  renderTickets();
+}
+
+// The timers start before the first requests, so a first request that hangs stops neither the clock nor the other
+// polls.
+function start(logic) {
+  B = logic;
+  setInterval(() => { loadStatus(); if (!board && !boardsOpen) loadBoard(); }, 5000);
+  setInterval(() => { loadBoard(); loadReport(); loadEvents(); }, 60000);
+  setInterval(tick, 1000);
+  tick();
+  return firstLoad();
+}
+// The rules and the board are asked for together, and the list is first drawn once both have answered: a list written
+// before the line under a name existed gets those lines from the board, and drawn twice, its switches would move from
+// under a tap. A board that fails, or takes longer than this, does not hold the list back.
+const BOARD_WAIT_MS = 2000;
+async function firstLoad() {
+  const boardRead = loadBoard();
+  const boardWait = Promise.race([boardRead, new Promise(resolve => setTimeout(resolve, BOARD_WAIT_MS))]);
+  try {
+    await loadRules();
+  } catch (e) {
+    if (e.status === 403) reloadForNewToken();
+    setText($('status'), `Cannot reach the bot: ${e.message}`);
+  }
+  boardWait.then(() => {
+    listShown = true;
+    renderDrop();
+    if (rules) renderAbouts();
+  });
+  // The tickets stand above the list in a narrow window, so they wait no longer for the board than the list does, and not
+  // for the report, which takes the bot a while. They also need the status and the events: when either comes later than the
+  // board, the list is drawn first and the tickets push it down as they arrive.
+  const ticketsRead = [loadStatus(), boardWait, loadEvents()];
+  loadReport();
+  await Promise.all(ticketsRead);
+  loaded = true;
+  renderTicker();
+  tick();
+}
+
+renderDayPicker();
+$('zone-city').textContent = ZONE_CITY.toUpperCase();
+setText($('clock'), zoneAt(Date.now()).hms);
+import('/board.mjs').then(start, () => {
+  $('offline').textContent = "The page couldn't load its code. Reload the page.";
+  $('offline').hidden = false;
+});
+</script>
+</body>
+</html>

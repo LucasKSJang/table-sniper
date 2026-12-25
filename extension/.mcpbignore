@@ -1,0 +1,11 @@
+# The extension's own tests and build output. Anchored to this folder: an unanchored dist/ would also drop
+# node_modules/*/dist, where the MCP SDK's code lives, and the bundled server could not start.
+/test/
+/dist/
+# Files Node never loads, matched by their endings only, so no folder can match: TypeScript sources, type declarations
+# (.d.ts, .d.mts, .d.cts) and source maps. The packages' exports point at them only under conditions Node does not use
+# (types, and zod's @zod/source).
+*.ts
+*.mts
+*.cts
+*.map
