@@ -106,7 +106,7 @@ test('when the folder of the bot is gone, a click says so and names it', MAC, t 
   assert.equal(stderr, '');
   const [title, text] = stdout.trimEnd().split('\n');
   assert.equal(title, "Table Sniper can't find its folder.");
-  assert.ok(text.includes(app.root) && text.endsWith('npm run app'), text);
+  assert.equal(text, `The folder was here: ${app.root}. If you moved it, move it back there, and then open Table Sniper again.`);
 });
 
 test('made again, the app opens the new folder, and an app of the same name that is not ours stays as it is', MAC, t => {

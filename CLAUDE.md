@@ -15,7 +15,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 
 ## A bot may be running from this folder
 
-- `data/`, `.env` and `chrome-profile/` belong to the user. Don't open `.env` or `chrome-profile/`, and don't change `data/`.
+- `data/`, `.env` and `chrome-profile/` belong to the user, and an update leaves them alone. Don't open `.env` or `chrome-profile/`, and don't change `data/`.
 - Whatever connects to the bot's Chrome (127.0.0.1:9286, or `TS_CDP_PORT`) acts with the user's accounts. Don't start, stop or connect to the bot or its Chrome unless the user asks for it.
 - To look at the dashboard, use `npm run demo`. It shows invented data at http://127.0.0.1:8690, without the bot and without Chrome.
 - `npm run resy-rehearse` opens a real booking window in the user's account. It can't book, but run it only when the user asks for it.
@@ -44,7 +44,8 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `src/links.mjs`, `src/lookup.mjs`, `src/adding.mjs` | Which restaurant a pasted link means, looking it up in the bot's Chrome, and adding it to the list. |
 | `src/channels/`, `src/notifier.mjs`, `src/messages.mjs`, `src/commands.mjs` | The alert apps, what the bot says, and what a chat can ask for. |
 | `src/dashboard/` | The dashboard: `server.mjs` serves it, `index.html` is the page, `board.mjs` holds its logic, and `demo.mjs` invents the demo's data. |
-| `src/setup.mjs`, `src/setup-channels.mjs` | The setup, which `npm run setup` starts. |
+| `install.sh`, `install.ps1` | What the line in the README runs on a Mac and on Windows. It puts the bot and a Node of its own (`.node/`) into `~/table-sniper`, or brings a bot that is there up to date, and then starts the setup. |
+| `src/setup.mjs`, `src/setup-channels.mjs` | The setup, which `npm run setup` starts too. |
 | `scripts/` | The small programs behind the start files and the `npm run` commands. `app.mjs` makes the Table Sniper app, and `open-dashboard.mjs` is what the app asks first. |
 | `extension/` | The extension for Claude Desktop, which uses the dashboard's API. |
 

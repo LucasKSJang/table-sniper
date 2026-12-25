@@ -36,7 +36,7 @@ const NO_APP = [
   '',
   'You have no alert app now. The bot then shows its alerts only in its own window',
   'and lets go of any table it holds. So keep your restaurants on "Links only", the',
-  'mode they start in, until you add an app. To add one, type npm run setup again.',
+  'mode they start in, until you add an app. To add one, start the setup again.',
 ].join('\n');
 
 const allOf = new Intl.ListFormat('en-GB', { type: 'conjunction' });
@@ -292,7 +292,7 @@ const APPS = {
     explain(said, { invite }) {
       if (/cannot find (package|module)/i.test(said)) { // discord.js: the only package the wizard itself needs
         return ['The part of the bot that talks to Discord is not installed yet. Stop here with',
-          'Ctrl+C, type npm ci, and when that is done type npm run setup again. You can',
+          'Ctrl+C, type npm ci, and when that is done start the setup again. You can',
           'paste the same token then.'];
       }
       if (/invalid token|unauthorized|authentication failed/i.test(said)) {

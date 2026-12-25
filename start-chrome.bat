@@ -2,6 +2,8 @@
 rem Starts the dedicated table-sniper Chrome: separate profile, DevTools on 127.0.0.1:9286 (TS_CDP_PORT).
 rem If it is already running, it only says so. The flags live in scripts\start-chrome.mjs.
 rem Any argument (start.bat passes one) means the caller shows the error and pauses; started alone, this pauses itself.
+rem .node is there when install.ps1 was used.
+set "PATH=%~dp0.node;%PATH%"
 where node >nul 2>&1
 if errorlevel 1 (
   echo Node was not found. Get Node 24 or newer from nodejs.org, then start this again.

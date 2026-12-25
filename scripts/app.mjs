@@ -1,7 +1,7 @@
 // Makes the Table Sniper app: a small one in the Applications folder of a Mac, or a shortcut in the Start menu of Windows. Either way a
 // person finds it by searching for "table sniper". It opens the dashboard of a bot that runs, and starts one that does not.
 // The app is made here, on the person's own computer, and only points to this folder. So there is nothing to download, neither system
-// warns about it, and git pull updates what it starts. npm run setup makes it, and npm run app makes it again, for a folder that moved.
+// warns about it, and git pull updates what it starts. The setup makes it, and npm run app makes it again, for a folder that moved.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,7 +55,7 @@ node=${word(node)}
 if [ ! -f "$folder/start.command" ]; then
   osascript -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv)' -e 'end run' \\
     "Table Sniper can't find its folder." \\
-    "The folder was here: $folder. If you moved it, open Terminal, go to the folder in its new place and type: npm run app"
+    "The folder was here: $folder. If you moved it, move it back there, and then open Table Sniper again."
   exit 1
 fi
 [ -x "$node" ] || node="$(PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" command -v node)"

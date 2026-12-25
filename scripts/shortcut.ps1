@@ -47,6 +47,6 @@ public static class TableSniperShortcut {
 }
 '@
 # start.bat is found by the folder that the shortcut starts in, so no name of a folder can break this line.
-$moved = 'Table Sniper can''t find its folder. If you moved it, open Command Prompt, go to the folder in its new place and type: npm run app'
+$moved = 'Table Sniper can''t find its folder. If you moved it, move it back to where it was, and then open Table Sniper again.'
 $arguments = "/c if exist start.bat (.\start.bat --open) else (echo $moved& pause)"
 [TableSniperShortcut]::Save($Shortcut, $env:ComSpec, $arguments, $Folder, $Icon, 'Watches for restaurant tables and sends you the booking link.')

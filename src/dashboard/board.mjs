@@ -289,7 +289,7 @@ export function offlineLine(lastOkMs, now) {
 export function footerLine(channels) {
   const base = 'table-sniper runs on your own computer.';
   const list = channels ?? [];
-  if (list.length === 0) return `${base} No alert app is set up yet, so alerts only print in the bot's window. Run npm run setup to add one.`;
+  if (list.length === 0) return `${base} No alert app is set up yet, so alerts only print in the bot's window. To add one, start the setup again, as the setup guide explains.`;
   const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
   return `${base} Alerts go to ${joined}.`;
 }

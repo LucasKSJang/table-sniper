@@ -13,7 +13,7 @@ import { newRestaurant } from '../src/adding.mjs';
 import { CATALOG, catalogEntry, fromCatalog, startingRules } from '../src/catalog.mjs';
 import { ROOT, loadEnv } from '../src/env.mjs';
 import { validateRules } from '../src/rules.mjs';
-import { askText, askYesNo, mergeEnv, numbersIn, runSetup, writePrivate } from '../src/setup.mjs';
+import { askText, askYesNo, mergeEnv, numbersIn, runSetup, setupAfterInstall, writePrivate } from '../src/setup.mjs';
 import { createStore } from '../src/store.mjs';
 
 // Invented values: no real bot or chat.
@@ -95,12 +95,12 @@ const contents = at => Object.fromEntries(fs.readdirSync(at.dir, { recursive: tr
 // One run of the wizard. channelSteps, the part that asks about the alert apps, is a stand-in that asks nothing.
 const everyQuestion = [];
 async function setup(at, answers, { channelSteps = async () => TELEGRAM, systemZone = 'America/New_York', platform = 'darwin',
-  environment, app, wizard = runSetup } = {}) {
+  environment, app, hasChrome, wizard = runSetup } = {}) {
   const p = person(answers);
   try {
-    const { wrote } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app });
+    const { wrote, upToDate } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app, hasChrome });
     assert.deepEqual(p.left, [], 'every answer was asked for');
-    return { wrote, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
+    return { wrote, upToDate, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
   } finally {
     everyQuestion.push(...p.asked);
   }
@@ -568,7 +568,7 @@ test('a folder in which the bot cannot keep its files stops the wizard before it
     for (const [environment, why] of [[{}, 'You need the right to write there.'], [{ TS_DATA_DIR: at.dataDir }, 'TS_DATA_DIR names this folder. Correct it, or connect the disk that the folder is on.']]) {
       const run = await setup(at, [], { environment });
       assert.deepEqual([run.wrote, run.asked], [false, []]);
-      assert.equal(run.screen, [`The bot cannot keep its files in ${at.dataDir}, so setup stops here.`, why, 'Then type npm run setup again.', 'Nothing was written.'].join('\n'));
+      assert.equal(run.screen, [`The bot cannot keep its files in ${at.dataDir}, so setup stops here.`, why, 'Then start the setup again.', 'Nothing was written.'].join('\n'));
       assert.deepEqual(contents(at), before);
     }
   }
@@ -713,12 +713,12 @@ test("the next steps name this computer's scripts, and where the dashboard is", 
   const answers = ['', '', 'yes'];
   const mac = await setup(files(t), answers, { platform: 'darwin' });
   const windows = await setup(files(t), answers, { platform: 'win32' });
-  for (const [mine, theirs, names] of [[mac, windows, ['./start-chrome.sh', 'start.command']], [windows, mac, ['.\\start-chrome.bat', 'start.bat']]]) {
-    for (const name of names) assert.deepEqual([mine.end.includes(name), theirs.end.includes(name)], [true, false], name);
-    for (const text of ['Resy', 'DoorDash', 'regular window', 'npm start', 'already running', 'http://127.0.0.1:8686']) assert.ok(mine.end.includes(text), text);
+  for (const [mine, theirs, name] of [[mac, windows, 'start.command'], [windows, mac, 'start.bat']]) {
+    assert.deepEqual([mine.end.includes(name), theirs.end.includes(name)], [true, false], name);
+    for (const text of ['Resy', 'DoorDash', 'regular window', 'already running', 'http://127.0.0.1:8686']) assert.ok(mine.end.includes(text), text);
     // The start comes first, since it opens the two windows of which one is for a login, and links need none.
     const [start, login, more] = mine.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
-    assert.match(start, /^ 1\. Start the bot: double-click start\.\w+ in the table-sniper folder\. It opens the bot's own Chrome too\. Or type \S+ here and press Enter, and then npm start\. If the bot is already running, close its /);
+    assert.match(start, /^ 1\. Start the bot: double-click start\.\w+ in the table-sniper folder\. It opens the bot's own Chrome too\. If the bot is already running, close its /);
     assert.match(login, /^ 2\. For links you don't have to log in anywhere\. If you want the bot to hold or book tables, log in to Resy and DoorDash in that Chrome: type resy\.com into the address bar of its regular window, not the incognito one, and log in, then do the same with doordash\.com\. You type your passwords only there\. The bot never asks for them\. While the bot runs/);
     assert.equal(more, undefined);
     assert.deepEqual(mine.end.split('\n').filter(line => line.length > 80), []);
@@ -763,6 +763,57 @@ test('an app that cannot be made is no reason to do the setup again: the start f
   const [said, start] = run.end.replace(/\s+/g, ' ').split(' 1. ');
   assert.match(said, /The Table Sniper app was not made\. There is another app called Table Sniper already: \/Applications\/Table Sniper\.app/);
   assert.match(start, /^Start the bot: double-click start\.command in the table-sniper folder\./);
+});
+
+test('without Google Chrome the next steps begin with getting it', async t => {
+  for (const app of [{ file: '/Applications/Table Sniper.app', make: () => {} }, undefined]) {
+    const run = await setup(files(t), ['', '', 'yes'], { app, hasChrome: false });
+    const [chrome, start, login, more] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
+    assert.equal(chrome, ' 1. Get Google Chrome from google.com/chrome. The bot needs it, and it is not on this computer yet.');
+    assert.match(start, app ? /^ 2\. Open the Table Sniper app\./ : /^ 2\. Start the bot: /);
+    assert.match(login, /^ 3\. For links you don't have to log in anywhere\./);
+    assert.equal(more, undefined);
+  }
+});
+
+// What follows the line that installs the bot, and later brings it up to date (install.sh, install.ps1).
+const AGAIN = 'Would you like to go through the setup questions again?';
+const macAppThat = make => ({ file: '/Applications/Table Sniper.app', make });
+
+test('after the first install the setup begins at once, and so it does for someone who stopped it before the yes', async t => {
+  const at = files(t);
+  let made = 0;
+  const app = macAppThat(() => { made += 1; });
+  const stopped = await setup(at, ['', '', 'no'], { app, wizard: setupAfterInstall });
+  assert.deepEqual([stopped.wrote, made, contents(at)], [false, 0, {}]);
+  const run = await setup(at, ['', '', 'yes'], { app, wizard: setupAfterInstall });
+  assert.deepEqual([run.wrote, made, fs.existsSync(at.rulesFile)], [true, 1, true]);
+  assert.ok(!run.asked.includes(AGAIN));
+});
+
+test('after an update the settings stay and the app is made again, and the setup begins only on a yes', async t => {
+  for (const had of [{ env: 'FOO=1\n' }, { rules: OWN }, { env: 'FOO=1\n', rules: OWN }]) {
+    const at = files(t, had);
+    const before = contents(at);
+    for (const [platform, answer, keys] of [['darwin', '', 'Press Command and the space bar, type table sniper and press Return.'],
+      ['win32', 'no', 'Press the Windows key, type table sniper and press Enter.']]) {
+      let made = 0;
+      const run = await setup(at, [answer], { platform, app: macAppThat(() => { made += 1; }), wizard: setupAfterInstall });
+      assert.deepEqual([run.upToDate, run.asked, made, contents(at)], [true, [AGAIN], 1, before]);
+      assert.equal(run.screen, ['table-sniper is up to date, and your restaurants and settings are as they were.',
+        `${AGAIN} (yes/no) [no] ${answer}`, '', 'Open the Table Sniper app to start the bot.', keys].join('\n'));
+    }
+    const again = await setup(at, ['yes', '', '', 'yes'], { wizard: setupAfterInstall });
+    assert.deepEqual([again.wrote, again.asked.slice(0, 2)], [true, [AGAIN, 'Which time zone should the bot use?']]);
+  }
+});
+
+test('after an update without an app, the start file starts the bot', async t => {
+  const at = files(t, { env: 'FOO=1\n' });
+  const app = macAppThat(() => { throw new Error('There is another app called Table Sniper already: /Applications/Table Sniper.app'); });
+  const run = await setup(at, [''], { app, wizard: setupAfterInstall });
+  assert.match(run.before[AGAIN], /The Table Sniper app was not made\. There is another app called Table Sniper already/);
+  assert.equal(run.end, '\nTo start the bot, double-click start.command in the table-sniper folder.');
 });
 
 test('a zone typed in other capitals is written in its own', async t => {
@@ -919,9 +970,9 @@ test('writePrivate writes into no file it did not make, and leaves nothing behin
 
 // The copy of the old .env holds a token too, and so does the file on its way to .env. --no-index asks what the ignore
 // rules say of .env.example; without it, git answers for the tracked file whatever they say.
-test('the ignore file covers .env and its backup', { skip: !fs.existsSync(path.join(ROOT, '.git')) && 'needs a git repository' }, () => {
+test('the ignore file covers .env and its backup, and the Node that the installer puts here', { skip: !fs.existsSync(path.join(ROOT, '.git')) && 'needs a git repository' }, () => {
   const status = name => spawnSync('git', ['check-ignore', '-q', '--no-index', name], { cwd: ROOT }).status;
-  assert.deepEqual(['.env', '.env.bak', '.env.bak-2', '.env.tmp-123', '.env.example'].map(status), [0, 0, 0, 0, 1]);
+  assert.deepEqual(['.env', '.env.bak', '.env.bak-2', '.env.tmp-123', '.node/bin/node', '.env.example'].map(status), [0, 0, 0, 0, 0, 1]);
 });
 
 // The command itself, in a process of its own and in the words package.json has for npm run setup. None of this computer's own
@@ -1036,6 +1087,31 @@ test('npm run setup makes the app for the folder it is in, and not when it write
   const text = process.platform === 'win32' ? fs.readFileSync(made, 'utf16le') + fs.readFileSync(made).subarray(1).toString('utf16le')
     : fs.readFileSync(path.join(made, 'Contents', 'MacOS', 'Table Sniper'), 'utf8');
   assert.ok(text.includes(fs.realpathSync(copy)), 'it starts the bot in this folder');
+});
+
+// What install.sh and install.ps1 start at their end, in a folder of its own.
+const LATER = 'table-sniper is installed. To go on with the setup later, paste the same line again.';
+test('--installed sets up a new bot, and leaves one that is set up as it is', { ...LIMIT, skip: !['darwin', 'win32'].includes(process.platform) && 'there is no installer here' }, async t => {
+  const at = files(t);
+  const copy = path.join(at.dir, 'table-sniper');
+  for (const name of ['src', 'scripts', 'package.json']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+  const apps = path.join(at.dir, 'apps');
+  const how = { root: copy, args: ['--installed'], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } };
+  const stopped = await command(t, at, { ...how, answers: ['', ''] }).ended;
+  assert.deepEqual([stopped.code, stopped.err, fs.existsSync(path.join(copy, 'data')), fs.existsSync(apps)], [1, '', false, false]);
+  assert.ok(stopped.out.endsWith(`\n${NOTHING}\n${LATER}\n`), stopped.out.slice(-300));
+  const refused = await command(t, at, { ...how, answers: ['', '', ...NO_APPS, 'no'] }).ended;
+  assert.equal(refused.code, 1);
+  assert.ok(refused.out.endsWith(`${NOTHING}\n\n${LATER}\n`), refused.out.slice(-300));
+  const first = await command(t, at, { ...how, answers: ['', '', ...NO_APPS, 'yes'] }).ended;
+  assert.equal(first.code, 0, first.out + first.err);
+  assert.ok(first.out.endsWith(LAST_WORDS), first.out.slice(-300));
+  const rules = path.join(copy, 'data', 'rules.json');
+  const [name] = fs.readdirSync(apps);
+  const [list] = [read(rules), fs.rmSync(path.join(apps, name), { recursive: true })];
+  const later = await command(t, at, { ...how, answers: [''] }).ended;
+  assert.deepEqual([later.code, later.err, read(rules), fs.readdirSync(apps)], [0, '', list, [name]], later.out);
+  assert.match(later.out, /^table-sniper is up to date, .*\n.* again\? \(yes\/no\) \[no\] \nOpen the Table Sniper app to start the bot\.\n.*\n$/);
 });
 
 // Under npm a Ctrl+C arrives twice: from the terminal, and from npm, which passes on its own.

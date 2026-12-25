@@ -3,7 +3,7 @@
 # the bot, which restarts itself if it stops. Closing this Terminal window stops the bot. The app passes --open, with which the bot
 # also opens its dashboard. The Windows twin is start.bat.
 cd "$(dirname "$0")" || exit 1
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+export PATH="$PWD/.node/bin:$PATH:/opt/homebrew/bin:/usr/local/bin" # .node is there when install.sh was used
 stop() { echo "$1" >&2; read -r -p "Press Return to close this window." _; exit 1; }
 command -v node >/dev/null || stop "Node was not found. Get Node 24 or newer from nodejs.org, then start this again."
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' \

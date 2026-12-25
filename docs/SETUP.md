@@ -1,6 +1,6 @@
 # Setting up table-sniper
 
-This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You type a few lines and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter. If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
+This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You paste one line and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter. If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
 
 The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
 
@@ -14,11 +14,12 @@ Once the bot is running, you can learn more in these sections.
 - [Pause, stop and update](#pause-stop-and-update)
 - [Ask Claude to do it](#ask-claude-to-do-it)
 - [Your files and their copies](#your-files-and-their-copies)
+- [Get the bot with Git](#get-the-bot-with-git)
 - [When something does not work](#when-something-does-not-work)
 
 ## What you need
 
-- The bot runs on a Mac or a Windows PC, and that computer has to stay on while the bot watches for tables.
+- The bot runs on a Mac with macOS 13.5 or newer, or on a PC with Windows 10 or 11. That computer has to stay on while the bot watches for tables.
 - It needs [Google Chrome](https://www.google.com/chrome/), even if you normally use another browser.
 - To book a table, you need an account with Resy or DoorDash, depending on where the restaurant takes reservations. The bot can send you links without one.
 - The messages come to your phone through Telegram, which is free. If you'd rather use Discord or plain notifications, that works too.
@@ -27,51 +28,45 @@ Once the bot is running, you can learn more in these sections.
 
 A terminal is a window where you type commands instead of clicking. Hold down Command, press the space bar, type `Terminal` and press Return.
 
-When you see lines in a gray box, copy the first one, paste it into this window with Command-V and press Return. Wait until the line with your name reappears, then move on to the next line.
-
 <details>
 <summary>On Windows</summary>
 
-Press the Windows key, type `cmd` and press Enter. The window that opens is called Command Prompt. Use it instead of PowerShell because PowerShell often refuses to run `npm`. Wherever this guide says Return, press Enter, and paste with Ctrl-V. If Windows warns you that you're pasting several lines, choose "Paste anyway".
+Press the Windows key, type `cmd` and press Enter. The window that opens is called Command Prompt. Wherever this guide says Return, press Enter, and paste with Ctrl-V.
 
 To copy something from this window, drag over it with the mouse and then right-click. Don't use Ctrl-C for that, because it can stop what's running in the window.
 
 </details>
 
-## 2. Get Git and Node
+## 2. Install table-sniper
 
-Git downloads table-sniper and, later, its updates. Node is the program that runs it.
+Copy the line in the gray box, paste it into the terminal with Command-V and press Return.
 
-1. Type `git --version` and press Return. If you see a version number, you already have Git. If your Mac offers to install the command line developer tools instead, click "Install" and wait for it to finish.
-2. Open [nodejs.org](https://nodejs.org), download the macOS installer for the version marked LTS and run it. Any version from 24 onward will work. The installer asks for your Mac password.
-3. Close the terminal, open a new one and type `node --version`. The version number should start with `v24` or a higher number.
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.sh)"
+```
+
+Your Mac may show the words "Possible malware, Paste blocked". It does that for people who rarely use Terminal and paste a command from a website, whatever the command is. Check that you copied the line from this page, and click "Paste Anyway".
+
+The line downloads the bot into a new folder called `table-sniper` in your home folder, together with a copy of Node, the program that runs it. This takes a minute or two. You don't need a password. If something goes wrong on the way, the terminal tells you what it was, and nothing is installed, so you can simply paste the line again.
 
 <details>
 <summary>On Windows</summary>
 
-Download Git from [git-scm.com](https://git-scm.com) and Node from [nodejs.org](https://nodejs.org), and run both installers. When Windows asks whether they may change your computer, say yes. You can accept all the suggested settings. Then close Command Prompt, open it again and type `git --version` and `node --version`. Both commands should show a version number. Node's should start with `v24` or a higher number.
+Copy this line instead, paste it into Command Prompt with Ctrl-V and press Enter.
+
+```bat
+powershell -c "irm https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.ps1 | iex"
+```
+
+The new folder is called `table-sniper` here too. It's in your user folder, next to Documents and Downloads.
 
 </details>
 
-## 3. Get table-sniper
+To see what the line does before you run it, read [install.sh](../install.sh), or [install.ps1](../install.ps1) for Windows. If you'd rather use Git, there's [another way](#get-the-bot-with-git) to get the bot.
 
-```bash
-git clone https://github.com/LucasKSJang/table-sniper.git
-cd table-sniper
-npm ci
-```
+## 3. Answer the setup's questions
 
-The first line copies table-sniper into a new folder called `table-sniper` in your home folder. The second takes you into that folder, and the third downloads the packages the bot needs. All three lines are the same on Windows.
-
-Run every other command in this guide from this folder. When you open a new terminal later, type `cd table-sniper` first.
-
-## 4. Answer the setup's questions
-
-```bash
-npm run setup
-```
-
-When a question suggests an answer, press Return to accept it. Nothing is saved until you say yes at the end, and you can run the setup again whenever you like.
+When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. Nothing is saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
 
 1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time.
 2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`, then enter how many people you want a table for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list.
@@ -115,7 +110,7 @@ There are two things to know about ntfy. The server can read the text of every a
 
 </details>
 
-## 5. Start the bot
+## 4. Start the bot
 
 Hold down Command, press the space bar, type `table sniper` and press Return.
 
@@ -134,7 +129,7 @@ Press the Windows key, type `table sniper` and press Enter. The setup has put th
 
 </details>
 
-## 6. Say which tables you want
+## 5. Say which tables you want
 
 The page that has just opened in your browser is the dashboard. If you closed it, open Table Sniper again, or go to http://127.0.0.1:8686. It opens only on the computer running the bot. You can't open it on your phone.
 
@@ -255,14 +250,11 @@ Now hold down the Windows key and press R. Type `shell:startup` and press Enter.
 
 **To stop the bot**, close its Terminal window. When your Mac asks whether you want to terminate what's running there, click "Terminate". On Windows, close the bot's window, and the bot stops without asking. You can then close the bot's Chrome as well.
 
-**To update the bot**, stop it first. Then type these two lines in the `table-sniper` folder and open Table Sniper again. Your restaurants and settings stay as they are. If you don't have the app yet, type `npm run app` as well.
+**To update the bot**, stop it first. Then open a terminal and paste the line from [step 2](#2-install-table-sniper) again. It downloads the newest version and leaves your restaurants and settings as they are. At the end, it asks whether you'd like to go through the setup questions again. Press Return for no, and open Table Sniper again.
 
-```bash
-git pull
-npm ci
-```
+**To go through the setup again**, for example to add another alert app, paste the same line and type `yes` at that question.
 
-**To get the app again**, type `npm run app` in the `table-sniper` folder. You need this when you've moved the folder or deleted the app. Your restaurants and settings stay as they are here too. You can also start the bot without the app, by double-clicking `start.command` in the folder, or `start.bat` on Windows.
+**To get the app again**, paste the same line too. You need this when you've deleted the app. You can also start the bot without the app, by double-clicking `start.command` in the `table-sniper` folder, or `start.bat` on Windows.
 
 ## Ask Claude to do it
 
@@ -270,15 +262,27 @@ If you use the Claude Desktop app, you can connect it to your bot. Then you can 
 
 Claude can also remove a restaurant that is switched off. Its rules go with it, and so does any booking the bot has recorded there. A reservation you have at the restaurant stays.
 
-1. Type these lines in the `table-sniper` folder. They're the same on Windows and create the file `table-sniper.mcpb` in the `extension/dist` folder.
+1. Open a terminal, and copy and paste these lines one after another. They create a file called `table-sniper.mcpb` and open the folder it's in. Then you can close the terminal.
 
    ```bash
+   cd ~/table-sniper
+   export PATH="$PWD/.node/bin:$PATH"
    cd extension
    npm ci
    npm run build
+   open dist
    ```
 
-   Then type `open dist` to see the file, or `start dist` on Windows. Type `cd ..` after that, so that you're back in the `table-sniper` folder.
+   On Windows, use these lines in Command Prompt. PowerShell may refuse to run `npm`.
+
+   ```bat
+   cd %USERPROFILE%\table-sniper
+   set "PATH=%CD%\.node;%PATH%"
+   cd extension
+   npm ci
+   npm run build
+   start dist
+   ```
 
 2. Double-click that file. Claude Desktop asks whether you want to install the extension. If nothing opens, look for "Extensions" in Claude Desktop's settings and install the file from there.
 3. Claude Desktop asks for the "table-sniper data folder". If you followed this guide, the suggested folder is the right one. If you put table-sniper somewhere else, choose the `data` folder inside it.
@@ -287,6 +291,8 @@ Claude can also remove a restaurant that is switched off. Its rules go with it, 
 ## Your files and their copies
 
 The `data` folder holds your list of restaurants, the bot's log and its screenshots. The `.env` file holds your alert app's token and other settings. The `chrome-profile` folder belongs to the bot's Chrome and holds your Resy and DoorDash logins, if you logged in there. All three are private, so never share the whole `table-sniper` folder with anyone.
+
+The lines in this section work in that folder. Open a terminal and type `cd table-sniper` first.
 
 **You can move the data folder.** Choose a location for `data` on the computer's own disk. Avoid drives you unplug and folders that sync to the cloud. A new folder starts with its own list, and nothing moves over automatically. Stop the bot first, then copy the old folder.
 
@@ -331,26 +337,47 @@ copy /Y .env.bak .env
 
 </details>
 
+## Get the bot with Git
+
+If you're used to Git or want to change the code, you can get the bot this way instead of pasting the line from step 2. You need [Git](https://git-scm.com) and [Node](https://nodejs.org) 24 or newer. On Windows, use Command Prompt, because PowerShell may refuse to run `npm`.
+
+```bash
+git clone https://github.com/LucasKSJang/table-sniper.git
+cd table-sniper
+npm ci
+npm run setup
+```
+
+The rest of this guide is the same for you, except where it says to paste the line again. Type one of these in the `table-sniper` folder instead.
+
+- `git pull` and then `npm ci` to update the bot. Stop it first, and open Table Sniper again afterwards.
+- `npm run setup` to go through the setup again.
+- `npm run app` to get the app again. You also need this when you've moved the folder.
+
 ## When something does not work
 
 | What you see | What to do |
 |---|---|
+| "Possible malware, Paste blocked" | Your Mac shows this to people who rarely use Terminal and paste a command from a website, whatever the command is. Check that you copied the line from this guide, and click "Paste Anyway". |
+| "table-sniper could not be downloaded.", "Node could not be downloaded." or "The packages could not be downloaded." | This usually means the computer has no internet connection. Check the connection and paste the line again. |
+| "There is already a folder with that name, and it holds something else" | The line puts the bot into a folder called `table-sniper` in your home folder, and you have a different folder with that name there. Give yours another name and paste the line again. |
+| "The new version could not be put in place." | The version you had is still there and works as before. On Windows, this usually means that another window has the bot's folder open, such as the Command Prompt in which you [connected Claude](#ask-claude-to-do-it). Close it and paste the line again. On a Mac, the line above the message tells you what was in the way. |
 | "A puzzle check or a block page appeared. The bot does not solve it and has stopped." | You can simply wait. The message tells you when the bot will try again. It waits half an hour, or a day if this is the third time within 24 hours. |
 | "The bot's Chrome isn't logged in to Resy." or "The bot's Chrome isn't logged in to DoorDash." | You don't need a login for links, so you can ignore this message and "Not logged in" on the dashboard. As long as you only want links, the bot says it once for each site. If you want it to hold or book a table, [log in](#log-in-to-resy-or-doordash). A restaurant that is set to hold or book isn't watched until you do. |
 | "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
 | "Resy refused the bot's requests" or "DoorDash refused the bot's requests" | You can simply wait here too. The bot rests until the time in the message and then tries again. If it's refused again, it rests twice as long each time, up to half an hour, and never less than the site asks for. It only tells you the first time. |
 | "The times could not be read." | The bot saw that Resy has a table that day, but not at what time. Open the link to see the times. The bot keeps trying to read them. |
 | "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Open Table Sniper again. It opens the bot's Chrome too when that is closed. |
-| "Table Sniper can't find its folder." | You've moved or deleted the `table-sniper` folder. If you moved it, open a terminal, go to the folder in its new place with `cd` and type `npm run app`. If Windows starts the bot when you log in, copy the new shortcut into the Startup folder too. |
-| Searching for "table sniper" finds nothing. | Type `npm run app` in the `table-sniper` folder. It makes the app again and says where it is. |
+| "Table Sniper can't find its folder." | You've moved or deleted the `table-sniper` folder. If you moved it, move it back to your home folder and open Table Sniper again. |
+| Searching for "table sniper" finds nothing. | Paste the line from [step 2](#2-install-table-sniper) again. It makes the app again and leaves your restaurants and settings as they are. |
 | "table-sniper is already running (port 8686 is taken). Exiting." | The bot is already running in another window, so keep that one open. On Windows, the new window closes by itself after 10 seconds. If you're sure that the bot isn't running, another program is using this port. Open your settings with `open -e .env` on a Mac or `notepad .env` on Windows, add the line `TS_DASHBOARD_PORT=8687` and start the bot again. The dashboard will then be at http://127.0.0.1:8687. |
 | "Port 8690 is in use, perhaps by another demo." | This comes from `npm run demo`. Close the other demo, or type the line that the message suggests. |
 | "Press any key to continue . . ." | On Windows, this means that the bot couldn't start or has given up. The lines above it tell you why, and some of them are explained in this table. Press any key to close the window. |
-| "Node was not found." or "table-sniper needs Node 24 or newer." | Go back to [step 2](#2-get-git-and-node) and install Node. |
+| "Node was not found." or "table-sniper needs Node 24 or newer." | Install Node from [nodejs.org](https://nodejs.org) and start the bot again. You can also paste the line from [step 2](#2-install-table-sniper), which brings its own Node, unless you got the bot with Git. |
 | "npm ci failed; see the lines above." | This usually means the computer has no internet connection. Check the connection and start the bot again. |
-| "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt, as in [step 1](#1-open-a-terminal). |
+| "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt. To open that, press the Windows key, type `cmd` and press Enter. |
 | "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
-| No message arrives on your phone. | Type `npm run setup` and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
+| No message arrives on your phone. | Go [through the setup again](#pause-stop-and-update), and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
 | The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1 AM and 7 AM. |
 | "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
 | "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |

@@ -1,6 +1,7 @@
 // Starts the bot's own Chrome (its own profile, DevTools on 127.0.0.1:<TS_CDP_PORT>) on macOS and Windows. When it is already
 // running, nothing is started. start-chrome.sh and start-chrome.bat see that there is a Node, and call this.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ROOT, ranAsProgram, loadSettings, cdpPort, chromeProfile } from '../src/env.mjs';
@@ -16,6 +17,19 @@ function named(env, name) {
   return key === undefined ? undefined : env[key];
 }
 
+// Where Chrome is on Windows, or undefined.
+function windowsChrome({ env, exists }) {
+  const tail = path.win32.join('Google', 'Chrome', 'Application', 'chrome.exe');
+  return ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'].map(name => named(env, name))
+    .filter(Boolean).map(dir => path.win32.join(dir, tail)).find(exists);
+}
+
+// Whether Google Chrome is on this computer, for the setup to say so before the bot needs it.
+export function hasChrome({ platform = process.platform, env = process.env, home = os.homedir(), exists = fs.existsSync } = {}) {
+  if (platform === 'win32') return Boolean(windowsChrome({ env, exists }));
+  return ['/Applications', path.posix.join(home, 'Applications')].some(dir => exists(path.posix.join(dir, 'Google Chrome.app')));
+}
+
 // The program and arguments that start the bot's Chrome. `exists` is fs.existsSync, passed in so a test needs no Chrome.
 export function chromeCommand({ platform, env, root, exists }) {
   const flags = [
@@ -26,9 +40,7 @@ export function chromeCommand({ platform, env, root, exists }) {
   ];
   // -n: a separate Chrome next to the one you use every day; its own profile keeps the logins apart.
   if (platform === 'darwin') return { file: 'open', args: ['-na', 'Google Chrome', '--args', ...flags] };
-  const tail = path.win32.join('Google', 'Chrome', 'Application', 'chrome.exe');
-  const file = ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'].map(name => named(env, name))
-    .filter(Boolean).map(dir => path.win32.join(dir, tail)).find(exists);
+  const file = windowsChrome({ env, exists });
   if (!file) throw new Error('Google Chrome was not found. Install it from google.com/chrome.');
   return { file, args: flags };
 }

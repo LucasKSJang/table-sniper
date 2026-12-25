@@ -18,26 +18,46 @@ The dashboard shows which restaurant will release its tables next and which tabl
 
 ## Quick start
 
-You need a Mac or a Windows PC, Google Chrome, [Git](https://git-scm.com) and [Node](https://nodejs.org) 24 or newer. If you've never used a terminal, follow the [setup guide](docs/SETUP.md) instead. It explains every step, starting with how to open one. On Windows, type the lines below in Command Prompt, because PowerShell may refuse to run `npm`.
+You need a Mac or a Windows PC with [Google Chrome](https://www.google.com/chrome/). You open a terminal, paste one line and press Return. If you've never used a terminal, follow the [setup guide](docs/SETUP.md) instead. It explains every step, starting with how to open one.
+
+On a Mac, paste this line into Terminal.
 
 ```bash
-git clone https://github.com/LucasKSJang/table-sniper.git
-cd table-sniper
-npm ci
-npm run setup
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.sh)"
 ```
 
-During setup, you'll be asked for your time zone, the restaurants you want to watch and which alert app to use. You'll get a test message on your phone. Nothing is saved until you say yes at the end.
+On Windows, paste this one into Command Prompt.
+
+```bat
+powershell -c "irm https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.ps1 | iex"
+```
+
+The line downloads the bot into a new folder called `table-sniper` in your home folder, together with a copy of [Node](https://nodejs.org), the program that runs it. You don't have to install anything else, and you don't need an administrator's password. To see what the line does before you run it, read [install.sh](install.sh) or [install.ps1](install.ps1).
+
+Then the setup starts in the same window. It asks for your time zone, the restaurants you want to watch and which alert app to use, and sends a test message to your phone. Nothing is saved until you say yes at the end.
 
 The setup also puts an app called Table Sniper on your computer, and from then on you start the bot with that. On a Mac, press Command and the space bar, type `table sniper` and press Return. On Windows, press the Windows key, type `table sniper` and press Enter. The app starts the bot and opens its dashboard in your browser. The bot's own Chrome opens too, separate from the one you use every day.
-
-If you'd rather stay in the terminal, type `./start-chrome.sh` on a Mac or `.\start-chrome.bat` on Windows, and then `npm start`. While the bot runs, its dashboard is at http://127.0.0.1:8686 on the same computer.
 
 You don't have to log in anywhere to get links. If you want the bot to hold or book a table, log in to Resy or DoorDash in the bot's Chrome, as the [setup guide](docs/SETUP.md#log-in-to-resy-or-doordash) explains. The bot never asks for your passwords.
 
 The bot watches only while it's running and your computer is awake. The [setup guide](docs/SETUP.md) shows how to keep it running, what an alert looks like, how to let the bot hold or book a table, and what to do when something doesn't work. If you use Claude Desktop, you can also [ask Claude](docs/SETUP.md#ask-claude-to-do-it) to add a restaurant or pause the bot.
 
-If you'd like to look around first, type `npm run demo` after `npm ci`. The demo shows the dashboard with made-up data at http://127.0.0.1:8690 without watching any restaurants. Press Control-C in the terminal to end it. If Windows then asks "Terminate batch job (Y/N)?", type `y` and press Enter.
+To update the bot later, close its window and paste the same line again. Your restaurants and settings stay as they are.
+
+### With Git
+
+If you want to change the code or look at the demo first, get the bot with [Git](https://git-scm.com) and [Node](https://nodejs.org) 24 or newer. On Windows, type the lines in Command Prompt, because PowerShell may refuse to run `npm`.
+
+```bash
+git clone https://github.com/LucasKSJang/table-sniper.git
+cd table-sniper
+npm ci
+npm run demo
+```
+
+The demo shows the dashboard with made-up data at http://127.0.0.1:8690 without watching any restaurants. Press Control-C in the terminal to end it. If Windows then asks "Terminate batch job (Y/N)?", type `y` and press Enter.
+
+To set the bot up, type `npm run setup`. You can then start it with the Table Sniper app, or stay in the terminal and type `./start-chrome.sh` on a Mac or `.\start-chrome.bat` on Windows, and then `npm start`. While the bot runs, its dashboard is at http://127.0.0.1:8686 on the same computer. To update a bot that you got with Git, type `git pull` and then `npm ci`.
 
 ## Alert apps
 
@@ -69,7 +89,7 @@ table-sniper uses plain JavaScript for Node and needs no build step. It controls
 - A small supervisor restarts the bot after a crash. You get an alert on your phone when the bot's Chrome stays closed, when a restaurant's loop gets stuck and when the supervisor gives up.
 - The dashboard is a single page of HTML and JavaScript with no framework. It's served only on 127.0.0.1:8686. Each call it makes requires a token from the page, which changes every time the bot starts, so no other website can control the bot.
 - The bot needs two packages, playwright-core and discord.js, each at an exact version.
-- More than 1,300 tests run with Node's own test runner on macOS and Windows. None of them uses a real Chrome or a real account. The app and the start files have also been tried with a real Chrome, on a Mac and on Windows Server 2025.
+- More than 1,400 tests run with Node's own test runner on macOS and Windows. None of them uses a real Chrome or a real account. The app, the start files and the line that installs the bot have also been tried with a real Chrome, on a Mac and on Windows Server 2025.
 
 If you want to change something, please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 

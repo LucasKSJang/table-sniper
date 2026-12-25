@@ -505,7 +505,7 @@ test('with no app set up the wizard asks once more, and then says what that mean
   const none = await steps(['', 's', 'o', '2,3', 's', 's']);
   assert.equal(none.times(QUESTION), 2);
   assert.deepEqual([none.updates, none.tests], [{}, []]);
-  for (const words of [/only in its own window/, /lets go of any table it holds/, /"Links only"/, /npm run setup/]) {
+  for (const words of [/only in its own window/, /lets go of any table it holds/, /"Links only"/, /start the setup again/]) {
     assert.match(none.words, words);
   }
   assert.match(none.words, /You have left out every app you chose/, 'why the question is there again');
@@ -570,7 +570,7 @@ test('each failure people will meet is said in plain words', async () => {
     ['2', DISCORD, discordSays({ fails: { login: new Error('getaddrinfo ENOTFOUND discord.com') } }), noDiscord],
     ['2', DISCORD, { sendTest: async () => ({ ok: false, error: 'Discord did not connect within 20 s' }) }, noDiscord],
     ['2', DISCORD, discordSays({ silent: ['fetch'] }, { testTimeoutMs: 5 }), noDiscord],
-    ['2', DISCORD, notInstalled, /not installed yet\. Stop here with Ctrl\+C, type npm ci, and [^]* npm run setup again/],
+    ['2', DISCORD, notInstalled, /not installed yet\. Stop here with Ctrl\+C, type npm ci, and [^]* start the setup again/],
     ['2', DISCORD, discordSays({ fails: { fetch: new Error('Missing Access') } }), /Your bot is not on your server yet[^]*discord\.com\/oauth2/],
     ['2', DISCORD, discordSays({ fails: { fetch: new Error('Unknown Channel') } }), /Discord does not know this channel/],
     ['2', DISCORD, discordSays({ fails: { send: new Error('Missing Permissions') } }), /may not write in this channel/],

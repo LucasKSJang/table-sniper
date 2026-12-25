@@ -183,11 +183,11 @@ test('each start file says where to get Node when it is missing or too old', () 
 // cmd and Windows PowerShell read them in the code page of the computer.
 test('the files for Windows have its line ends and nothing but ASCII, and the start files of the Mac have no CR', () => {
   const text = name => fs.readFileSync(path.join(ROOT, name), 'latin1');
-  for (const name of ['start.bat', 'start-chrome.bat', 'scripts/keepawake.ps1', 'scripts/shortcut.ps1']) {
+  for (const name of ['start.bat', 'start-chrome.bat', 'install.ps1', 'scripts/keepawake.ps1', 'scripts/shortcut.ps1']) {
     assert.doesNotMatch(text(name), /(?<!\r)\n/, name);
     assert.doesNotMatch(text(name), /[^\t\r\n -~]/, name);
   }
-  for (const name of ['start.command', 'start-chrome.sh']) assert.doesNotMatch(text(name), /\r/, name);
+  for (const name of ['start.command', 'start-chrome.sh', 'install.sh']) assert.doesNotMatch(text(name), /\r/, name);
 });
 
 // Each file stands alone in a folder, so one that finds Node goes no further than what is missing there.
@@ -230,6 +230,11 @@ test('start.command hands what it was given to the bot, and starts it with the N
     { env: { PATH: `${path.join(dir, 'bin')}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 10_000 }).stdout;
   assert.equal(given(), 'yes\nyes []\n');
   assert.equal(given('--open'), 'yes\nyes ["--open"]\n');
+  // The line that installs the bot gives it a Node of its own, which goes before any other on the computer.
+  fs.mkdirSync(path.join(dir, '.node', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.node', 'bin', 'node'), `#!/bin/sh\nOF_THE_TERMINAL=no exec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+  assert.equal(given(), 'no\nno []\n');
+  assert.equal(spawnSync('/bin/bash', [path.join(dir, 'start-chrome.sh')], { cwd: '/', env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8', timeout: 10_000 }).stdout, 'no\n');
 });
 
 // The same for the files of Windows, with cmd itself. A double click gives it the whole path in quotes, and it starts in a folder
@@ -255,7 +260,8 @@ test('the start files of Windows stop with that sentence and wait for a key, and
   const { dir, open } = cmdFolder(t);
   const version = path.join(dir, 'version.mjs');
   const env = { NODE_OPTIONS: `--import=${pathToFileURL(version)}` };
-  for (const [name, next] of [['start.bat', /^npm ci failed; see the lines above\.\r$/m], ['start-chrome.bat', /Cannot find module .*start-chrome\.mjs/]]) {
+  const FILES = [['start.bat', /^npm ci failed; see the lines above\.\r$/m], ['start-chrome.bat', /Cannot find module .*start-chrome\.mjs/]];
+  for (const [name, next] of FILES) {
     fs.copyFileSync(path.join(ROOT, name), path.join(dir, name));
     const says = number => {
       fs.writeFileSync(version, `Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${number}' } });`);
@@ -269,6 +275,10 @@ test('the start files of Windows stop with that sentence and wait for a key, and
     for (const number of ['24.0.0', '100.0.0']) { const { out, err } = says(number); assert.match(out + err, next, `${name}, ${number}`); }
   }
   assert.equal(open('start-chrome.bat', { path: dir, arg: 'fromstart' }).out, `${NO_NODE}\r\n`, 'called by start.bat, it leaves the waiting to that one');
+  // The line that installs the bot gives it a Node of its own, which goes before any other on the computer.
+  fs.renameSync(path.join(dir, 'bin'), path.join(dir, '.node'));
+  fs.rmSync(version);
+  for (const [name, next] of FILES) { const { out, err } = open(name, { path: dir }); assert.match(out + err, next, `${name}, with its own Node`); }
 });
 
 // The window of start.bat closes with the file, and with it goes what the bot said last. A crash inside Node has a negative code,

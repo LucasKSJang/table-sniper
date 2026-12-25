@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import { chromeCommand, startChrome } from '../scripts/start-chrome.mjs';
+import { chromeCommand, hasChrome, startChrome } from '../scripts/start-chrome.mjs';
 
 const FLAGS = [
   '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
@@ -60,6 +60,13 @@ test('uses TS_CDP_PORT', () => {
 
 test('throws when no Chrome is installed on Windows', () => {
   assert.throws(() => chromeCommand({ platform: 'win32', env: WIN_ENV, root: 'C:\\r', exists: () => false }), { message: NOT_FOUND });
+});
+
+test('the setup can ask whether Chrome is on this computer', () => {
+  const mac = found => hasChrome({ platform: 'darwin', env: {}, home: '/Users/jane', exists: file => file === found });
+  assert.deepEqual(['/Applications/Google Chrome.app', '/Users/jane/Applications/Google Chrome.app', '/Applications/Safari.app'].map(mac), [true, true, false]);
+  const windows = found => hasChrome({ platform: 'win32', env: { ...WIN_ENV, TS_CDP_PORT: 'no number' }, exists: file => file.startsWith(found) });
+  assert.deepEqual(['C:\\Program Files\\', 'C:\\Program Files (x86)', 'C:\\Users\\Jane', 'D:'].map(windows), [true, true, true, false]);
 });
 
 // A run with everything faked: no Chrome starts and no port is asked. The clock moves only when the run sleeps.

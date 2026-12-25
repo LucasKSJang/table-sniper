@@ -32,3 +32,5 @@ jobs:
         working-directory: extension
       - run: npm test
         working-directory: extension
+      # The line of the README, with the real Node and the real packages.
+      - run: node test/install-for-real.mjs

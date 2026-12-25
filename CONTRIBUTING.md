@@ -25,7 +25,7 @@ npm run demo
 
 `npm run demo` serves the dashboard with invented data at http://127.0.0.1:8690. It needs no bot and no Chrome, and it sends nothing. To use another port, type for example `npm run demo 8691`.
 
-The table in [CLAUDE.md](CLAUDE.md#where-things-are) says what each part of the code does.
+The table in [CLAUDE.md](CLAUDE.md#where-things-are) says what each part of the code does. To try your copy of the bot, type `npm run setup` in it. The line in the README always installs what is on `main` here, so use it for a bot of your own and not for your changes.
 
 The extension for Claude Desktop has its own packages and its own tests:
 

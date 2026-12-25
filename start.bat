@@ -2,6 +2,8 @@
 rem table-sniper: start the bot Chrome if needed, then the bot with auto-restart. The Table Sniper shortcut in the Start menu passes
 rem --open: when the bot runs already, its dashboard opens and this window closes. Otherwise the dashboard opens with the bot.
 cd /d "%~dp0"
+rem .node is there when install.ps1 was used.
+set "PATH=%~dp0.node;%PATH%"
 where node >nul 2>&1
 if errorlevel 1 (
   echo Node was not found. Get Node 24 or newer from nodejs.org, then start this again.

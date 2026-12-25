@@ -1,4 +1,4 @@
-// The setup wizard (npm run setup): a few questions, a summary of what will be written and, after a yes, .env and
+// The setup wizard (npm run setup, and the end of the installer): a few questions, a summary of what will be written and, after a yes, .env and
 // rules.json. Nothing is written before that yes. Whoever starts it gives it a prompt: ask(question, { choices,
 // defaultValue }) answers with the line as typed, trimmed, and rejects once the input ends, which ends the wizard. Its
 // options only shape the hint next to the question. What an empty answer means and which answers will do is settled here
@@ -190,7 +190,7 @@ async function askRestaurants(io, list, zone) {
     'out at New York times. In another time zone the bot would look at the wrong',
     'hours, so the list stays empty until you add to it. Once the bot runs, use',
     '"Add a restaurant" on its dashboard and paste a link from Resy or DoorDash.',
-    'If you want tables in New York, stop here with Ctrl+C, type npm run setup again',
+    'If you want tables in New York, stop here with Ctrl+C, start the setup again',
     'and give America/New_York as the time zone.'].join('\n'));
   return isEmpty ? null : [];
 }
@@ -268,39 +268,50 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
 
 // What is left for the user to do. port: the dashboard's. copies: those the summary did not name, as [what, file]. hasApp: whether the
 // Table Sniper app was made. The start comes before the login: a restaurant on Links only needs none (it is watched in the anonymous
-// window), and the regular window that a login goes into opens with the bot. npm start alone opens no Chrome.
-function nextSteps({ platform, port, copies, hasApp }) {
+// window), and the regular window that a login goes into opens with the bot.
+function nextSteps({ platform, port, copies, hasApp, hasChrome }) {
   const host = hostFor(platform);
+  const chrome = ['Get Google Chrome from google.com/chrome. The bot needs it, and it is not on', 'this computer yet.'];
   const start = hasApp ? [
-    '1. Open the Table Sniper app.', `   ${host.search}`,
-    "   It starts the bot and the bot's own Chrome, and opens the dashboard.",
-    `   You can also double-click ${host.start} in the table-sniper folder.`,
+    'Open the Table Sniper app.', host.search,
+    "It starts the bot and the bot's own Chrome, and opens the dashboard.",
+    `You can also double-click ${host.start} in the table-sniper folder.`,
   ] : [
-    `1. Start the bot: double-click ${host.start} in the table-sniper folder.`,
-    "   It opens the bot's own Chrome too.",
-    `   Or type ${platform === 'darwin' ? './start-chrome.sh' : '.\\start-chrome.bat'} here and press Enter, and then npm start.`,
+    `Start the bot: double-click ${host.start} in the table-sniper folder.`,
+    "It opens the bot's own Chrome too.",
+  ];
+  start.push(`If the bot is already running, close its ${host.window} first: it reads the`, 'new settings only when it starts.');
+  const login = [
+    "For links you don't have to log in anywhere. If you want the bot to hold or",
+    'book tables, log in to Resy and DoorDash in that Chrome: type resy.com into',
+    'the address bar of its regular window, not the incognito one, and log in,',
+    'then do the same with doordash.com. You type your passwords only there.',
+    'The bot never asks for them.',
   ];
   return [
     '', ...copies.map(([what, file]) => `The ${what} that was there until now is kept as ${path.basename(file)}.`),
     'Everything is written. This is what to do next:',
-    ...start,
-    `   If the bot is already running, close its ${host.window} first: it reads the`,
-    '   new settings only when it starts.',
-    "2. For links you don't have to log in anywhere. If you want the bot to hold or",
-    '   book tables, log in to Resy and DoorDash in that Chrome: type resy.com into',
-    '   the address bar of its regular window, not the incognito one, and log in,',
-    '   then do the same with doordash.com. You type your passwords only there.',
-    '   The bot never asks for them.',
+    ...[...(hasChrome ? [] : [chrome]), start, login].flatMap((lines, i) => lines.map((line, j) => `${j ? '  ' : `${i + 1}.`} ${line}`)),
     `While the bot runs, its dashboard is at http://127.0.0.1:${port} in your browser.`,
     'There you switch restaurants on and off, add more, and set your days and times.',
   ].join('\n');
+}
+
+// Makes the Table Sniper app and says whether it is there now. Without it the bot has a start file as well, so nothing has to be done
+// again for it.
+function makeApp(app, say) {
+  try { app?.make(); } catch (err) {
+    say(`The Table Sniper app was not made. ${err.message}`);
+    return false;
+  }
+  return Boolean(app);
 }
 
 // envFile and dataDir have no default, so a call that forgets one cannot reach the files of a running bot. channelSteps
 // asks about the alert apps and returns their .env keys. environment: the process environment, which the bot puts over .env
 // (loadSettings). app: the Table Sniper app, as { file, make } with its place and what makes it, or null for none. Answers { wrote }:
 // whether everything was written.
-export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null,
+export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null, hasChrome = true,
   systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform }) {
   const io = { ask, say };
   const rulesFile = path.join(dataDir, 'rules.json');
@@ -309,13 +320,13 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
   const readList = () => (fs.existsSync(rulesFile) ? createStore(dataDir).readRules() : null);
   const unreadable = err => stop('Your restaurant list cannot be read, so setup stops here.', `The file: ${rulesFile}`,
     `What is wrong with it: ${err.message}`, 'Correct it, or move it to another folder to start a new list.',
-    'Then type npm run setup again.');
+    'Then start the setup again.');
   const env = loadEnv(envFile);
   // This stands before the first question: noticed only when the files are written, it would leave a new .env and no list.
   if (!canKeepFiles(dataDir)) {
     return stop(`The bot cannot keep its files in ${dataDir}, so setup stops here.`, { ...env, ...environment }.TS_DATA_DIR
       ? 'TS_DATA_DIR names this folder. Correct it, or connect the disk that the folder is on.' : 'You need the right to write there.',
-    'Then type npm run setup again.');
+    'Then start the setup again.');
   }
   let list; // the one of an earlier run, or null
   try { list = readList(); } catch (err) { return unreadable(err); }
@@ -382,15 +393,26 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
   } catch (err) {
     say([`Setup could not finish: ${err.message}`,
       written.length ? `Already written: ${written.join(', ')}` : 'Nothing was written.',
-      'Once that is mended, type npm run setup again.'].join('\n'));
+      'Once that is mended, start the setup again.'].join('\n'));
     return { wrote: false };
   }
-  let hasApp = Boolean(app);
-  try { app?.make(); } catch (err) { // the bot has a start file as well, so nothing of the setup has to be done again
-    hasApp = false;
-    say(`\nThe Table Sniper app was not made. ${err.message}`);
-  }
+  const hasApp = makeApp(app, text => say(`\n${text}`));
   const { TS_DASHBOARD_PORT } = { ...settings, ...environment };
-  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp }));
+  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp, hasChrome }));
   return { wrote: true };
+}
+
+// What follows the line that installs the bot, and later brings it up to date (install.sh, install.ps1). A new bot is set up at once, and
+// so is one whose setup was stopped before the yes. What is set up already stays, unless the person wants the questions again. Takes what
+// runSetup takes, and answers the same or { upToDate: true }.
+export async function setupAfterInstall(options) {
+  const { ask, say, envFile, dataDir, app = null, platform = process.platform } = options;
+  if (![envFile, path.join(dataDir, 'rules.json')].some(file => fs.existsSync(file))) return runSetup(options);
+  const hasApp = makeApp(app, say); // the new version can have changed it
+  say('table-sniper is up to date, and your restaurants and settings are as they were.');
+  if (await askYesNo({ ask, say }, 'Would you like to go through the setup questions again?', { defaultValue: 'no' })) return runSetup(options);
+  const host = hostFor(platform);
+  say(hasApp ? `\nOpen the Table Sniper app to start the bot.\n${host.search}`
+    : `\nTo start the bot, double-click ${host.start} in the table-sniper folder.`);
+  return { upToDate: true };
 }

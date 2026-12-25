@@ -1,6 +1,7 @@
 // npm run setup: the setup wizard (src/setup.mjs) on the terminal. Each answer is a line of the input, so the answers can be
 // piped in too.
 //   npm run setup -- --env-file <path>   reads and writes that file in place of .env, the only one the bot itself reads
+//   --installed                          install.sh and install.ps1 start this with it, and the setup of an earlier time stays then
 // Node has an --env-file of its own. It takes the one meant for a script too, and stops when that file is not there yet. So
 // package.json starts this with "node --", after which Node leaves every option alone.
 // An older Node stops at the syntax of the bot's files, with nothing a person can read. So this file keeps to what an old one
@@ -17,10 +18,12 @@ const USAGE = [
   '  npm run setup -- --env-file <path>',
 ].join('\n');
 const NOTHING = 'Nothing was written.';
+const LATER = 'table-sniper is installed. To go on with the setup later, paste the same line again.'; // with --installed
 const CLOSED = new Error('closed'); // the input has ended
 
 const secrets = []; // where a token or a password can be: the settings that hold one, and each answer
 let ended = false;
+let installed = false;
 
 const print = text => { if (!ended) process.stdout.write(text); };
 
@@ -55,7 +58,7 @@ function inOneLine(err) {
 
 // Ends the wizard early. runSetup writes its files and returns without a pause in between, so a Ctrl+C or a stray error comes
 // either before the first file, and then this is true, or after end() was called, and then it counts no more.
-const stop = err => end(1, err === CLOSED ? NOTHING : `Setup could not finish: ${inOneLine(err)}\n${NOTHING}`);
+const stop = err => end(1, [err !== CLOSED && `Setup could not finish: ${inOneLine(err)}`, NOTHING, installed && LATER].filter(Boolean).join('\n'));
 
 // The wizard's prompt, as src/setup.mjs wants it. The lines are taken from one iterator, because readline's own question()
 // loses those that come before it asks, as piped answers do.
@@ -74,17 +77,18 @@ function createAsk() {
 async function setup(file) {
   const { ROOT, loadEnv } = await import('../src/env.mjs');
   const { dataDir } = await import('../src/store.mjs');
-  const { runSetup } = await import('../src/setup.mjs');
+  const { runSetup, setupAfterInstall } = await import('../src/setup.mjs');
   const { channelSteps } = await import('../src/setup-channels.mjs');
   const { appPlace, makeApp } = await import('./app.mjs');
+  const { hasChrome } = await import('./start-chrome.mjs');
   const envFile = file ? path.resolve(file) : path.join(ROOT, '.env');
   const inFile = loadEnv(envFile);
   const settings = { ...inFile, ...process.env };
   for (const env of [inFile, process.env]) secrets.push(env.TELEGRAM_BOT_TOKEN, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
   // The app starts the bot with its own settings, so there is none to make for another file.
   const place = file ? null : appPlace();
-  return runSetup({
-    app: place && { file: place, make: () => makeApp({ file: place }) },
+  return (installed ? setupAfterInstall : runSetup)({
+    app: place && { file: place, make: () => makeApp({ file: place }) }, hasChrome: hasChrome(),
     ask: createAsk(), say: text => print(`${text}\n`), envFile, dataDir: dataDir(settings), environment: process.env,
     // The wizard hands over what the file holds, and a server can be named in the process environment too.
     channelSteps: io => channelSteps({ ...io, env: { ...io.env, NTFY_SERVER: settings.NTFY_SERVER } }),
@@ -96,14 +100,16 @@ function start() {
   if (parseInt(process.versions.node, 10) < 24) return refuse(1, TOO_OLD);
   let file;
   try {
-    file = util.parseArgs({ options: { 'env-file': { type: 'string' } } }).values['env-file'];
+    const { values } = util.parseArgs({ options: { 'env-file': { type: 'string' }, installed: { type: 'boolean' } } });
+    file = values['env-file'];
+    installed = Boolean(values.installed);
   } catch {
     return refuse(2, USAGE);
   }
   if (file === '') return refuse(2, USAGE);
   process.on('SIGINT', () => stop(CLOSED)); // not once(): npm passes a Ctrl+C on, so it comes twice
   process.on('uncaughtException', stop);
-  setup(file).then(({ wrote }) => end(wrote ? 0 : 1), stop);
+  setup(file).then(({ wrote, upToDate }) => (wrote || upToDate ? end(0) : end(1, installed && LATER)), stop);
 }
 
 start();

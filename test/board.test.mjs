@@ -329,7 +329,7 @@ test('offlineLine waits for three missed polls', () => {
 
 test('footerLine names where alerts go', () => {
   const base = 'table-sniper runs on your own computer.';
-  assert.equal(footerLine([]), `${base} No alert app is set up yet, so alerts only print in the bot's window. Run npm run setup to add one.`);
+  assert.equal(footerLine([]), `${base} No alert app is set up yet, so alerts only print in the bot's window. To add one, start the setup again, as the setup guide explains.`);
   assert.equal(footerLine(['Telegram']), `${base} Alerts go to Telegram.`);
   assert.equal(footerLine(['Telegram', 'Discord']), `${base} Alerts go to Telegram and Discord.`);
   assert.equal(footerLine(['Telegram', 'Discord', 'ntfy']), `${base} Alerts go to Telegram, Discord and ntfy.`);
