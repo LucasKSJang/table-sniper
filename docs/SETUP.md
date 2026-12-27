@@ -12,6 +12,7 @@ Once the bot is running, you can learn more in these sections.
 - [Add another restaurant](#add-another-restaurant)
 - [Keep it running](#keep-it-running)
 - [Pause, stop and update](#pause-stop-and-update)
+- [Remove the bot](#remove-the-bot)
 - [Ask Claude to do it](#ask-claude-to-do-it)
 - [Your files and their copies](#your-files-and-their-copies)
 - [Get the bot with Git](#get-the-bot-with-git)
@@ -22,7 +23,7 @@ Once the bot is running, you can learn more in these sections.
 - The bot runs on a Mac with macOS 13.5 or newer, or on a PC with Windows 10 or 11. That computer has to stay on while the bot watches for tables.
 - It needs [Google Chrome](https://www.google.com/chrome/), even if you normally use another browser.
 - To book a table, you need an account with Resy or DoorDash, depending on where the restaurant takes reservations. The bot can send you links without one.
-- The messages come to your phone through Telegram, which is free. If you'd rather use Discord or plain notifications, that works too.
+- The messages come to your phone through Telegram, which is free. If you'd rather use Discord, or ntfy, which doesn't need an account, that works too.
 
 ## 1. Open a terminal
 
@@ -68,7 +69,7 @@ To see what the line does before you run it, read [install.sh](../install.sh), o
 
 When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. Nothing is saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
 
-1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time.
+1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time. For restaurants in another city, enter that city's time zone. Your list then starts empty, and you [add the restaurants](#add-another-restaurant) once the bot is running.
 2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`, then enter how many people you want a table for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list.
 3. **Set up Telegram.** Your messages come from your own bot. A bot is a free Telegram account that a program uses. The setup shows you each step on the screen.
    - Install Telegram on your phone. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste.
@@ -133,13 +134,15 @@ Press the Windows key, type `table sniper` and press Enter. The setup has put th
 
 The page that has just opened in your browser is the dashboard. If you closed it, open Table Sniper again, or go to http://127.0.0.1:8686. It opens only on the computer running the bot. You can't open it on your phone.
 
-At first, the bot watches for tables on any day and at any time, so you may get a lot of links for one restaurant. It sends at most three at each check, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
+At first, the bot looks for tables on any day and at any time, for as many people as you entered in the setup, so you may get a lot of links for one restaurant. The dashboard says "Any day, any time" under the name of such a restaurant. It sends at most three at each check, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
 
-To get only the tables you want, click the restaurant's name. In the panel that opens, go to "Wanted days and times". Tick the days, enter the earliest and latest times, and press "Add". For dinner on a Friday, tick "Fri" and enter 6:00 PM and 9:00 PM. Each restaurant has its own days and times, so do this for each one you watch.
+To get only the tables you want, click "Any day, any time". Until you've chosen days and times somewhere, the button "Choose days, times and people" under the big countdown takes you to the same place. A panel opens at "Party sizes", which shows the number of people from the setup. To change it, enter another number and press "Save". If more than one number is fine, put a comma between them, such as `2, 4`.
+
+Right below that, under "Wanted days and times", tick the days, enter the earliest and latest times, and press "Add". For dinner on a Friday, tick "Fri" and enter 6:00 PM and 9:00 PM. The line under the restaurant's name then says "Fri, 6:00–9:00 PM", and you can click it again to change that. Each restaurant has its own days and times, so do this for each one you watch.
 
 The bot will also tell you about Fridays in the weeks to come. If you only want a table this week, tell it which days to leave out. Further down in the panel, under "Rules", choose "Exclude". Enter the first day you no longer want and a last day some months ahead, leave the times empty and press "Add". To hear about those days again, delete the rule.
 
-That was the last step. When a table opens up, you'll get a link on your phone.
+That was the last step. When a table opens up, you'll get a link on your phone. If you want one evening at a popular restaurant, that can take days. Until then, you can see under "Last check" on the dashboard that the bot is looking.
 
 The dashboard also fits in a narrow window at the side of your screen.
 
@@ -147,11 +150,11 @@ The dashboard also fits in a narrow window at the side of your screen.
 
 ## What happens at a release
 
-Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "Drops", for example `9:58 AM` and `31 days out` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The new tables are due just after that time, and the bot checks most often in the minutes around it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
+Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "New tables", for example `10:00 AM` and `31 days ahead` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The bot checks most often from two minutes before that time until about five minutes after it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
 
 Outside those minutes, from 7 AM to 1 AM, the bot checks about every ten minutes for tables people have given up. Most tables for this week were released weeks ago, so this is how you get one at short notice. DoorDash has to be asked about each date separately. The bot puts today and tomorrow first there, because people mostly give up a table on the day itself or the day before. The later dates take turns in between, and it can take half an hour or more until the same one comes up again.
 
-When a release is due, it helps to be ready. Log in to Resy or DoorDash on your phone beforehand, so you only have to open the link and book.
+When a release is due, it helps to be ready. At the most popular restaurants, a table can be gone within half a minute, and the bot can't change that. Log in to Resy or DoorDash on your phone beforehand, so you only have to open the link and book.
 
 ## What an alert looks like
 
@@ -204,9 +207,10 @@ On DoorDash, nobody else can book a table while the bot holds it for you, and th
 
 Here are a few things to know before you switch test mode off.
 
-- You add a rule in the restaurant's panel. An "Auto-book" rule has a start date, an end date, an optional time of day and a charge cap. If the table costs more than the cap at booking time, the bot asks you first. Without a cap, there's no limit. The cap doesn't count a fee for cancelling late or not coming, so the bot may book such a table without asking. Read the restaurant's policy in the message about the booking.
+- You add a rule in the restaurant's panel. An "Auto-book" rule has a start date, an end date, an optional time of day and a charge cap. If the table costs more than the cap at booking time, or if the bot can't read the price, it asks you first. Without a cap, there's no limit. The cap doesn't count a fee for cancelling late or not coming, so the bot may book such a table without asking. Read the restaurant's policy in the message about the booking.
 - An "Exclude" rule does the opposite. The bot ignores every table it covers, even if an "Auto-book" rule covers the same table.
 - If several tables fit, the bot takes the nearest day first and, on the same day, the time closest to the "Preferred time" in the restaurant's panel. That is 7:00 PM at first.
+- A rule doesn't choose between kinds of seats. The bot may book a table at the bar or outside, and the message about the booking names the seating.
 - "Add auto-book" in the chat creates a rule for one date with no cap.
 - When you tap "I'll book it" in an alert, the bot sends you the link and leaves the booking to you. Tap "I booked it" afterwards, or the bot may book a second table.
 - While the bot holds or books a table, its Chrome comes to the front. Leave it alone until the next message arrives.
@@ -222,8 +226,8 @@ Press "Add a restaurant" at the top of the dashboard and paste the address of th
 The new restaurant starts switched off, with "Links only" selected and test mode on. Press "Close", and click the name of the restaurant under "Not watching" to open its panel. Fill in three things there, from top to bottom.
 
 1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's page on Resy or DoorDash often says so, for example that new tables come out at 10 AM every day, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
-2. Under "Wanted days and times", choose the days and times you want.
-3. The bot looks for a table for 2, as it does at every restaurant at first. If you need another number, find "Party sizes" under "Settings", enter up to three numbers, such as `2,4`, and press "Save settings".
+2. At a new restaurant, the bot looks for a table for 2 at first. If you need another number, enter it under "Party sizes" and press "Save". You can enter up to three, such as `2, 4`.
+3. Under "Wanted days and times", choose the days and times you want.
 
 Now close the panel and switch the restaurant on. Up to five restaurants can be on at the same time.
 
@@ -257,6 +261,27 @@ Now hold down the Windows key and press R. Type `shell:startup` and press Enter.
 **To go through the setup again**, for example to add another alert app, paste the same line and type `yes` at that question.
 
 **To get the app again**, paste the same line too. You need this when you've deleted the app. You can also start the bot without the app, by double-clicking `start.command` in the `table-sniper` folder, or `start.bat` on Windows.
+
+## Remove the bot
+
+Everything the bot has put on your computer is in the `table-sniper` folder, apart from the small app that starts it. So you can remove it like any other file. Reservations you've made stay as they are.
+
+1. Stop the bot by closing its Terminal window, and then close the bot's Chrome.
+2. In the Finder, press Shift-Command-H to open your home folder, and drag the `table-sniper` folder to the Trash. Your list of restaurants, your settings and the logins in the bot's Chrome go with it. If you've [moved the data folder](#your-files-and-their-copies), drag that one to the Trash too.
+3. Drag Table Sniper from your Applications folder to the Trash. If you've set the bot to start when you log in, open System Settings, click "General" and then "Login Items & Extensions", select it under "Open at Login" and press the − button.
+4. In Telegram, send `/deletebot` to @BotFather and choose your bot, so that its token stops working. If you used Discord, delete the bot's application at https://discord.com/developers/applications instead.
+
+If you've connected Claude Desktop to the bot, remove the table-sniper extension in Claude Desktop's settings as well.
+
+<details>
+<summary>On Windows</summary>
+
+1. Close the bot's window, and then close the bot's Chrome.
+2. Press the Windows key, type `table sniper`, right-click the app and choose "Open file location". Delete the Table Sniper shortcut in the folder that opens. If you've set the bot to start when you log in, hold down the Windows key, press R, type `shell:startup`, press Enter and delete the shortcut there too.
+3. Open your user folder, the one with Documents and Downloads in it, and delete the `table-sniper` folder.
+4. Delete your bot in Telegram or Discord as described above.
+
+</details>
 
 ## Ask Claude to do it
 
@@ -293,6 +318,8 @@ Claude can also remove a restaurant that is switched off. Its rules go with it, 
 ## Your files and their copies
 
 The `data` folder holds your list of restaurants, the bot's log and its screenshots. The `.env` file holds your alert app's token and other settings. The `chrome-profile` folder belongs to the bot's Chrome and holds your Resy and DoorDash logins, if you logged in there. All three are private, so never share the whole `table-sniper` folder with anyone.
+
+The bot takes a screenshot of the booking page when it holds a table and when something goes wrong there. It sends the picture with the alert in Telegram or Discord, and the page can show your name and the last digits of your card. It never deletes these pictures from your computer. You'll find them in the `shots` folder inside `data`, and you can empty that folder whenever you like.
 
 The lines in this section work in that folder. Open a terminal and type `cd table-sniper` first.
 
@@ -368,7 +395,7 @@ The rest of this guide is the same for you, except where it says to paste the li
 | "The bot's Chrome isn't logged in to Resy." or "The bot's Chrome isn't logged in to DoorDash." | You don't need a login for links, so you can ignore this message and "Not logged in" on the dashboard. As long as you only want links, the bot says it once for each site. If you want it to hold or book a table, [log in](#log-in-to-resy-or-doordash). A restaurant that is set to hold or book isn't watched until you do. |
 | "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
 | "Resy refused the bot's requests" or "DoorDash refused the bot's requests" | You can simply wait here too. The bot rests until the time in the message and then tries again. If it's refused again, it rests twice as long each time, up to half an hour, and never less than the site asks for. It only tells you the first time. |
-| "The times could not be read." | The bot saw that Resy has a table that day, but not at what time. Open the link to see the times. The bot keeps trying to read them. |
+| "The bot couldn't read the times." | The bot saw that Resy has a table that day, but not at what time. Open the link and pick a time on the page. If no times show up there either, Resy isn't showing any on the network you're on. This happens most on shared networks, such as the one at an office or a university, but it can happen at home too. Turn off Wi-Fi on your phone and open the link again. The bot keeps trying to read the times. Until it can, it doesn't hold or book a table on that day. |
 | "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Open Table Sniper again. It opens the bot's Chrome too when that is closed. |
 | "Table Sniper can't find its folder." | You've moved or deleted the `table-sniper` folder. If you moved it, move it back to your home folder and open Table Sniper again. |
 | Searching for "table sniper" finds nothing. | Paste the line from [step 2](#2-install-table-sniper) again. It makes the app again and leaves your restaurants and settings as they are. |

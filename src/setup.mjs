@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { CATALOG, fromCatalog, startingRules } from './catalog.mjs';
 import { channelConfig } from './channels/index.mjs';
 import { canKeepFiles, loadEnv } from './env.mjs';
-import { clock12 } from './dashboard/board.mjs';
+import { clock12, dropTime } from './dashboard/board.mjs';
 import { CHANNEL_LABELS, hostFor } from './messages.mjs';
 import { ON_MAX, PLATFORMS, partySizesOf, timeZoneOf, validateRules } from './rules.mjs';
 import { createStore, withRetry } from './store.mjs';
@@ -119,7 +119,7 @@ const allOf = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 const oneOf = new Intl.ListFormat('en-GB', { type: 'disjunction' });
 
 const catalogLine = (entry, i) => {
-  const times = entry.schedule.fastWindows.map(w => clock12(w.start)).join(', ');
+  const times = entry.schedule.fastWindows.map(w => clock12(dropTime(w))).join(', ');
   const where = `${PLATFORMS[entry.platform].label}${times ? ` at ${times}` : ', no set release time'}`;
   return `${String(i + 1).padStart(2)}. ${entry.name}: ${entry.about}, ${where}`;
 };
@@ -157,7 +157,7 @@ const without = (sizes, entry) => new Map([...sizes].filter(([e]) => e !== entry
 // choice is then made again here, before the alert apps, instead of ending the wizard after them.
 async function chooseRestaurants(io) {
   io.say(['', 'These New York restaurants come with the bot.',
-    'New tables are due just after the time shown. The bot checks most often then.',
+    'New tables come out at the time shown. The bot checks most often around then.',
     ...CATALOG.map(catalogLine),
     `Choose up to ${ON_MAX} by their numbers, separated by commas, such as 1,7.`].join('\n'));
   for (;;) {

@@ -104,7 +104,7 @@ test('Enter sets up Telegram alone', async () => {
 test('the first question says what Telegram is good for, word for word', async () => {
   const run = await steps(['', ...TELEGRAM]);
   assert.equal(run.asked[0].replaceAll('\n', ' '), "Alerts go to your phone through Telegram. It's free, it works on iPhone and Android, "
-    + 'and its buttons let you approve a held table with one tap. Press Enter to set it up, or type o to choose other apps.');
+    + 'and its buttons let you approve a held table with one tap. Press Enter to set it up, or type o to choose other apps, such as Discord or ntfy, which doesn\'t need an account.');
 });
 
 test('o lists the other apps and takes several', async () => {
@@ -622,7 +622,7 @@ test('what the wizard does not know is shown as the service said it, without the
 test('the questions come in one order', async () => {
   const run = await steps(['o', '1,2,3', ...TELEGRAM, ...DISCORD, ...NTFY]);
   assert.deepEqual(run.asked.map(q => q.split('\n').at(-1)), [
-    `${QUESTION}.`, 'Which apps should alerts go to? (numbers, separated by commas)',
+    "ntfy, which doesn't need an account.", 'Which apps should alerts go to? (numbers, separated by commas)',
     'Paste the token here:', 'Send any message to your new bot, then press Enter.', 'Is that you?',
     'Paste the token here:', 'Paste the Application ID here:', 'Paste the channel ID here:', 'Paste your user ID here:',
     'Which ntfy server should the alerts go through?', `${SUBSCRIBED}.`, ARRIVED,

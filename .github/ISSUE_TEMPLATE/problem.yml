@@ -1,0 +1,39 @@
+name: Something doesn't work
+description: Say what happened, so that it can be fixed.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Many messages of the bot are explained in the [setup guide](https://github.com/LucasKSJang/table-sniper/blob/main/docs/SETUP.md#when-something-does-not-work), with what to do about them.
+
+        **Everyone can read what you write here.** Leave out your tokens, and never attach the `.env` file or anything from the `data` and `chrome-profile` folders.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you saw and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: lines
+    attributes:
+      label: The last lines in the bot's window, or in the terminal
+      description: Copy them if you can. The restaurants you watch are in them, so change the names if you'd rather not share them.
+      render: text
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Which computer is it?
+      options:
+        - A Mac
+        - A PC with Windows 11
+        - A PC with Windows 10
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no token, password or private file in what I wrote.
+          required: true

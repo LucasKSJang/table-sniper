@@ -5,8 +5,8 @@
 #
 # It makes a folder called table-sniper in your home folder and puts the bot there, together with a Node of its own from nodejs.org (.node).
 # It needs no password and no other program. Then it starts the setup, which asks its questions and makes the Table Sniper app.
-# Everything is downloaded, checked and put together in a hidden folder next to that one first, so if something goes wrong on the way,
-# things stay as they were. An update leaves data, .env and chrome-profile alone, which hold what is yours.
+# Everything is downloaded and put together in a hidden folder next to that one first, and Node is checked against the checksum on nodejs.org.
+# So if something goes wrong on the way, things stay as they were. An update leaves data, .env and chrome-profile alone, which hold what is yours.
 # The twin for Windows is install.ps1. TS_INSTALL_DIR, TS_INSTALL_CODE and TS_INSTALL_NODE are for the tests, which name places of their own.
 
 # Each word is a line, because Terminal breaks a longer one in the middle of a word.

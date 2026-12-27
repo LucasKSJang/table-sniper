@@ -24,7 +24,7 @@ const minutes = sec => {
 };
 // label: the platform's name (Resy, DoorDash); sec: how long the platform asked the bot to wait, when it said.
 const WORDS = {
-  not_a_link: () => 'That is not a Resy venue link or a DoorDash reservations link.',
+  not_a_link: () => "This link doesn't lead to a page where you book a table on Resy or DoorDash, the two sites the bot works with. Open the restaurant's booking page there, copy the address from the bar at the top of your browser and paste it here.",
   older_link: () => 'That is an older kind of Resy link. Open it in your browser, then copy the address from there and paste it here.',
   list_full: () => `The list already holds ${ROSTER_MAX} restaurants, the most it can hold.`,
   listed: () => 'That restaurant is already on the list.',

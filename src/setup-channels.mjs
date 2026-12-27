@@ -14,7 +14,8 @@ const NTFY_SH = 'https://ntfy.sh';
 const QUESTION = [
   "Alerts go to your phone through Telegram. It's free, it works on iPhone and",
   'Android, and its buttons let you approve a held table with one tap.',
-  'Press Enter to set it up, or type o to choose other apps.',
+  'Press Enter to set it up, or type o to choose other apps, such as Discord or',
+  "ntfy, which doesn't need an account.",
 ].join('\n');
 
 const LIST = [
