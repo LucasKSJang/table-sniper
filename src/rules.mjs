@@ -22,7 +22,8 @@ export const PLATFORMS = {
   // How often DoorDash is asked is up to the pacer that all its restaurants share, 5 calls a minute for all of
   // them together (src/platforms/doordash.mjs), whatever capPerMin and the intervals allow. So its slow sweep
   // may run every minute too.
-  // datesPerTick: the slow sweep reads this many dates per check, so a table seen early is held at once.
+  // datesPerTick: a slow check reads this many dates, so a table seen early is held at once, and today and tomorrow come round
+  // again while the later dates go on (src/sweep.mjs).
   doordash: { label: 'DoorDash', capPerMin: 40, callsPerTick: null, allDates: false, canHold: true, holdIsReal: true, handoff: false, slowMinMin: 1, datesPerTick: 2 },
   resy: { label: 'Resy', capPerMin: 30, callsPerTick: 1, allDates: true, canHold: true, holdIsReal: false, handoff: true, slowMinMin: 1 },
 };

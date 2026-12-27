@@ -76,6 +76,18 @@ test('listSlots says which unread tables are DashPass-only and when they are', a
   assert.deepEqual(r.unread.map(u => [u.date, u.count, u.dashpass, u.times]), [['2027-01-14', 2, 2, ['20:45', '21:00']]]);
 });
 
+// None had a button so far. With one they still are for DashPass members only.
+test('DashPass-only tables stay DashPass-only when they have a button', async () => {
+  const button = `{"action_type":"cx.dine_out.show.reservation_booking_details","content":{"reservation_store_id":"${ORESH}","party_size":2.0,"date":"2027-01-14","time":"20:45","seating_id":"seat-1"}}`;
+  const listed = async text => {
+    const page = fakePage({ fetch: () => ({ status: 200, ms: 1, text }) });
+    const r = await createDoorDashAdapter({ page, getTarget: () => ({ slug: '450wbroadway', storeId: ORESH }) }).listSlots({ dates: ['2027-01-14'], partySize: 2 });
+    return [r.slots.map(s => s.time), r.unread.map(u => u.dashpass)];
+  };
+  assert.deepEqual(await listed(DASHPASS_CARD + button), [[], [2]]);
+  assert.deepEqual(await listed(DASHPASS_CARD.replace('"dp_exclusive_slot_count","value":"2"', '"dp_exclusive_slot_count","value":"1"') + button), [['20:45'], []]);
+});
+
 const counted = (storeId, n) => `{\\"key\\":\\"reservation_store_id\\",\\"value\\":\\"${storeId}\\"},{\\"key\\":\\"date\\",\\"value\\":\\"2026-11-17\\"},{\\"key\\":\\"time_slot_count\\",\\"value\\":\\"${n}\\"}`;
 
 test('listSlots reports the dates where DoorDash counts slots that the parser could not read', async () => {
@@ -398,7 +410,7 @@ test('calls from a fast window still keep to 4 at once, then 5 a minute', async 
   assert.deepEqual(slept, [12000, 12000]);
 });
 
-test('a fast call arriving while slow calls are held goes through within one 250 ms step', async () => {
+test('a fast call arriving while slow calls are held goes through at once', async () => {
   const clock = virtualClock();
   const pace = createPacer({ now: clock.now, sleep: clock.sleep });
   const order = [];
@@ -406,77 +418,103 @@ test('a fast call arriving while slow calls are held goes through within one 250
   pace().then(() => order.push(['slow', clock.now()]));
   clock.sleep(30_100).then(() => pace({ fastUntil: 300_000 }).then(() => order.push(['fast 2', clock.now()])));
   await clock.run();
-  assert.deepEqual(order, [['fast 1', 0], ['fast 2', 30_250], ['slow', 300_000]]);
+  assert.deepEqual(order, [['fast 1', 0], ['fast 2', 30_100], ['slow', 300_000]]);
 });
 
-// With overlapping windows, a slow tick caught by the other restaurant's hold kept its own fast checks
-// from starting, for its whole window and without any alert.
-test("a slow call held by another restaurant's window goes once its own window opens", async () => {
-  const clock = virtualClock();
-  const pace = createPacer({ now: clock.now, sleep: clock.sleep });
-  const order = [];
-  pace({ fastUntil: 420_000 }).then(() => order.push(['fast', clock.now()]));
-  pace({ ownWindowAt: 60_000 }).then(() => order.push(['slow, own window opens at 60 s', clock.now()]));
-  pace().then(() => order.push(['slow', clock.now()]));
-  await clock.run();
-  assert.deepEqual(order, [['fast', 0], ['slow, own window opens at 60 s', 60_000], ['slow', 420_000]]);
-});
-
-// Two restaurants with the same release (2026-12-22): one was watched fast from the first second of its minutes, and the other
-// was in a slow check then, whose waiting call sat behind each new fast call until the minutes were over.
-test("a slow call whose own window has opened takes its turn among another restaurant's fast calls", async () => {
+// A restaurant whose slow check still waited when its own window opened once finished that check first, so the window's fast checks
+// began a minute later in most cases, up to three minutes at worst, and with it after the release (December 2026). Next to another
+// restaurant's window it even waited until that was over. So the waiting call leaves, and the fast check comes at once.
+test('a slow call leaves the queue the moment its own window opens, whether it waits for its turn or is held', async () => {
   const clock = virtualClock();
   const pace = createPacer({ now: clock.now, sleep: clock.sleep });
   for (let i = 0; i < 4; i++) pace(); // the burst is used up
   await clock.run();
   const order = [];
-  const look = async (name, opts, times) => { for (let i = 0; i < times; i++) { await pace(opts); order.push([name, clock.now()]); } };
-  look('slow, its own window is open', { ownWindowAt: 5_000 }, 2);
-  look('fast', { fastUntil: 420_000 }, 3); // the next one asks as soon as the last has gone
-  look('fast, a third one', { fastUntil: 420_000 }, 1);
+  const ask = (name, opts) => pace(opts).then(() => order.push([name, clock.now()]), err => order.push([name, clock.now(), err.message]));
+  ask('slow, its own window opens at 5 s', { ownWindowAt: 5_000 }); // before its turn, at 12 s
+  ask('slow, its own window opens at 60 s', { ownWindowAt: 60_000 });
+  ask('slow', {});
+  ask('fast', { fastUntil: 420_000 });
   await clock.run();
-  assert.deepEqual(order, [['slow, its own window is open', 12_000], ['fast', 24_000], ['fast, a third one', 36_000], ['slow, its own window is open', 48_000], ['fast', 60_000], ['fast', 72_000]]);
+  const left = "the restaurant's own release window has begun";
+  assert.deepEqual(order, [['slow, its own window opens at 5 s', 5_000, left], ['fast', 12_000], ['slow, its own window opens at 60 s', 60_000, left], ['slow', 420_000]]);
+  await assert.rejects(pace({ ownWindowAt: clock.now() }), { message: left }); // it had begun before the call asked
+});
+
+// The queue sleeps until the next turn. The last party size of a slow check often asks for its next date in that time.
+test('a slow call that comes while the queue sleeps leaves at its own window too', async () => {
+  const clock = virtualClock();
+  const pace = createPacer({ now: clock.now, sleep: clock.sleep });
+  for (let i = 0; i < 5; i++) pace(); // the fifth waits until 12 s
+  const left = [];
+  const ask = (comesAt, ownWindowAt) => clock.sleep(comesAt).then(() => pace({ ownWindowAt }).catch(() => left.push([comesAt, clock.now()])));
+  ask(1_000, 5_000);
+  ask(7_000, 6_000);
+  await clock.run();
+  assert.deepEqual(left, [[1_000, 5_000], [7_000, 7_000]]);
+});
+
+// Two restaurants with the same release (2026-12-22): one was watched fast from the first second of its minutes, and the other
+// was in a slow check then.
+test('two restaurants with the same window share its turns from the start, also when one of them was in a slow check', async () => {
+  const clock = virtualClock();
+  const pace = createPacer({ now: clock.now, sleep: clock.sleep });
+  for (let i = 0; i < 4; i++) pace();
+  await clock.run();
+  const order = [];
+  const fast = async (name, times) => { for (let i = 0; i < times; i++) { await pace({ fastUntil: 420_000 }); order.push([name, clock.now()]); } };
+  pace({ ownWindowAt: 5_000 }).catch(() => fast('was in a slow check', 2));
+  clock.sleep(5_000).then(() => fast('was not', 2));
+  await clock.run();
+  assert.deepEqual(order.map(([, at]) => at), [12_000, 24_000, 36_000, 48_000]);
+  assert.deepEqual([order[0][0] === order[1][0], order[2][0] === order[3][0]], [false, false], JSON.stringify(order));
 });
 
 // The time of its release can also be entered while it waits: then only the bot's rules know, so the call is asked each time.
-test('a slow call whose window opens by a time that is entered while it waits takes its turn as well', async () => {
+test('a slow call leaves as well when its window opens by a time that is entered while it waits', async () => {
   const clock = virtualClock();
   const pace = createPacer({ now: clock.now, sleep: clock.sleep });
   for (let i = 0; i < 4; i++) pace();
   await clock.run();
   const at = [];
-  pace({ opened: () => clock.now() >= 30_000 }).then(() => at.push(clock.now()));
+  pace({ opened: () => clock.now() >= 30_000 }).catch(() => at.push(clock.now()));
   (async () => { while (clock.now() < 90_000) { await pace({ fastUntil: 420_000 }); await clock.sleep(1_000); } })();
   await clock.run();
-  assert.ok(at[0] >= 30_000 && at[0] <= 48_001, `it went at ${at[0]} ms`);
-  // Held while no fast call waits, it goes within one step.
+  assert.ok(at[0] >= 30_000 && at[0] <= 42_000, `it left at ${at[0]} ms`);
+  // Held while no fast call waits, it leaves within one step.
   const held = [];
   const t = clock.now();
   pace({ fastUntil: t + 420_000 });
-  pace({ opened: () => clock.now() >= t + 60_000 }).then(() => held.push(clock.now() - t));
+  pace({ opened: () => clock.now() >= t + 60_000 }).catch(() => held.push(clock.now() - t));
   await clock.run();
-  assert.ok(held[0] >= 60_000 && held[0] <= 60_250, `it went after ${held[0]} ms`);
+  assert.ok(held[0] >= 60_000 && held[0] <= 61_000, `it left after ${held[0]} ms`);
 });
 
-test('before its own window opens a slow call still waits behind the fast ones, and among slow calls an open window changes no order', async () => {
+// opened reads the bot's rules from the disk, and the calls of one check share it.
+test('the calls of one check ask once a turn whether their window has opened', async () => {
   const clock = virtualClock();
   const pace = createPacer({ now: clock.now, sleep: clock.sleep });
   for (let i = 0; i < 4; i++) pace();
   await clock.run();
-  let order = [];
+  let asked = 0;
+  const opened = () => { asked += 1; return false; };
+  for (let i = 0; i < 3; i++) pace({ opened });
+  await clock.run();
+  assert.ok(asked <= 8, `asked ${asked} times over three turns`); // some 15 if each of them asked
+});
+
+test('before its own window opens a slow call still waits behind the fast ones', async () => {
+  const clock = virtualClock();
+  const pace = createPacer({ now: clock.now, sleep: clock.sleep });
+  for (let i = 0; i < 4; i++) pace();
+  await clock.run();
+  const order = [];
   const ask = (name, opts) => pace(opts).then(() => order.push(name));
   ask('slow, its window opens later', { ownWindowAt: 100_000 });
   ask('fast 1', { fastUntil: 30_000 });
   ask('fast 2', { fastUntil: 30_000 });
   await clock.run();
   assert.deepEqual(order, ['fast 1', 'fast 2', 'slow, its window opens later']);
-  // Restaurants whose releases never meet: the calls go one by one, as they came.
-  order = [];
-  const t = clock.now();
-  ask('slow', {});
-  ask('slow, its window has just opened', { ownWindowAt: t + 1_000 });
-  await clock.run();
-  assert.deepEqual(order, ['slow', 'slow, its window has just opened']);
 });
 
 test('mixed fast and slow calls still stay under 29 in any 5 minutes and 54 in any 10', async () => {
@@ -485,19 +523,36 @@ test('mixed fast and slow calls still stay under 29 in any 5 minutes and 54 in a
   const at = [];
   const stream = async (n, opts) => {
     for (let i = 0; i < n; i++) {
-      await pace(opts());
+      await pace(opts(i));
       at.push(clock.now());
       await clock.sleep(1_100);
     }
   };
+  const fast = () => ({ fastUntil: clock.now() + 7 * 60_000 });
   stream(60, () => ({}));
-  stream(60, () => ({ fastUntil: clock.now() + 7 * 60_000 }));
-  stream(60, () => ({ ownWindowAt: 120_000 })); // from the third minute on, its own window is open
+  stream(60, fast);
+  stream(60, () => ({ ownWindowAt: 120_000 })).catch(() => stream(60, fast)); // from the third minute on, its own window is open
   await clock.run();
-  assert.equal(at.length, 180);
+  assert.ok(at.length >= 180, `${at.length} calls`);
   const most = span => Math.max(...at.map(a => at.filter(b => b >= a && b < a + span).length));
   assert.ok(most(300_000) <= 29, `${most(300_000)} calls in 5 minutes`);
   assert.ok(most(600_000) <= 54, `${most(600_000)} calls in 10 minutes`);
+});
+
+// A computer's clock can be set back by hours, for example when it is put right after a start.
+test('a clock that is set back stops neither the pace nor what a release window holds', async () => {
+  let t = 10 * 3_600_000;
+  let slept = 0;
+  const pace = createPacer({ now: () => t, sleep: async ms => { t += ms; slept += ms; } });
+  for (let i = 0; i < 4; i++) await pace();
+  t -= 3_600_000;
+  await pace();
+  assert.equal(slept, 12_000);
+  await pace({ fastUntil: t + 7 * 60_000 });
+  t -= 3_600_000;
+  slept = 0;
+  await pace();
+  assert.equal(slept, 15 * 60_000); // the most that a slow call is ever held
 });
 
 test('slow calls are never held more than 15 minutes, whatever end a fast call names', async () => {
@@ -532,11 +587,12 @@ test('listSlots tells the pacer when its fast window ends, or when its own next 
   const a = createDoorDashAdapter({ page, getTarget: target, pace: async opts => { seen.push(opts); } });
   await a.listSlots({ dates: ['2026-10-31', '2026-11-07'], partySize: 2, fastUntil: 1_000 });
   const opened = () => false;
-  await a.listSlots({ dates: ['2026-10-31'], partySize: 2, ownWindowAt: 5_000, opened });
+  const { signal } = new AbortController();
+  await a.listSlots({ dates: ['2026-10-31'], partySize: 2, ownWindowAt: 5_000, opened, signal });
   await a.listSlots({ dates: ['2026-10-31'], partySize: 2 });
   assert.deepEqual(seen, [
-    { fastUntil: 1_000, ownWindowAt: Infinity, opened: undefined }, { fastUntil: 1_000, ownWindowAt: Infinity, opened: undefined },
-    { fastUntil: 0, ownWindowAt: 5_000, opened }, { fastUntil: 0, ownWindowAt: Infinity, opened: undefined }]);
+    { fastUntil: 1_000, ownWindowAt: Infinity, opened: undefined, signal: undefined }, { fastUntil: 1_000, ownWindowAt: Infinity, opened: undefined, signal: undefined },
+    { fastUntil: 0, ownWindowAt: 5_000, opened, signal }, { fastUntil: 0, ownWindowAt: Infinity, opened: undefined, signal: undefined }]);
 });
 
 // A call can wait minutes in the pacer. When another restaurant got a 429 meanwhile, it is not sent.
@@ -551,19 +607,71 @@ test('a call that waited in the pacer is not sent while another restaurant waits
   assert.deepEqual([r.status, r.httpStatus, r.retryAfterSec, calls], ['rate_limited', 429, 61, 0]);
 });
 
-test('nor is one whose own window has opened, though it takes its turn among the fast ones', async () => {
+// The machine asks for all the party sizes of a slow check at the same time. When their restaurant's window begins, or one of them was
+// refused, those that still wait go without an answer, and it must know which dates nobody has looked at.
+test('a search that has to leave the queue keeps what it has and says which dates it did not ask for', async () => {
+  const dates = ['2026-10-26', '2026-10-27', '2026-10-28'];
+  const search = async (clock, opts) => {
+    const pace = createPacer({ now: clock.now, sleep: clock.sleep });
+    for (let i = 0; i < 3; i++) pace(); // one more goes at once, and the next at 12 s
+    const asked = [];
+    const page = fakePage({ fetch: ({ url }) => {
+      const date = new URLSearchParams(url.split('?')[1]).get('reservation.date');
+      asked.push(date);
+      return { status: 200, text: `"${link(date, '19:00')}"`, ms: 1 };
+    } });
+    const r = createDoorDashAdapter({ page, getTarget: target, pace, now: clock.now }).listSlots({ dates, partySize: 2, ...opts });
+    await clock.run();
+    const { status, slots, unasked } = await r;
+    return [status, asked, slots.map(s => s.date), unasked];
+  };
+  assert.deepEqual(await search(virtualClock(), { ownWindowAt: 5_000 }), ['ok', ['2026-10-26'], ['2026-10-26'], ['2026-10-27', '2026-10-28']]);
   const clock = virtualClock();
-  const pace = createPacer({ now: clock.now, sleep: clock.sleep });
-  for (let i = 0; i < 4; i++) pace(); // the burst is used up
-  await clock.run();
-  const cooldown = { until: 0 };
-  const calls = [];
-  const adapter = (name, answer) => createDoorDashAdapter({ page: fakePage({ fetch: () => { calls.push([name, clock.now()]); return answer; } }),
-    getTarget: target, cooldown, pace, now: clock.now });
-  const refused = adapter('fast', { status: 429, text: '', ms: 1, retryAfter: '120' }).listSlots({ dates: ['2026-10-30'], partySize: 2, fastUntil: 420_000 });
-  const waiting = adapter('slow', { status: 200, text: '{}', ms: 1 }).listSlots({ dates: ['2026-10-30', '2026-10-31'], partySize: 2, ownWindowAt: 5_000, opened: () => true });
-  await clock.run();
-  assert.deepEqual([(await refused).status, (await waiting).status, calls], ['rate_limited', 'rate_limited', [['fast', 12_000]]]);
+  const stop = new AbortController();
+  clock.sleep(15_000).then(() => stop.abort());
+  assert.deepEqual(await search(clock, { signal: stop.signal }), ['ok', ['2026-10-26', '2026-10-27'], ['2026-10-26', '2026-10-27'], ['2026-10-28']]);
+  assert.deepEqual(await search(virtualClock(), { signal: AbortSignal.abort() }), ['ok', [], [], dates]);
+  assert.deepEqual(await search(virtualClock(), {}), ['ok', dates, dates, []]);
+});
+
+test("each date's answer is handed over as soon as it is there", async () => {
+  const log = [];
+  const page = fakePage({ fetch: ({ url }) => {
+    const date = new URLSearchParams(url.split('?')[1]).get('reservation.date');
+    log.push(`asked ${date}`);
+    if (date === '2026-10-27') return { status: 500, text: '', ms: 1 };
+    return { status: 200, ms: 1, text: date === '2026-10-28' ? DASHPASS_CARD.replaceAll(ORESH, EIGHTY_SIX) : `"${link(date, '19:00')}"` };
+  } });
+  const r = await createDoorDashAdapter({ page, getTarget: target }).listSlots({ dates: ['2026-10-26', '2026-10-27', '2026-10-28'], partySize: 2,
+    onAnswer: a => log.push([a.date, a.slots.map(s => s.time), a.unread.map(u => [u.date, u.count, u.dashpass, u.times])]) });
+  // The answer that failed brought nothing.
+  assert.deepEqual(log, ['asked 2026-10-26', ['2026-10-26', ['19:00'], []], 'asked 2026-10-27', 'asked 2026-10-28', ['2026-10-28', [], [['2026-10-28', 2, 2, ['20:45', '21:00']]]]]);
+  // What it returns in the end holds all of it as before.
+  assert.deepEqual([r.status, r.slots.length, r.unread.length], ['error', 1, 1]);
+});
+
+test('searches for several party sizes at the same time load the restaurant page once, and none asks before it is there', async () => {
+  const log = [];
+  let loaded;
+  let current = 'about:blank';
+  const page = { url: () => current, title: async () => '', frames: () => [],
+    goto: u => { log.push(`goto ${u}`); return new Promise((resolve, reject) => { loaded = err => { if (err) reject(err); else { current = u; resolve(); } }; }); },
+    evaluate: async (_fn, { url }) => { log.push(`for ${new URLSearchParams(url.split('?')[1]).get('reservation.party_size')}`); return { status: 200, text: '{}', ms: 1 }; } };
+  const a = createDoorDashAdapter({ page, getTarget: target });
+  const all = () => Promise.allSettled([1, 2, 3].map(partySize => a.listSlots({ dates: ['2026-10-26'], partySize })));
+  const first = all();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(log, ['goto https://www.doordash.com/reservations/r/theeightysix']);
+  loaded(new Error('page.goto: Timeout 30000ms exceeded'));
+  assert.deepEqual((await first).map(x => x.reason?.message), Array(3).fill('page.goto: Timeout 30000ms exceeded'));
+  const second = all(); // the next check loads it afresh
+  current = log[0].slice('goto '.length); // a tab has the new address before its page is there
+  const late = a.listSlots({ dates: ['2026-10-26'], partySize: 4 });
+  await new Promise(r => setImmediate(r));
+  assert.equal(log.length, 2);
+  loaded();
+  assert.deepEqual([...await second, { value: await late }].map(x => x.value?.status), ['ok', 'ok', 'ok', 'ok']);
+  assert.deepEqual(log.slice(1).sort(), ['for 1', 'for 2', 'for 3', 'for 4', 'goto https://www.doordash.com/reservations/r/theeightysix']);
 });
 
 test('listSlots waits for the pacer before every availability call', async () => {
@@ -610,7 +718,8 @@ const REFUSED = { status: 401, text: '', ms: 1 };
 // its cookie clearing share one log; failLoads makes that many page loads time out; holdLoads() keeps page loads
 // waiting until the function it returns is called (with an error, the load fails), holdClears() likewise the cookie
 // clearing (logged when it is sent),
-// and holdCookieReads() leaves every cookie read unanswered. A failed load leaves the tab where it was, or on Chrome's
+// and holdCookieReads() leaves every cookie read unanswered. A page load ends the searches that are still out in its tab, as
+// Chrome does. A failed load leaves the tab where it was, or on Chrome's
 // error page with errorPage set. watch: the session state its restaurants share, as in the
 // bot. Cookies are read by address, as Playwright reads them.
 function fakeWindow(c, { answer = live => (live ? OK : REFUSED), lifetime = 23 * HOUR } = {}) {
@@ -645,6 +754,7 @@ function fakeWindow(c, { answer = live => (live ? OK : REFUSED), lifetime = 23 *
   // while p is set.
   w.tab = (name = 'watch', { fetchGate } = {}) => {
     let current = 'about:blank';
+    const out = new Set(); // the searches that wait for their answer: what ends each of them
     return {
       url: () => current,
       context: () => context,
@@ -658,14 +768,18 @@ function fakeWindow(c, { answer = live => (live ? OK : REFUSED), lifetime = 23 *
           throw new Error('page.goto: Timeout 30000ms exceeded');
         }
         current = u;
+        for (const end of out) end(new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation.'));
         if (!hasSession()) w.jar.push({ name: SESSION, domain: '.doordash.com', expires: (c.now() + lifetime) / 1000 });
       },
-      evaluate: async (_fn, arg) => {
-        w.log.push(`${name} fetch`);
-        const sent = answer(hasSession(), arg);
-        if (fetchGate?.p) await fetchGate.p;
-        return sent;
-      },
+      evaluate: (_fn, arg) => new Promise((resolve, reject) => {
+        out.add(reject);
+        (async () => {
+          w.log.push(`${name} fetch`);
+          const sent = answer(hasSession(), arg);
+          if (fetchGate?.p) await fetchGate.p;
+          return sent;
+        })().then(resolve, reject).finally(() => out.delete(reject));
+      }),
       title: async () => 'DoorDash',
       frames: () => [],
     };
@@ -1343,4 +1457,26 @@ test("a fast call whose window ended while it waited still goes before a waiting
   pace({ fastUntil: 5_000 }).then(() => order.push(['fast', clock.now()]));
   await clock.run();
   assert.deepEqual(order, [['fast', 12_000], ['lookup', 24_000]]);
+});
+
+// The party sizes of a check are asked for at the same time and in one tab. When one of them gets a 401, the page is loaded again for a
+// new session, and that ends the searches of the others.
+test('the searches that a new session cuts off are asked again', async () => {
+  const c = clock();
+  const loads = () => w.log.filter(x => x === 'watch goto').length;
+  const w = fakeWindow(c, { answer: (_live, { url }) => (loads() > 1 ? OK : url.includes('party_size=1') ? REFUSED : new Promise(() => {})) });
+  const a = watching(c, w);
+  const all = await within(Promise.allSettled([1, 2, 3].map(partySize => search(a, { partySize }))));
+  assert.deepEqual(all.map(x => x.value?.status ?? x.reason.message), ['ok', 'ok', 'ok']);
+  assert.deepEqual(w.log, ['watch goto', 'watch fetch', 'watch fetch', 'watch fetch', 'clear', 'watch goto', 'watch fetch', 'watch fetch', 'watch fetch']);
+});
+
+test('a search that fails without a new session fails the check, also when it is asked again', async () => {
+  const closed = () => { throw new Error('page.evaluate: Target page, context or browser has been closed'); };
+  const c = clock();
+  await assert.rejects(within(search(watching(c, fakeWindow(c, { answer: closed })))), /has been closed/);
+  let asked = 0;
+  const w = fakeWindow(c, { answer: () => { asked += 1; return asked === 1 ? REFUSED : closed(); } });
+  await assert.rejects(within(search(watching(c, w))), /has been closed/);
+  assert.equal(asked, 2);
 });

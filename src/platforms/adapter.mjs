@@ -2,7 +2,8 @@
  * The contract every platform adapter implements. Each platform is a file in this folder with the same methods, and
  * another one would be another file.
  *
- * @typedef {{ date: string, time: string, partySize: number, storeId: string, seatingId: string, url: string }} Slot
+ * @typedef {{ date: string, time: string, partySize: number, storeId: string, seatingId: string, url: string, viaButton?: true }} Slot
+ *   viaButton: the site gave no link for this table, only a button, and the url is the bot's own. Such a table is not held.
  * @typedef {{ id: string, expiresAt: Date|null, slot: Slot, raw?: object }} Hold
  * @typedef {{ chargeNowUsd: number, requireCard: boolean, seating: string, policyText: string, dashpassExclusive: boolean }} Checkout
  * @typedef {'ok'|'logged_out'|'challenge'|'blocked'|'rate_limited'|'error'} FetchStatus
@@ -25,6 +26,9 @@
  * openDays: string[], the dates that are open but whose times it could not read, which the machine tells the person after a
  * few checks. waiting: string[], those that are open and have yet to be read, which nobody hears of until then, unless that
  * takes too long.
+ * A listSlots that waits for its turns (DoorDash) is also given onAnswer({ date, slots, unread }), to call as soon as a date has
+ * answered, and signal, which aborts once nobody needs the dates that still wait. It answers with unasked: string[], the dates it
+ * never asked for, because of that or because the restaurant's own release window began. Nothing is known of those.
  * hold() may also fail with 'rate_limited' (back off) or 'error' (stop the tick).
  * A 'rate_limited' answer from either call carries retryAfterSec when the site sent Retry-After;
  * the machine never retries before it.

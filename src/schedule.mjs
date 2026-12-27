@@ -157,7 +157,7 @@ export function planTick(now, schedule, daysAhead, rand = Math.random, { allDate
     const dates = Array.from({ length: daysAhead + 1 }, (_, i) => addDays(dateStr, i));
     // Jitter never goes below the platform's floor; waking early for a fast window is fine.
     const jittered = Math.max(slowMinMin * 60_000, Math.round(schedule.slow.everyMin * 60_000 * (0.8 + rand() * 0.4)));
-    // fastInMs: a slow check held by another restaurant's window goes at the latest then.
+    // fastInMs: a slow check gives up what it has not asked for by then, so that the checks of that window can begin.
     return { mode: 'slow', window: null, dates, delayMs: Math.min(jittered, untilFastMs), fastInMs: untilFastMs };
   }
   const untilSlowMs = secondsUntil(schedule.slow.from, secOfDay) * 1000;

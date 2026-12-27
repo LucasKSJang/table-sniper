@@ -6,6 +6,7 @@ import { rankSlots } from './select.mjs';
 import { approvalMessage, handoffButtons, msg, fmtZoned } from './messages.mjs';
 import { bounded } from './bounded.mjs';
 import { zonedParts, addDays, eveningOf } from './time.mjs';
+import { createSweep } from './sweep.mjs';
 import { MAX_TIME_READS } from './platforms/resy.mjs';
 
 export const LIMITS = {
@@ -38,10 +39,10 @@ export const LIMITS = {
   // and a table someone sits on at checkout for that long is not a new table.
   linkGoneMs: 60_000,
   // A link record not looked at for this long is forgotten, so a table still open is news again, once: whether it
-  // stayed open while the bot slept, was paused, backed off or booked is unknown. A date comes round every minute
-  // on Resy, and within 45 minutes on DoorDash's slow sweep. The records outlive a restart (2026-12-20), so a
-  // restart shorter than this sends no table again, and a longer one sends each still open once. The dashboard's
-  // help line for "Alert again for the same table" calls this an hour.
+  // stayed open while the bot slept, was paused, backed off or booked is unknown. A date that only waits for its turn
+  // while the bot checks others (DoorDash) counts as looked at. The records outlive a restart (2026-12-20), so a restart
+  // shorter than this sends no table again, and a longer one sends each still open once. The dashboard's help line for
+  // "Alert again for the same table" calls this an hour.
   linkStaleMs: 60 * 60_000,
   // A Resy day whose times could not be read is linked once they stayed unknown for this many checks in a row,
   // since the next check often reads them. One message names all its party sizes, and one date is linked so at
@@ -65,6 +66,8 @@ export const LIMITS = {
 // booking, like any other confirm error.
 export const CALL_LIMIT_MS = { session: 60_000, hold: 90_000, checkout: 60_000, findConfirm: 30_000, confirm: 90_000, release: 30_000, shot: 30_000 };
 const DAY_MS = 86_400_000;
+// Of several answers in one check, the worst says how the check went.
+const WORSE = ['ok', 'error', 'logged_out', 'rate_limited', 'blocked', 'challenge'];
 const brief = s => ({ date: s.date, time: s.time, partySize: s.partySize });
 // A table for 2 and one for 4 at the same time are different tables.
 const slotKey = s => `${s.date} ${s.time} ${s.partySize}`;
@@ -93,8 +96,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   // again, 33 times in under two hours). Table or day-level link -> { seat: the seating whose link went out,
   // misses, seenAt, lookedAt (ms) }; noteMisses and forgetStale end them.
   const announced = new Map();
+  const failing = new Set(); // the dates whose last check ended in an error, so that nothing is known of them
   // The records live on disk too, through the store, so a restart sends none of them again for a table that is still
-  // open. Written whenever they change, which is at most checks, as lookedAt moves at each check that covers a link;
+  // open. Written whenever they change, which is at most checks, as lookedAt moves with every check;
   // linksWritten is the JSON last written, so a set that did not change is not written again.
   let linksWritten = null;
   let linksUnsaved = false; // the last write failed, and that was logged
@@ -153,7 +157,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   const linkedAt = new Map(); // table -> when its link last went out ahead of a hold (ms)
   const asked = new Map(); // 'date time' -> when the user was last asked about it, or a try ended (ms)
   const handoffs = new Map(); // hold id -> { slot, at, declined?, booked? } after [📱 I'll book it]; [I didn't] hides it from status, [I booked it] locks it
-  let sweep = null; // { day, next }: where a paced platform's slow sweep is (2026-10-22)
+  let sweep = createSweep(); // which dates a paced platform's slow checks read next (2026-10-22)
   // A booking (or a possible one) is held here as well as on disk, so a failed disk write can never
   // let the bot book a second table.
   let memBooked = null;
@@ -199,10 +203,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       store.writeState({ hold: null });
     }
     restoreLinks(now());
-    // A start goes on with the slow sweep where the last run left it: from the first date again, a late date would come
-    // round more than LIMITS.linkStaleMs after its last look, and its table be linked again.
-    const s = st.sweep;
-    if (s && typeof s.day === 'string' && Number.isInteger(s.next) && s.next >= 0) sweep = { day: s.day, next: s.next };
+    sweep = createSweep(st.sweep);
   }
 
   function decide(holdId, decision) {
@@ -270,6 +271,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     loginTold = null; // the login may come back and go out again unseen meanwhile
     unreadFor.clear();
     dayLinkedAt.clear();
+    sweep.restart();
     if (store.readState().nextTickAt !== null) store.writeState({ nextTickAt: null });
     return { delayMs: 60_000, phase };
   }
@@ -639,16 +641,21 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     return outcome;
   }
 
-  // After a check that answered. A link whose day the check covered (asked, wanted, its party size) and could tell
+  // After a check that answered. A link whose day the check covered (asked for, wanted, its party size) and could tell
   // about was looked at; seen (a table: in the seating linked), it starts over. Not seen in a fresh reading (Resy
   // answers from a day's last reading for up to a minute), it has missed once more, and LIMITS.linkGoneMisses misses,
   // the last at least LIMITS.linkGoneMs after it was last seen, end it. A day whose times were unknown or not asked for
   // yet, or with tables the bot could not read, tells nothing about its tables; DashPass-only tables are understood, so
   // they leave nothing unknown. With alerts again off (again false), a table linked once is not news again until its date
   // has passed, gone and back included; its misses are still counted, so once switched on, a table gone meanwhile ends at
-  // its next miss.
+  // its next miss. A date that this check left out and a later one reads (DoorDash reads a few at a time) counts as looked at, so
+  // that a long wait for its turn does not end its links. That is not so for what the person took off (a party size, a day of the
+  // week, a date), nor for a date that keeps failing. Nor is it for a table after midnight: its two dates can come in different
+  // checks, and then only time can end it.
   function noteMisses(res, dates, sizes, rules, t, again) {
     const ms = t.getTime();
+    const lastDate = addDays(zonedParts(t).dateStr, rules.daysAhead);
+    const comesUp = (date, size) => date <= lastDate && !failing.has(date) && wantsDay(date, rules) && sizes.includes(Number(size));
     const dayOf = (date, size) => `${date} ${size}`;
     const seen = new Map(); // key -> seatings seen
     const see = (key, seat = '') => seen.set(key, (seen.get(key) ?? new Set()).add(seat));
@@ -657,6 +664,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     for (const u of res.unread) see(slotKey({ ...u, time: unreadMark(u) }));
     const unsure = new Set([...res.openDays, ...res.waiting, ...res.unread.filter(u => unreadMark(u) === '?')].map(d => dayOf(d.date, d.partySize)));
     const covered = new Set(dates.filter(d => wantsDay(d, rules)).flatMap(d => sizes.map(p => dayOf(d, p))));
+    for (const u of res.unasked) covered.delete(dayOf(u.date, u.partySize));
     const fresh = new Set(res.fresh.map(f => dayOf(f.date, f.partySize)));
     for (const [key, rec] of announced) {
       const [date, time, size] = key.split(' ');
@@ -665,7 +673,10 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const evening = eveningOf({ date, time });
       const days = [...new Set([evening, date])].map(d => dayOf(d, size));
       const sees = seen.get(key)?.has(rec.seat) === true;
-      if (!days.every(d => covered.has(d)) && !(sees && evening !== date)) continue;
+      if (!days.every(d => covered.has(d)) && !(sees && evening !== date)) {
+        if (evening === date && comesUp(date, size)) rec.lookedAt = ms;
+        continue;
+      }
       if (sees) {
         Object.assign(rec, { misses: 0, seenAt: ms, lookedAt: ms });
         continue;
@@ -686,6 +697,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
     for (const key of unreadFor.keys()) if (key.slice(0, 10) < today) unreadFor.delete(key);
     for (const date of dayLinkedAt.keys()) if (date < today) dayLinkedAt.delete(date);
+    for (const date of failing) if (date < today) failing.delete(date);
   }
 
   // Each party size that answered tells, for every date it was asked about, whether the day is still without its times (one more
@@ -729,16 +741,41 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
   }
 
-  // One listSlots per party size the restaurant watches (2026-10-22). A refusal or a lost session stops
-  // the check at once; an error on one size keeps what the other sizes found. pacing, for the shared
-  // DoorDash pacer (2026-10-30): fastUntil, when a fast tick's window ends, so it goes first; ownWindowAt,
-  // when a slow tick's own next window opens, so another restaurant's window holds it no longer; opened, whether
-  // one is open that was entered since the tick began.
-  async function listEverySize(dates, sizes, rules, pacing) {
+  // One listSlots per party size the restaurant watches (2026-10-22). A refusal or a lost session stops the check at once; an error
+  // on one size keeps what the other sizes found. atOnce: the sizes are asked for at the same time, one after the other
+  // otherwise. onAnswer: see listSlots in src/platforms/adapter.mjs; what could not be read gets its party size here. pacing, for
+  // the shared DoorDash pacer (2026-10-30): fastUntil, when a fast tick's window ends, so it goes first; ownWindowAt, when a slow
+  // tick's own next window opens, so what still waits then makes way for it; opened, whether one is open that was entered since
+  // the tick began.
+  async function listEverySize(dates, sizes, rules, { atOnce, onAnswer, ...pacing }) {
+    const stop = new AbortController(); // takes what still waits for its turn out of the queue
+    const ask = async partySize => {
+      try {
+        const r = await adapter.listSlots({ dates, partySize, wantDay: d => wantsDay(d, rules), signal: stop.signal,
+          onAnswer: a => onAnswer({ ...a, unread: a.unread.map(u => ({ ...u, partySize })) }), ...pacing });
+        if (r.status !== 'ok' && r.status !== 'error') stop.abort();
+        return r;
+      } catch (err) {
+        stop.abort();
+        throw err;
+      }
+    };
+    const answers = [];
+    if (atOnce) {
+      const all = await Promise.allSettled(sizes.map(ask));
+      const failed = all.find(x => x.status === 'rejected');
+      if (failed) throw failed.reason;
+      answers.push(...all.map(x => x.value));
+    } else {
+      for (const partySize of sizes) {
+        answers.push(await ask(partySize));
+        if (stop.signal.aborted) break;
+      }
+    }
     const out = { status: 'ok', httpStatus: 200, slots: [], openDays: [], waiting: [], ms: 0, horizon: null, retryAfterSec: null, unread: [], counted: null,
-      fresh: [], answered: [] };
-    for (const partySize of sizes) {
-      const r = await adapter.listSlots({ dates, partySize, wantDay: d => wantsDay(d, rules), ...pacing });
+      fresh: [], answered: [], unasked: [] };
+    for (const [i, r] of answers.entries()) {
+      const partySize = sizes[i];
       if (r.status === 'ok') out.answered.push(partySize);
       out.ms += r.ms ?? 0;
       out.slots.push(...(r.slots ?? []));
@@ -746,12 +783,12 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (r.counted != null) out.counted = (out.counted ?? 0) + r.counted;
       for (const date of r.openDays ?? []) out.openDays.push({ date, partySize });
       for (const date of r.waiting ?? []) out.waiting.push({ date, partySize });
+      for (const date of r.unasked ?? []) out.unasked.push({ date, partySize });
       // The dates read afresh; an adapter that reads every date at every call need not say.
       for (const date of r.fresh ?? dates) out.fresh.push({ date, partySize });
       if (r.horizon) out.horizon = r.horizon;
-      if (r.status !== 'ok') {
+      if (r.status !== 'ok' && WORSE.indexOf(r.status) >= WORSE.indexOf(out.status)) {
         Object.assign(out, { status: r.status, httpStatus: r.httpStatus, retryAfterSec: r.retryAfterSec ?? null, watchTab: r.watchTab === true });
-        if (r.status !== 'error') break;
       }
     }
     return out;
@@ -901,47 +938,128 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
 
     phase = plan.mode === 'fast' ? 'watching_fast' : 'watching';
-    // A paced platform (DoorDash) sweeps a few dates per tick: a table seen early is held at once, not
-    // after every date and size went through the pacer. Between chunks the pacer sets the pace; a
-    // finished pass rests for the slow interval (2026-10-22).
-    let dates = plan.dates;
-    let delayMs = plan.delayMs;
-    // The sweep moves on, and is saved for the next start, once its chunk's listing answered: a start while a chunk is
-    // read (the pacer makes a listing wait minutes), or a listing that threw, reads that chunk again rather than leave
-    // it for a whole sweep.
+    // The switch for every restaurant, read at every check, so a change needs no restart.
+    const again = rules.alertSameTableAgain !== false;
+    forgetStale(t, again);
+    const cooling = state.holdCooldownUntil && Date.parse(state.holdCooldownUntil) > t.getTime();
+    // A platform the bot cannot hold on yet gets the same link-only alerts as a refusal cooldown.
+    const linkOnly = cooling || rules.canHold === false;
+    const isWanted = s => modeFor(s, rules).mode !== 'skip';
+    const best = (list, n = LIMITS.maxCandidates) => rankSlots(list, rules.preferredTime).slice(0, n);
+    // A link alert counts as sent only once a chat app took it, so a failed one goes out again on the next check. tried: what this
+    // check has sent, or tried to.
+    const tried = new Set();
+    const isNews = s => !announced.has(slotKey(s)) && !tried.has(slotKey(s));
+    const alertOnce = async (s, makeText, ev, link) => {
+      if (!isNews(s)) return;
+      tried.add(slotKey(s));
+      event(...ev);
+      if (await notifier.send('slotAlert', makeText(), { link })) markLinked(s);
+    };
+    // The wanted tables that are news. Those already linked are left out before the best few are taken, so a new one is linked while
+    // older ones stay open; of several seatings at one time, the first one's link goes.
+    const newTables = list => {
+      const news = new Map();
+      for (const s of list) if (isWanted(s) && isNews(s) && !news.has(slotKey(s))) news.set(slotKey(s), s);
+      return [...news.values()];
+    };
+    // Where a table may be held, links wait: a hold comes once the whole check is over, for the best table of all. The link of a table
+    // with a button is the bot's own (src/platforms/doordash.mjs), and nobody has seen one open yet. So such a table is never held:
+    // its link goes out instead, with the page of its day, and the log says so.
+    const byLink = list => (linkOnly ? list : list.filter(s => s.viaButton));
+    const slotAlert = s => {
+      const text = msg.slotAlert(s, linkFor(s));
+      return s.viaButton ? `${text}\n${msg.orItsPage(linkFor({ date: s.date, partySize: s.partySize }))}` : text;
+    };
+    let linksSent = 0;
+    const sendLinks = async list => {
+      for (const s of list) {
+        linksSent += 1;
+        await alertOnce(s, () => slotAlert(s), ['slot_alert', { slot: brief(s), ...(s.viaButton ? { viaButton: true } : {}) }], linkFor(s));
+      }
+    };
+    // DoorDash counts tables the parser could not read (the page changed): the day's link, once while it
+    // lasts, so the user books by hand instead of the bot reading it as "no tables" (2026-11-10).
+    // DashPass-only tables (2026-12-02) are understood: their times and a plain alert, no saved answer, and
+    // only if one of those times is wanted. Neither alert goes out for a day the user does not want, and each
+    // has its own link record, so one does not silence the other.
+    let notRead = null; // what the dashboard says of tables that this check could not read
+    const tellUnread = async ({ date, partySize, count, dashpass = 0, times = [], raw }) => {
+      const day = { date, time: unreadMark({ count, dashpass }), partySize };
+      if (!isNews(day) || !wantsDay(date, rules)) return;
+      const link = linkFor({ date, partySize });
+      if (day.time === '$') {
+        if (times.length && times.every(time => modeFor({ date, time, partySize }, rules).mode === 'skip')) return;
+        await alertOnce(day, () => msg.dashpassOnly(date, partySize, times, count, link), ['dashpass_only', { date, partySize, count, dashpass, times, file: null }], link);
+        return;
+      }
+      notRead = `Could not read ${count} DoorDash ${count === 1 ? 'table' : 'tables'} (${date}, for ${partySize})`;
+      const file = saveAnswer(`unread-${date}-p${partySize}`, raw);
+      await alertOnce(day, () => msg.slotsUnread(date, partySize, count, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link);
+    };
+    // A check on DoorDash waits for its turns, often for minutes, and what one of its answers brings is told while the rest still
+    // waits (2026-12-26): all of up to three new tables, and of more only the best, since the other answers may have better ones.
+    let told = Promise.resolve();
+    const tellAnswer = async ({ slots, unread }) => {
+      if (store.removed?.aborted) return;
+      const news = newTables(byLink(slots));
+      await sendLinks(best(news, news.length > LIMITS.maxCandidates ? 1 : LIMITS.maxCandidates));
+      for (const u of unread) await tellUnread(u);
+    };
+    const onAnswer = answer => {
+      told = told.then(() => tellAnswer(answer));
+      told.catch(() => {}); // it fails the check below
+    };
+
+    // A paced platform (DoorDash) reads a few dates per tick: a table seen early is held at once, not
+    // after every date and size went through the pacer (2026-10-22). Its party sizes are asked for at the same time, so that a
+    // restaurant watched for several has as many turns in the queue. A release window is asked for one after the other: with the
+    // turns to itself, the release date comes up in every other call.
     const chunked = plan.mode === 'slow' && Boolean(rules.datesPerTick);
-    if (chunked) {
-      if (!sweep || sweep.day !== plan.dates[0] || sweep.next >= plan.dates.length) sweep = { day: plan.dates[0], next: 0 };
-      dates = plan.dates.slice(sweep.next, sweep.next + rules.datesPerTick);
-      if (sweep.next + rules.datesPerTick < plan.dates.length) delayMs = 0;
-    }
+    const dates = chunked ? sweep.next(plan.dates, { perCheck: rules.datesPerTick, wants: d => wantsDay(d, rules), at: tMs }) : plan.dates;
     const sizes = rules.partySizes ?? [rules.partySize];
-    const res = await listEverySize(dates, sizes, rules, plan.mode === 'fast'
-      ? { fastUntil: t.getTime() + plan.endsInMs }
-      : { fastUntil: 0, ownWindowAt: t.getTime() + plan.fastInMs, opened: () => opensInMs() === 0 });
+    let res;
+    try {
+      res = await listEverySize(dates, sizes, rules, { atOnce: chunked, onAnswer, ...(plan.mode === 'fast'
+        ? { fastUntil: tMs + plan.endsInMs }
+        : { fastUntil: 0, ownWindowAt: tMs + plan.fastInMs, opened: () => opensInMs() === 0 }) });
+    } finally {
+      await told;
+    }
     // Removed on the dashboard meanwhile (store.mjs forgetRestaurant): its loop ends now, and nobody wants a link or a hold any
     // more. A hold would find no rules after it was made, and nothing would let it go.
     if (store.removed?.aborted) return { delayMs: 0, phase };
-    if (chunked) {
-      sweep.next += rules.datesPerTick;
-      try { store.writeState({ sweep }); } catch { /* disk trouble: a start reads this chunk again */ }
+    // Its own window began while the check still waited for turns, which it then gave up: that window's checks come at once.
+    const cutShort = res.unasked.length > 0 && (res.status === 'ok' || res.status === 'error');
+    // The sweep moves on, and is saved for the next start, once its dates answered: a start while they are read (the pacer makes a
+    // listing wait minutes), a listing that threw or one that was cut short reads them again rather than leave them for a
+    // whole sweep.
+    if (chunked && !cutShort) {
+      sweep.read({ at: now().getTime(), everyMs: plan.delayMs });
+      try { store.writeState({ sweep: sweep.position() }); } catch { /* disk trouble: a start reads these dates again */ }
+    }
+    const datesAsked = dates.filter(d => res.unasked.filter(u => u.date === d).length < sizes.length);
+    if (cutShort && !datesAsked.length) {
+      store.writeState({ lastTickAt: t.toISOString(), nextTickAt: now().toISOString() });
+      return { delayMs: 0, phase };
     }
     if (res.status === 'ok') lastOkAt = now().toISOString();
     const datesOf = days => [...new Set(days.map(d => d.date))];
     const openDates = datesOf(res.openDays);
     const waitingDates = datesOf(res.waiting);
-    store.appendObservation({ at: t.toISOString(), mode: plan.mode, dates, ...(sizes.length > 1 ? { partySizes: sizes } : {}),
+    store.appendObservation({ at: t.toISOString(), mode: plan.mode, dates: datesAsked, ...(sizes.length > 1 ? { partySizes: sizes } : {}),
       status: res.status, http: res.httpStatus, ms: res.ms, slots: res.slots.map(brief), ...(res.counted != null ? { counted: res.counted } : {}),
       ...(res.horizon ? { horizon: res.horizon } : {}), ...(openDates.length ? { openDays: openDates } : {}),
       ...(waitingDates.length ? { waiting: waitingDates } : {}) });
-    // The switch for every restaurant, read at every check, so a change needs no restart.
-    const again = rules.alertSameTableAgain !== false;
-    forgetStale(t, again);
-    if (res.status === 'ok') noteMisses(res, dates, sizes, rules, t, again);
+    if (res.status === 'error') for (const d of datesAsked) failing.add(d);
+    if (res.status === 'ok') {
+      for (const d of datesAsked) failing.delete(d);
+      noteMisses(res, dates, sizes, rules, t, again);
+    }
     saveLinks();
 
-    const wanted = res.slots.filter(s => modeFor(s, rules).mode !== 'skip');
-    const top = list => rankSlots(list, rules.preferredTime).slice(0, LIMITS.maxCandidates);
+    // The links left once the check is over: with the ones it has told, no more than the most a check tells.
+    const sendRest = (list = res.slots) => sendLinks(best(newTables(list), Math.max(0, LIMITS.maxCandidates - linksSent)));
     // The link sent ahead of a hold says who is booking, so each try sends it, but fast watching sees the
     // same table every couple of seconds: once per 10 minutes.
     const firstSighting = s => {
@@ -950,20 +1068,6 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       linkedAt.set(slotKey(s), t.getTime());
       return true;
     };
-    // A link alert counts as sent only once a chat app took it, so a failed one goes out again on the
-    // next check.
-    const alertOnce = async (s, makeText, ev, link) => {
-      if (announced.has(slotKey(s))) return;
-      event(...ev);
-      if (await notifier.send('slotAlert', makeText(), { link })) markLinked(s);
-    };
-    // Tables already linked are left out before the best few are taken, so a new one is linked while older
-    // ones stay open; of several seatings at one time, the first one's link goes.
-    const sendLinks = async list => {
-      const news = new Map();
-      for (const s of list) if (!announced.has(slotKey(s)) && !news.has(slotKey(s))) news.set(slotKey(s), s);
-      for (const s of top([...news.values()])) await alertOnce(s, () => msg.slotAlert(s, linkFor(s)), ['slot_alert', { slot: brief(s) }], linkFor(s));
-    };
     // A table read before the check ended in a 429, a block, a challenge or a lost login is not
     // dropped: its link goes out before the bot backs off.
     // Once its login is known to be out, a restaurant that only sends links learns nothing new from a watch-tab search
@@ -971,7 +1075,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // own, DoorDash's anonymous one, which never carries the account's cookies.
     const loginWall = res.status === 'logged_out' && (res.watchTab === true || (noLogin && store.readState().loggedOut === true));
     // A wall does not return, so its tables go on below, once.
-    if (res.status !== 'ok' && res.status !== 'error' && !loginWall) await sendLinks(wanted);
+    if (res.status !== 'ok' && res.status !== 'error' && !loginWall) await sendRest();
     if (res.status === 'logged_out' && !loginWall) return loggedOut(now(), 'list');
     // From when the answer came, not when the check began: paced checks can take tens of seconds, so
     // a rest counted from the start would end before the time that the site asked for (2026-10-22).
@@ -994,13 +1098,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const at = asked.get(slotKey(s));
       return at !== undefined && t.getTime() - at < LIMITS.askAgainMs;
     };
-    const cooling = state.holdCooldownUntil && Date.parse(state.holdCooldownUntil) > t.getTime();
-    // A platform the bot cannot hold on yet gets the same link-only alerts as a refusal cooldown.
-    const linkOnly = cooling || rules.canHold === false;
-    if (linkOnly) {
-      await sendLinks(wanted);
-    } else {
-      for (const s of top(wanted.filter(x => !recentlyAsked(x)))) {
+    await sendRest(byLink(res.slots));
+    if (!linkOnly) {
+      for (const s of best(res.slots.filter(x => !x.viaButton && isWanted(x) && !recentlyAsked(x)))) {
         let decision = modeFor(s, rules);
         if (decision.mode === 'auto' && othersBooked()) {
           event('auto_asks_other_booked', { slot: brief(s), ruleId: decision.ruleId });
@@ -1019,25 +1119,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
         if (outcome !== 'lost') break; // one hold per tick; a lost race tries the next candidate
       }
     }
-    // DoorDash counts tables the parser could not read (the page changed): the day's link, once while it
-    // lasts, so the user books by hand instead of the bot reading it as "no tables" (2026-11-10).
-    // DashPass-only tables (2026-12-02) are understood: their times and a plain alert, no saved answer, and
-    // only if one of those times is wanted. Neither alert goes out for a day the user does not want, and each
-    // has its own link record, so one does not silence the other.
-    for (const u of res.unread) {
-      const { date, partySize, count, dashpass = 0, times = [], raw } = u;
-      const day = { date, time: unreadMark(u), partySize };
-      if (announced.has(slotKey(day)) || !wantsDay(date, rules)) continue;
-      const link = linkFor({ date, partySize });
-      if (day.time === '$') {
-        if (times.length && times.every(time => modeFor({ date, time, partySize }, rules).mode === 'skip')) continue;
-        await alertOnce(day, () => msg.dashpassOnly(date, partySize, times, count, link), ['dashpass_only', { date, partySize, count, dashpass, times, file: null }], link);
-        continue;
-      }
-      setError(`Could not read ${count} DoorDash ${count === 1 ? 'table' : 'tables'} (${date}, for ${partySize})`);
-      const file = saveAnswer(`unread-${date}-p${partySize}`, raw);
-      await alertOnce(day, () => msg.slotsUnread(date, partySize, count, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link);
-    }
+    for (const u of res.unread) await tellUnread(u);
+    if (notRead) setError(notRead);
     countUnread(res, dates);
     await sendDayLinks([...res.openDays, ...res.waiting]);
     // A hold attempt may have hit a login wall or a challenge; then no wake-up is "expected", so the
@@ -1048,8 +1131,12 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const after = store.readState();
     const loginQuiet = !noLogin && (after.loggedOut || doubt !== null);
     const quiet = loginQuiet || (after.backoff && Date.parse(after.backoff.until) > now().getTime());
+    const endMs = now().getTime();
+    let delayMs = cutShort ? 0 : chunked ? sweep.dueIn(endMs) : plan.delayMs;
+    // Its next window's first check comes as that begins, however long this one took.
+    if (plan.mode === 'slow') delayMs = Math.max(0, Math.min(delayMs, tMs + plan.fastInMs - endMs));
     if (doubt) delayMs = Math.min(delayMs, LIMITS.recheckMs);
-    store.writeState({ lastTickAt: t.toISOString(), nextTickAt: quiet ? null : new Date(now().getTime() + delayMs).toISOString() });
+    store.writeState({ lastTickAt: t.toISOString(), nextTickAt: quiet ? null : new Date(endMs + delayMs).toISOString() });
     if (memBooked || after.booked) phase = 'booked';
     else if (phase === 'holding') phase = plan.mode === 'fast' ? 'watching_fast' : 'watching';
     return { delayMs, phase };

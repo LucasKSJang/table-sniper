@@ -23,13 +23,13 @@ const testModeOff = r => ({ ...r, testMode: false });
 const kinds = sent => sent.map(s => s.kind);
 
 // notify(kind): what a send returns (default {}: delivered; null: no chat app could deliver it).
-// linkOnly: The Eighty Six is set to links only; root is the whole rules file.
+// linkOnly: The Eighty Six is set to links only; store: wraps its store; root is the whole rules file.
 // notifier: a real notifier in place of the recording one, whose `sent` then stays empty.
 function setup({ adapterPlan = {}, rules = r => r, state = {}, clock, othersBooked, othersAutoLeft, callLimitMs, sleep, notify = () => ({}),
-  linkOnly = false, notifier: given = null } = {}) {
+  linkOnly = false, notifier: given = null, store: wrap = x => x } = {}) {
   const root = createStore(seededDir('ts-machine-'));
   if (linkOnly) setLinkOnly(root, true);
-  const store = root.forRestaurant('eightysix');
+  const store = wrap(root.forRestaurant('eightysix'));
   assert.equal(store.writeRules(rules(store.readRules()), 'dashboard').ok, true);
   store.writeState({ sessionCheckedAt: NOON.toISOString(), ...state });
   store.writeLogin({ seen: true }); // the person has been logged in there; for someone who never was, see newBot
@@ -64,6 +64,9 @@ function setupCarbone({ adapterPlan = {}, clock, over = {}, notify = () => ({}) 
   return { store, sent, adapter, machine };
 }
 
+// Rules for several party sizes, which need a slower pace in the release window.
+const forSizes = (...partySizes) => r => ({ ...r, partySize: partySizes[0], partySizes, schedule: { ...r.schedule, fastIntervalSec: { min: 50, max: 60 } } });
+
 async function until(cond) {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise(r => setTimeout(r, 5));
   assert.ok(cond(), 'condition never became true');
@@ -91,6 +94,254 @@ test('a DoorDash slow sweep checks two dates per tick, then rests for the slow i
   assert.deepEqual(delays, [0, 0, 0, 0, 0, 0, 0, 600000]); // The Eighty Six rests 10 minutes (rand 0.5)
   await machine.tick();
   assert.deepEqual(adapter.calls.filter(c => c[0] === 'listSlots').at(-1)[1].dates, ['2026-10-12', '2026-10-13']);
+});
+
+// Tables that people give up are nearly always for the same day or the next, and a pass over every date takes long, so those two come
+// back in between.
+test('today and tomorrow come round again while the later dates of a DoorDash sweep go on', async () => {
+  const c = ticking();
+  const { machine, adapter } = setup({ clock: c.clock });
+  for (let i = 0; i < 10; i++) { await machine.tick(); c.step(3 * 60_000); } // The Eighty Six is checked every 10 minutes
+  assert.deepEqual(adapter.calls.map(x => x[1].dates.map(d => Number(d.slice(8))).join('+')),
+    ['12+13', '14+15', '16+17', '18+19', '12+13', '20+21', '22+23', '24+25', '12+13', '26']);
+});
+
+// Each party size has a place of its own in the queue that every DoorDash restaurant shares, so one watched for three sizes comes
+// round as soon as the others. In a release window it has the turns to itself, and the release date comes up every other call.
+test('a slow DoorDash check asks for its party sizes at the same time, a fast one for one after the other', async () => {
+  const log = async clock => {
+    const out = [];
+    const { machine } = setup({ clock, rules: forSizes(1, 2, 3), adapterPlan: { listSlots: async ({ partySize }) => {
+      out.push(`asks ${partySize}`);
+      await new Promise(r => setImmediate(r));
+      out.push(`has ${partySize}`);
+      return found([]);
+    } } });
+    await machine.tick();
+    return out;
+  };
+  assert.deepEqual(await log(() => NOON), ['asks 1', 'asks 2', 'asks 3', 'has 1', 'has 2', 'has 3']);
+  assert.deepEqual(await log(() => new Date('2026-10-12T13:00:00Z')), ['asks 1', 'has 1', 'asks 2', 'has 2', 'asks 3', 'has 3']);
+});
+
+// ----- told as soon as an answer is there -----
+// A check on DoorDash waits for its turns, often for minutes. A table was told only when all of it was over.
+// answers: what each date brings, in order; the check then waits. finish: how many messages had gone out by then, once it is over.
+function answering(answers, { sizes = 1, ...options } = {}) {
+  const waiting = [];
+  const env = setup({ linkOnly: true, ...options, adapterPlan: { ...options.adapterPlan, listSlots: async ({ dates, partySize, onAnswer }) => {
+    const all = dates.map((date, i) => ({ date, slots: [], unread: [], ...answers(date, i, partySize) }));
+    for (const a of all) onAnswer(a);
+    await new Promise(r => waiting.push(r));
+    return { ...found(all.flatMap(a => a.slots)), unread: all.flatMap(a => a.unread) };
+  } } });
+  const check = env.machine.tick();
+  const finish = async () => {
+    await until(() => waiting.length === sizes);
+    await new Promise(r => setTimeout(r, 20));
+    const early = env.sent.length;
+    for (const go of waiting) go();
+    await check;
+    return early;
+  };
+  return { ...env, finish };
+}
+const linked = sent => sent.filter(x => x.kind === 'slotAlert').map(x => /(\d+\/\d+) (\d+:\d+ [AP]M)/.exec(x.text)?.slice(1).join(' '));
+
+test('a DoorDash table is told while the rest of its check still waits, and not again at the end', async () => {
+  const { sent, store, finish } = answering((date, i) => (i ? {} : { slots: [slot(date, '19:00')] }));
+  assert.equal(await finish(), 1);
+  assert.deepEqual(linked(sent), ['10/12 7:00 PM']);
+  assert.equal(store.readEvents().filter(e => e.kind === 'slot_alert').length, 1);
+});
+
+test('an alert that no chat app took is not tried a second time in the same check', async () => {
+  const { sent, finish } = answering((date, i) => (i ? {} : { slots: [slot(date, '19:00')] }), { notify: () => null });
+  await finish();
+  assert.deepEqual(linked(sent), ['10/12 7:00 PM']);
+});
+
+test('of an answer with up to three new tables all are told at once; of one with more the best, and the others up to three when the check is over', async () => {
+  const few = answering((date, i) => (i ? {} : { slots: ['17:00', '19:00', '21:00'].map(time => slot(date, time)) }));
+  assert.equal(await few.finish(), 3);
+  assert.deepEqual(linked(few.sent), ['10/12 7:00 PM', '10/12 5:00 PM', '10/12 9:00 PM']);
+  const many = ['17:00', '18:45', '19:30', '20:30', '21:15'];
+  const plenty = answering((date, i) => (i ? {} : { slots: many.map(time => slot(date, time)) }));
+  assert.equal(await plenty.finish(), 1);
+  assert.deepEqual(linked(plenty.sent), ['10/12 6:45 PM', '10/12 7:30 PM', '10/12 8:30 PM']);
+  // Every answer full of tables: the best of each, and no more, since a check tells no more than three beyond that.
+  const everywhere = answering(date => ({ slots: many.map(time => slot(date, time)) }), { rules: forSizes(2, 3), sizes: 2 });
+  assert.equal(await everywhere.finish(), 4);
+  assert.equal(everywhere.sent.length, 4);
+});
+
+// Whether DoorDash opens the link that the bot makes for a table with a button is not known. So the page of its day goes along, and the
+// bot does not try to hold such a table: a try that finds no booking there would say so again every half hour.
+const bar = { ...slot('2026-10-12', '19:00'), viaButton: true };
+test('a table with a button is told with its link and the page of its day, by a bot that books as well', async () => {
+  for (const linkOnly of [true, false]) {
+    const { machine, sent, adapter, store } = setup({ linkOnly, rules: testModeOff, adapterPlan: { listSlots: found([bar]), hold: holdOk('h1') } });
+    adapter.slotLink = s => (s.url ? `https://www.doordash.com${s.url}` : `https://www.doordash.com/the-page?date=${s.date}&party-size=${s.partySize}`);
+    await machine.tick();
+    assert.deepEqual([kinds(sent), adapter.calls.map(x => x[0])], [['slotAlert'], ['listSlots']]);
+    const { text, link } = sent[0];
+    assert.equal(link, `https://www.doordash.com${bar.url}`);
+    assert.ok(text.includes(link), text);
+    assert.ok(text.endsWith(`\nIf that link does not open the table, you can pick it on the restaurant's page: https://www.doordash.com/the-page?date=2026-10-12&party-size=2`), text);
+    assert.equal(store.readEvents().find(e => e.kind === 'slot_alert').viaButton, true);
+  }
+});
+
+test('beside a table with a button, a bot that books holds the best other table, also under a rule to book by itself', async () => {
+  const book = r => ({ ...testModeOff(r), rules: [{ id: 'a1', type: 'auto', dateFrom: '2026-10-12', dateTo: '2026-10-12', timeFrom: '18:00', timeTo: '22:00', maxChargeUsd: 0, note: '' }] });
+  for (const rules of [testModeOff, book]) {
+    const { machine, sent, adapter } = setup({ rules, adapterPlan: { listSlots: found([bar, slot('2026-10-12', '21:15')]), hold: { ok: false, reason: 'gone' } } });
+    await machine.tick();
+    assert.deepEqual(adapter.calls.filter(x => x[0] === 'hold').map(x => x[1].time), ['21:15']);
+    assert.deepEqual(kinds(sent).slice(0, 2), ['slotAlert', 'slotFound']);
+  }
+});
+
+test('DashPass-only tables and tables that could not be read are told at once too', async () => {
+  const { sent, finish } = answering((date, i) => ({ unread: [i ? { date, count: 1, dashpass: 0, times: [], raw: '{}' } : { date, count: 2, dashpass: 2, times: ['19:00', '19:15'] }] }));
+  assert.equal(await finish(), 2);
+  assert.deepEqual(sent.map(x => /DashPass members only|could not read it/.exec(x.text)?.[0]), ['DashPass members only', 'could not read it']);
+});
+
+test('an unwanted table is not told, early or late', async () => {
+  const exclude = r => ({ ...r, rules: [{ id: 'x1', type: 'exclude', dateFrom: '2026-10-12', dateTo: '2026-10-12', timeFrom: '18:00', timeTo: '20:00', note: '' }] });
+  const { sent, finish } = answering((date, i) => (i ? {} : { slots: [slot(date, '19:00')], unread: [{ date, count: 1, dashpass: 1, times: ['19:00'] }] }), { rules: exclude });
+  assert.equal(await finish(), 0);
+  assert.deepEqual(sent, []);
+});
+
+test('a restaurant that may hold still holds when its check is over; after a refused hold, it tells at once', async () => {
+  const table = (date, i) => (i ? {} : { slots: [slot(date, '19:00')] });
+  const holds = answering(table, { linkOnly: false, rules: testModeOff, adapterPlan: { hold: { ok: false, reason: 'gone' } } });
+  assert.equal(await holds.finish(), 0);
+  assert.deepEqual(holds.adapter.calls.map(x => x[0]), ['listSlots', 'hold']);
+  const atTheBar = answering((_date, i) => (i ? {} : { slots: [bar] }), { linkOnly: false, rules: testModeOff }); // one it does not hold
+  assert.equal(await atTheBar.finish(), 1);
+  assert.deepEqual(kinds(atTheBar.sent), ['slotAlert']);
+  const cooling = answering(table, { linkOnly: false, state: { holdCooldownUntil: '2026-10-12T17:00:00.000Z' } });
+  assert.equal(await cooling.finish(), 1);
+  assert.deepEqual(kinds(cooling.sent), ['slotAlert']);
+});
+
+test('of a restaurant that was removed while its check waits nothing is told', async () => {
+  let removed = false;
+  const { sent, finish } = answering((date, i) => { removed = true; return i ? {} : { slots: [slot(date, '19:00')] }; },
+    { store: x => ({ ...x, get removed() { return { aborted: removed }; } }) });
+  assert.equal(await finish(), 0);
+  assert.deepEqual(sent, []);
+});
+
+// ----- a check that is cut short -----
+test('a refusal for one party size takes the others out of the queue, and stands above an error', async () => {
+  for (const first of ['error', 'ok']) {
+    const seen = [];
+    const { machine, store } = setup({ linkOnly: true, rules: forSizes(1, 2, 3), adapterPlan: { listSlots: async ({ partySize, dates, signal }) => {
+      if (partySize === 1) return { ...found([]), status: first, httpStatus: first === 'ok' ? 200 : 500 };
+      if (partySize === 2) return { ...found([]), status: 'rate_limited', httpStatus: 429, retryAfterSec: 90 };
+      await new Promise(r => signal.addEventListener('abort', r, { once: true })); // it still waits for its turn
+      seen.push(partySize);
+      return { ...found([]), unasked: dates };
+    } } });
+    assert.equal((await machine.tick()).phase, 'backoff');
+    assert.deepEqual([seen, store.readState().backoff.reason], [[3], 'rate_limited'], first);
+    // As before, a refused check is not read again first: its dates have to wait for their next turn.
+    assert.deepEqual(store.readObservations().map(o => [o.status, o.dates]), [['rate_limited', ['2026-10-12', '2026-10-13']]]);
+  }
+});
+
+test('a party size whose search throws takes the others out of the queue, and the check fails as before', async () => {
+  let left = 0;
+  const { machine, sent, store } = setup({ linkOnly: true, rules: forSizes(1, 2, 3), adapterPlan: { listSlots: async ({ partySize, dates, signal, onAnswer }) => {
+    if (partySize === 1) onAnswer({ date: dates[0], slots: [slot(dates[0], '19:00')], unread: [] });
+    if (partySize === 2) throw new Error('page.evaluate: Target page, context or browser has been closed');
+    if (!signal.aborted) await new Promise(r => signal.addEventListener('abort', r, { once: true }));
+    left += 1;
+    return { ...found([]), unasked: dates };
+  } } });
+  await assert.rejects(machine.tick(), /has been closed/);
+  assert.deepEqual([left, linked(sent), store.readObservations().length], [2, ['10/12 7:00 PM'], 0]);
+});
+
+// The slow check that still waits when the restaurant's own window begins leaves the queue (createPacer).
+test("a slow check cut short by the restaurant's own window makes way at once, keeps what it has read, and its dates come again later", async () => {
+  const utc = time => new Date(`2026-10-12T${time}Z`); // four hours ahead of New York
+  let at;
+  let begins = null; // when the window begins that the next slow check meets
+  let left; // how many of its dates have not had their turn then
+  const { machine, adapter, store, sent } = setup({ linkOnly: true, clock: () => at, state: { backoff: { until: '2026-10-12T12:00:00.000Z', reason: 'blocked', step: 2 } },
+    adapterPlan: { listSlots: async ({ dates }) => {
+      if (!begins) return found([]);
+      at = begins;
+      begins = null;
+      const read = dates.slice(0, dates.length - left);
+      return { ...found(read.map(d => slot(d, '21:00'))), unasked: dates.slice(read.length) };
+    } } });
+  const check = time => { at = utc(time); return machine.tick(); };
+  // Not one date had its turn: there is nothing to log, and nothing is known of how DoorDash answers.
+  [begins, left] = [utc('12:58:00'), 2];
+  assert.deepEqual(await check('12:57:30'), { delayMs: 0, phase: 'watching' });
+  assert.deepEqual([store.readObservations(), machine.status().lastOkAt, store.readState().nextTickAt, store.readState().backoff.step], [[], null, '2026-10-12T12:58:00.000Z', 2]);
+  assert.equal((await check('12:58:00')).phase, 'watching_fast');
+  await check('13:05:00');
+  // One had: what it brought counts.
+  [begins, left] = [utc('20:58:00'), 1];
+  assert.deepEqual(await check('20:57:30'), { delayMs: 0, phase: 'watching' });
+  assert.deepEqual([store.readObservations().at(-1).dates, linked(sent)], [['2026-10-14'], ['10/14 9:00 PM']]);
+  for (const time of ['20:58:00', '21:05:00', '21:06:00']) await check(time);
+  assert.deepEqual(adapter.calls.filter(x => x[0] === 'listSlots').map(x => x[1].dates.map(d => Number(d.slice(8))).join('+')),
+    ['12+13', '12+26', '12+13', '14+15', '12+26', '12+13', '14+15']);
+});
+
+test('a table is not counted as gone by a check that never asked for its date', async () => {
+  const c = ticking();
+  const days = ['2026-10-12', '2026-10-13'];
+  const full = { ...found([slot(days[1], '19:00')]) };
+  const cut = { ...found([]), unasked: [days[1]] };
+  const { machine, sent } = setup({ linkOnly: true, clock: c.clock, adapterPlan: { listSlots: ({ dates }) => (dates[0] !== days[0] ? found([]) : c.n++ % 3 ? cut : full) } });
+  c.n = 0;
+  for (let i = 0; i < 12; i++) { await machine.tick(); c.step(5 * 60_000); }
+  assert.equal(linked(sent).length, 1);
+});
+
+// The rest after a slow check was counted from its end, up to the window as it was far away at its start. A check on DoorDash can take
+// minutes, one on Resy 20 s, and the window's first check came that much later.
+test("the rest after a slow check ends when the restaurant's own window begins, however long the check took", async () => {
+  const rest = async (make, from, takes, more) => {
+    let at = new Date(from);
+    const { machine } = make({ clock: () => at, ...more, adapterPlan: { listSlots: async () => { at = new Date(at.getTime() + takes); return found([]); } } });
+    return (await machine.tick()).delayMs;
+  };
+  const twoMinutes = 2 * 60_000;
+  assert.equal(await rest(setup, '2026-10-12T20:55:00Z', twoMinutes, { rules: r => ({ ...r, daysAhead: 1 }) }), 60_000); // it is 16:57 then
+  // With only Saturday wanted, today and tomorrow have no turns of their own, and the pass rests.
+  const saturday = r => ({ ...r, daysAhead: 1, wants: [{ days: ['sat'], timeFrom: '18:00', timeTo: '20:00' }] });
+  assert.equal(await rest(setup, '2026-10-12T20:55:00Z', twoMinutes, { rules: saturday }), 60_000);
+  assert.equal(await rest(setup, '2026-10-12T20:57:00Z', twoMinutes, { rules: saturday }), 0); // 16:59, a minute into the window
+  assert.equal(await rest(setupCarbone, '2026-10-12T15:49:30Z', 20_000), 10_000); // Resy, at 11:49:50 with a window from 11:50
+});
+
+// Such a window is not in the schedule that the check began with.
+test('after a check that a newly entered window cut short the next one comes at once', async () => {
+  const c = ticking();
+  const { machine } = setup({ clock: c.clock, rules: r => ({ ...r, daysAhead: 1 }), adapterPlan: { listSlots: [found([]), { ...found([]), unasked: ['2026-10-13'] }] } });
+  assert.equal((await machine.tick()).delayMs, 10 * 60_000);
+  c.step(5 * 60_000); // before its time, as when the login is read once more
+  assert.equal((await machine.tick()).delayMs, 0);
+});
+
+test('switched off and on again, a DoorDash restaurant looks at today and tomorrow first, and its sweep goes on where it was', async () => {
+  const c = ticking();
+  const { machine, adapter } = setup({ clock: c.clock });
+  for (let i = 0; i < 3; i++) { await machine.tick(); c.step(60_000); }
+  machine.off();
+  await machine.tick();
+  await machine.tick();
+  assert.deepEqual(adapter.calls.map(x => x[1].dates[0].slice(8)), ['12', '14', '16', '12', '18']);
 });
 
 // 2026-10-30: the shared DoorDash pacer lets fast checks go first and holds slow ones until the window ends.
@@ -2165,7 +2416,7 @@ test("an [I didn't] tapped by mistake can still be followed by [I booked it], an
 
 // One restaurant watching tables for 2 and for 4. Two sizes double the fast calls, so the fast
 // interval is 25-30 s.
-const twoSizes = r => ({ ...r, testMode: false, partySizes: [2, 4], schedule: { ...r.schedule, fastIntervalSec: { min: 25, max: 30 } } });
+const twoSizes = r => ({ ...forSizes(2, 4)(r), testMode: false });
 const forFour = s => ({ ...s, partySize: 4 });
 
 test('a restaurant watching for 2 and for 4 people checks both and holds what it finds for either', async () => {
@@ -2437,7 +2688,7 @@ test('a table still open after more than an hour unwatched is linked again, once
   const c = ticking();
   const { machine, sent } = setupCarbone({ over: linkOnly, clock: c.clock, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]) } });
   await machine.tick();
-  c.step(2 * 3_600_000); // the computer slept
+  c.step(61 * 60_000); // the computer slept
   await machine.tick();
   c.step(60_000);
   await machine.tick();
@@ -2448,7 +2699,7 @@ test('a table still open after a shorter gap in watching is not linked again', a
   const c = ticking();
   const { machine, sent } = setupCarbone({ over: linkOnly, clock: c.clock, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]) } });
   await machine.tick();
-  c.step(50 * 60_000);
+  c.step(59 * 60_000);
   await machine.tick();
   assert.equal(linksFor(sent, '19:00'), 1);
 });
@@ -2730,7 +2981,7 @@ test('with alerts again off, a table still open after more than an hour unwatche
   const { start, sent } = restartable({ again: false, clock: c.clock, listSlots: found([cslot('2026-10-21', '19:00')]) });
   const m = start();
   await m.tick();
-  c.step(2 * 3_600_000); // asleep, paused or backed off
+  c.step(5 * 3_600_000); // asleep, paused or backed off
   await m.tick();
   c.step(60_000);
   await m.tick();
@@ -2817,19 +3068,104 @@ test('after a restart a day of unknown times already linked is not linked again'
   assert.deepEqual(kinds(sent), ['slotAlert']);
 });
 
-// A start once began DoorDash's slow sweep at the first date again, so a table on a late date came round more than
-// an hour after its last look, was forgotten as not looked at, and was linked again though it stayed open. The sweep
-// goes on where it was.
+// ----- a date that waits for its turn -----
+// On DoorDash a later date waits for its turn while the bot looks at other dates, with many restaurants on for two hours and more. That
+// is no time without checks, and the bot looks at it again soon enough.
+test('a table on a DoorDash date that waited more than an hour for its turn is not linked again', async () => {
+  const c = ticking();
+  const s = slot('2026-10-20', '19:00');
+  const looks = [];
+  const { start, sent } = restartable({ id: 'eightysix', clock: c.clock, listSlots: ({ dates }) => {
+    if (!dates.includes(s.date)) return found([]);
+    looks.push(c.clock().getTime());
+    return found([s]);
+  } });
+  const m = start();
+  for (let i = 0; i < 24; i++) { await m.tick(); c.step(10 * 60_000); }
+  assert.deepEqual(looks.slice(1).map((at, i) => (at - looks[i]) / 60_000), [140]);
+  assert.equal(linksFor(sent, '19:00'), 1);
+});
+
+// What the person takes off nobody looks at any more. When it comes back later, whether its table stayed open is unknown.
+test('a table whose party size, day or date was off for more than an hour is linked again', async () => {
+  for (const [what, off] of Object.entries({ 'its party size': { partySize: 3, partySizes: [3] },
+    'its day': { wants: [{ days: ['fri'], timeFrom: '18:00', timeTo: '20:00' }] }, 'its date': { daysAhead: 1 } })) {
+    const c = ticking();
+    const s = slot('2026-10-14', '19:00');
+    const { start, sent, store } = restartable({ id: 'eightysix', clock: c.clock,
+      listSlots: ({ dates, partySize }) => found(dates.includes(s.date) && partySize === s.partySize ? [s] : []) });
+    const both = forSizes(2, 3)(store.readRules());
+    const checks = async (rules, minutes) => {
+      assert.equal(store.writeRules(rules, 'dashboard').ok, true);
+      for (let i = 0; i < minutes / 5; i++) { await m.tick(); c.step(5 * 60_000); }
+    };
+    const m = start();
+    await checks(both, 10);
+    await checks({ ...both, ...off }, 55);
+    await checks(both, 75);
+    assert.equal(linksFor(sent, '19:00'), 1, `${what} was off for less than an hour`);
+    await checks({ ...both, ...off }, 65);
+    await checks(both, 75);
+    assert.equal(linksFor(sent, '19:00'), 2, `${what} was off for more than an hour`);
+  }
+});
+
+// DoorDash can fail for one date and party size again and again. Then nothing is known of that date, however well the other checks go. A
+// check that DoorDash refused is another matter: the bot rests, and looks at its dates when their turn comes again.
+test('a table that comes back on a DoorDash date that keeps failing is linked again, and one still open after a refusal is not', async () => {
+  const run = async (answer, isOpen) => {
+    const c = ticking();
+    const s = slot('2026-10-14', '19:00');
+    const looks = [];
+    const { start, sent, store } = restartable({ id: 'eightysix', clock: c.clock, listSlots: ({ dates, partySize }) => {
+      if (!dates.includes(s.date)) return found([]);
+      if (partySize === 3) return { ...found([]), ...answer(looks.length) };
+      looks.push(c.clock().getTime());
+      return found(isOpen(looks.length) ? [s] : []);
+    } });
+    assert.equal(store.writeRules(forSizes(2, 3)(store.readRules()), 'dashboard').ok, true);
+    const m = start();
+    while (looks.length < 3) { await m.tick(); c.step(5 * 60_000); }
+    assert.ok(looks[2] - looks[1] > 60 * 60_000);
+    return linksFor(sent, '19:00');
+  };
+  const failed = { status: 'error', httpStatus: 500 };
+  assert.equal(await run(() => failed, look => look !== 2), 2);
+  assert.equal(await run(look => (look === 1 ? failed : {}), () => true), 2); // once more after the one that failed, and then no more
+  assert.equal(await run(look => (look === 2 ? { status: 'rate_limited', httpStatus: 429, retryAfterSec: 60 } : {}), () => true), 1);
+});
+
+// A table after midnight can stand under its evening or under its own date. When no check reads the two together, none can say that it is gone.
+test('a table after midnight whose two dates come in different DoorDash checks is linked again after an hour without it', async () => {
+  const c = ticking();
+  const s = slot('2026-10-16', '00:30');
+  let open = true;
+  const read = [];
+  const { start, sent } = restartable({ id: 'eightysix', over: { ...linkOnly, wants: [] }, clock: c.clock, listSlots: ({ dates }) => {
+    read.push(dates.map(d => Number(d.slice(8))).join('+'));
+    return found(open && dates.includes('2026-10-15') ? [s] : []);
+  } });
+  const m = start();
+  for (let i = 0; i < 30; i++) {
+    open = i < 2 || i > 20;
+    await m.tick();
+    c.step(5 * 60_000);
+  }
+  assert.ok(read.includes('14+15') && read.includes('16+17'), read.join(' '));
+  assert.equal(linksFor(sent, '00:30'), 2);
+});
+
+// The bot can also start again while such a date waits.
 test('after a short restart a table late in a DoorDash sweep is not linked again', async () => {
   const c = ticking();
-  const s = slot('2026-10-26', '19:00'); // the last of the 15 dates: the eighth check of each sweep reads it
+  const s = slot('2026-10-26', '19:00'); // the last of the 15 dates
   const { start, sent } = restartable({ id: 'eightysix', clock: c.clock,
     listSlots: ({ dates }) => found(dates.includes(s.date) ? [s] : []) });
   let m = start();
-  for (let i = 0; i < 24; i++) {
-    if (i === 13) { c.step(30_000); m = start(); } // 14:05, half an hour after the table was last looked for
+  for (let i = 0; i < 46; i++) { // to 16:50, a check every 5 minutes: that date is read every 70
+    if (i === 27) { c.step(30_000); m = start(); } // 15:15, shortly before its next turn
     await m.tick();
-    c.step(5 * 60_000); // a check every 5 minutes, so a sweep takes 40
+    c.step(5 * 60_000);
   }
   assert.equal(linksFor(sent, '19:00'), 1);
 });
@@ -2879,8 +3215,8 @@ test('a table after midnight that was gone is news again when it comes back', as
     assert.equal(await run('2026-10-21', [true, false, false, true], { openDays: [day] }), 1, `the times of ${day} are unknown`);
   }
   // On the last evening its own date is not read, so only time tells: an hour without it.
-  assert.equal(await run('2026-11-13', [true, ...Array(62).fill(false), true]), 2);
-  assert.equal(await run('2026-11-13', [true, ...Array(30).fill(false), true]), 1);
+  assert.equal(await run('2026-11-13', [true, ...Array(61).fill(false), true]), 2);
+  assert.equal(await run('2026-11-13', [true, ...Array(58).fill(false), true]), 1);
 });
 
 // What a start restores is used as it was saved, and the saving never fails a check.
@@ -2958,42 +3294,27 @@ test('with alerts again off a table away still counts its misses, so once they a
   assert.equal(linksFor(sent, '19:00'), 2);
 });
 
-// The position saved is that of the chunk being read, and the sweep moves on once its listing has answered. A start
-// during a listing (DoorDash's pacer makes one wait minutes) or a listing that threw (the first check after a start may
-// time out loading the page) would otherwise leave that chunk unread for a whole sweep. A sweep takes up to 31 minutes
-// (2026-12-20), so two are an hour, and a table still open there would be linked again.
-test('a restart while a DoorDash chunk is being read reads that chunk first', async () => {
+// The position moves on, and is saved, once a listing has answered. A start during a listing (DoorDash's pacer makes one wait
+// minutes) or a listing that threw (the first check after a start may time out loading the page) would otherwise leave
+// those dates unread for a whole pass.
+test('later dates that were being read at a restart, or whose listing threw, are read before the pass goes on', async () => {
   const c = ticking();
-  const s = slot('2026-10-18', '19:00'); // the fourth chunk: read at 13:15 and 13:55
-  let hang = false;
-  const { start, sent } = restartable({ id: 'eightysix', clock: c.clock,
-    listSlots: ({ dates }) => (hang ? new Promise(() => {}) : found(dates.includes(s.date) ? [s] : [])) });
+  const asked = [];
+  let answer = () => found([]);
+  const { start } = restartable({ id: 'eightysix', clock: c.clock, listSlots: ({ dates }) => { asked.push(dates.map(d => Number(d.slice(8))).join('+')); return answer(); } });
   let m = start();
-  for (let i = 0; i < 11; i++) { await m.tick(); c.step(5 * 60_000); } // a check every 5 minutes; linked at 13:15
-  hang = true;
-  m.tick(); // 13:55: the process ends while 10/18-10/19 is being read
-  hang = false;
-  c.step(60_000);
-  m = start(); // 13:56
-  for (let i = 0; i < 12; i++) { await m.tick(); c.step(5 * 60_000); }
-  assert.equal(linksFor(sent, '19:00'), 1);
-});
-
-test('a DoorDash chunk whose listing threw is read again at the next check', async () => {
-  const c = ticking();
-  const s = slot('2026-10-12', '19:00'); // the first chunk
-  let fail = false;
-  const { start, sent } = restartable({ id: 'eightysix', clock: c.clock, listSlots: ({ dates }) => {
-    if (fail) { fail = false; throw new Error('page.goto: Timeout 30000ms exceeded'); }
-    return found(dates.includes(s.date) ? [s] : []);
-  } });
-  let m = start();
-  for (let i = 0; i < 8; i++) { await m.tick(); c.step(5 * 60_000); } // one sweep, 13:00-13:35: linked at 13:00
-  m = start(); // 13:40, between sweeps
-  fail = true;
-  await assert.rejects(m.tick()); // the first check after the start times out
-  for (let i = 0; i < 16; i++) { c.step(5 * 60_000); await m.tick(); }
-  assert.equal(linksFor(sent, '19:00'), 1);
+  const check = async () => { await m.tick(); c.step(60_000); };
+  for (let i = 0; i < 3; i++) await check();
+  answer = () => new Promise(() => {});
+  m.tick(); // the process ends while 10/18 and 10/19 are being read
+  answer = () => found([]);
+  m = start();
+  await check(); // a start looks at today and tomorrow first
+  answer = () => { throw new Error('page.goto: Timeout 30000ms exceeded'); };
+  await assert.rejects(m.tick());
+  answer = () => found([]);
+  for (let i = 0; i < 2; i++) await check();
+  assert.deepEqual(asked, ['12+13', '14+15', '16+17', '18+19', '12+13', '18+19', '18+19', '20+21']);
 });
 
 // Saving where the sweep is never stops a check.

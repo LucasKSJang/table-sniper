@@ -114,21 +114,35 @@ export function normalize(text) {
 
 const LINK_RE = /\/dineout\/reservation\/checkout\?[A-Za-z0-9_%=&.\-]+/g;
 
+// The button of a bar seat carries no link (seen on 2026-12-22): it opens a window with the seat's details. It names all that the
+// links of other tables name, so the bot makes the same link for it. Whether DoorDash opens that one is not known.
+const BUTTON_RE = /show\.reservation_booking_details\W{1,20}content\W{1,20}([^{}]{0,1000})/g;
+function buttonLink(fields) {
+  const read = name => new RegExp(`(?<![a-z_])${name}[^\\w.-]{1,20}(?!null\\b)([\\w.-][\\w.:-]*)`).exec(fields)?.[1] ?? '';
+  return `/dineout/reservation/checkout?${new URLSearchParams({ reservation_store_id: read('reservation_store_id'), date: read('date'), time: read('time'),
+    party_size: Number(read('party_size')), seating_id: read('seating_id'), source: 'merchant_details' })}`;
+}
+
 // date: the one that was asked for. Known: in every answer seen so far, several hundred tables with the latest at 22:15, each table
 // had the date that was asked for. Not known: what DoorDash does after midnight. A late table may stand under the evening before with
 // the next day's date, so it is taken as well (eveningOf), and no other date is.
 export function extractSlots(text, { storeId, partySize, date }) {
   const found = new Map();
-  for (const [url] of normalize(text).matchAll(LINK_RE)) {
+  const page = normalize(text);
+  const links = Array.from(page.matchAll(LINK_RE), ([url]) => ({ url }));
+  const buttons = Array.from(page.matchAll(BUTTON_RE), ([, fields]) => ({ url: buttonLink(fields), viaButton: true }));
+  for (const { url, ...made } of [...links, ...buttons]) {
     const q = new URLSearchParams(url.slice(url.indexOf('?') + 1));
     const slot = {
       storeId: q.get('reservation_store_id'), date: q.get('date'), time: q.get('time'),
-      partySize: Number(q.get('party_size')), seatingId: q.get('seating_id') ?? '', url,
+      partySize: Number(q.get('party_size')), seatingId: q.get('seating_id') ?? '', url, ...made,
     };
-    if (!isDate(slot.date) || !isTime(slot.time)) continue; // a link that makes no sense, beside good ones
+    // One that makes no sense, beside good ones.
+    if (!isDate(slot.date) || !isTime(slot.time) || (slot.viaButton && !slot.seatingId)) continue;
     if (slot.storeId !== storeId || slot.partySize !== partySize) continue; // sister venues share the page
     if (slot.date !== date && eveningOf(slot) !== date) continue;
-    found.set(`${slot.date} ${slot.time} ${slot.seatingId}`, slot);
+    const key = `${slot.date} ${slot.time} ${slot.seatingId}`;
+    if (!found.has(key)) found.set(key, slot); // DoorDash's own link goes before the bot's
   }
   return [...found.values()];
 }
@@ -220,47 +234,57 @@ export function parseCheckout(json) {
 // together, a pace well inside what the site answers (2026-10-22).
 // A call from a fast window names the window's end (fastUntil): it goes before waiting slow calls, and slow calls wait until
 // that end, at most maxHoldMs. With first come, first served, the release checks of one restaurant got half the pace next to
-// the slow sweep of another (2026-10-30). A held slow call naps in steps of holdStepMs, so a fast call arriving meanwhile
-// waits at most that long. A slow call that names ownWindowAt (its own restaurant's next window) is held no later than that,
-// so overlapping windows cannot cost a restaurant its own fast checks, and from then on it takes its turn among the fast
-// calls. With the same release at two restaurants it waited behind each new fast call of the other one, for its whole window
-// (2026-12-22). opened says the same of a window that is entered while the call waits. While no fast call waits, calls go in
-// the order they came. A call with a signal that aborts, before its turn or while it waits for it, rejects with the signal's
-// reason and leaves the queue without taking a turn, so the calls behind it keep theirs: a restaurant lookup whose caller gave
-// up (src/lookup.mjs).
+// the slow sweep of another (2026-10-30). While no fast call waits, calls go in the order they came.
+// A slow call that names ownWindowAt, when its own restaurant's next window begins, leaves the queue then if it still waits, and
+// rejects, so that the restaurant goes on to the window's fast checks. While it stayed, and the rest of its check came first as
+// well, the first fast check began about a minute into the window, and at worst three, which is after the release itself
+// (December 2026). opened says the same of a window that is entered while the call waits, so it is asked again at each turn,
+// and every holdStepMs while the call is held. It reads the rules, and the calls of one check share it, so it is asked once
+// for all of them.
+// A call with a signal that aborts, before its turn or while it waits for it, rejects with the signal's reason and leaves the
+// queue without taking a turn, so the calls behind it keep theirs: a restaurant lookup whose caller gave up (src/lookup.mjs),
+// or the other party sizes of a check that was refused (src/machine.mjs).
 // A call that names first (a restaurant lookup, src/lookup.mjs) goes before waiting slow calls but after fast ones, and waits
 // out a fast window's hold like a slow call. The slow checks ask every party size for every date and keep the pacer full, so a
 // lookup queued behind them took about 90 s (2026-12-21), past the 55 s Claude Desktop's add_restaurant waits. The pace stays
 // the same.
+const OWN_WINDOW = "the restaurant's own release window has begun";
 export function createPacer({ perMin = 5, burst = 4, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)),
-  maxHoldMs = 15 * 60_000, holdStepMs = 250 } = {}) {
+  maxHoldMs = 15 * 60_000, holdStepMs = 1_000 } = {}) {
   const gapMs = 60_000 / perMin;
   let tokens = burst;
   let last = now();
   let holdUntil = 0;
   let pumping = false;
   const waiting = [];
+  let wake = () => {};
+  // A call that comes meanwhile ends the nap: its own window may begin before the next turn.
+  const nap = ms => Promise.race([sleep(ms), new Promise(r => { wake = r; })]);
   async function pump() {
     pumping = true;
     try {
       while (waiting.length) {
         const t = now();
-        tokens = Math.min(burst, tokens + (t - last) / gapMs);
+        // A clock that was set back takes no turns away, and no hold lasts longer for it.
+        tokens = Math.min(burst, tokens + Math.max(0, t - last) / gapMs);
         last = t;
-        const hasBegun = w => t >= w.ownWindowAt || w.opened();
-        let next = waiting.some(w => w.fast) ? waiting.findIndex(w => w.fast || hasBegun(w)) : -1;
-        if (next < 0 && t >= holdUntil) next = waiting.findIndex(w => w.first);
-        if (next < 0) next = waiting.findIndex(w => t >= holdUntil || hasBegun(w));
+        holdUntil = Math.min(holdUntil, t + maxHoldMs);
+        const entered = new Set([...new Set(waiting.map(w => w.opened))].filter(opened => opened()));
+        for (const w of waiting.filter(w => t >= w.ownWindowAt || entered.has(w.opened))) w.leave(new Error(OWN_WINDOW));
+        if (!waiting.length) break;
+        const untilOwnWindow = Math.min(...waiting.map(w => w.ownWindowAt)) - t;
+        let next = waiting.findIndex(w => w.fast);
+        if (next < 0 && t >= holdUntil) next = Math.max(0, waiting.findIndex(w => w.first));
         if (next < 0) {
-          await sleep(Math.min(holdStepMs, holdUntil - t));
+          await nap(Math.min(holdStepMs, holdUntil - t, untilOwnWindow));
           continue;
         }
         if (tokens < 1) {
-          await sleep(Math.ceil((1 - tokens) * gapMs));
+          await nap(Math.min(Math.ceil((1 - tokens) * gapMs), untilOwnWindow));
           continue;
         }
         tokens -= 1;
-        waiting.splice(next, 1)[0].resolve();
+        waiting[next].go();
       }
     } finally {
       pumping = false;
@@ -273,21 +297,19 @@ export function createPacer({ perMin = 5, burst = 4, now = () => Date.now(), sle
         return;
       }
       if (fastUntil) holdUntil = Math.max(holdUntil, Math.min(fastUntil, now() + maxHoldMs));
-      const waiter = { fast: Boolean(fastUntil), first: Boolean(first), ownWindowAt, opened, resolve };
-      if (signal) {
-        const leave = () => {
-          const i = waiting.indexOf(waiter);
-          if (i >= 0) waiting.splice(i, 1);
-          reject(signal.reason);
-        };
-        signal.addEventListener('abort', leave, { once: true });
-        waiter.resolve = () => {
-          signal.removeEventListener('abort', leave);
-          resolve();
-        };
-      }
+      const waiter = { fast: Boolean(fastUntil), first: Boolean(first), ownWindowAt, opened };
+      const out = settle => {
+        signal?.removeEventListener('abort', aborted);
+        waiting.splice(waiting.indexOf(waiter), 1);
+        settle();
+      };
+      const aborted = () => waiter.leave(signal.reason);
+      waiter.go = () => out(resolve);
+      waiter.leave = why => out(() => reject(why));
+      signal?.addEventListener('abort', aborted, { once: true });
       waiting.push(waiter);
-      if (!pumping) pump();
+      if (pumping) wake();
+      else pump();
     });
   };
 }
@@ -405,6 +427,14 @@ export function createDoorDashAdapter({ page, watchPage = page, getTarget, log =
       .finally(() => { watch.renewing = null; });
     return watch.renewing;
   };
+  // The tab's first page. The searches for the party sizes of one check come at the same time, and they share one load.
+  let loading = null;
+  const load = () => {
+    loading ??= watchPage.goto(home(), { waitUntil: 'domcontentloaded' })
+      .then(() => { watch.loaded = true; })
+      .finally(() => { loading = null; });
+    return loading;
+  };
 
   return {
     targetUrl: home,
@@ -412,17 +442,18 @@ export function createDoorDashAdapter({ page, watchPage = page, getTarget, log =
     slotLink: slot => (slot.url ? ORIGIN + slot.url : `${home()}?party-size=${slot.partySize}&date=${slot.date}`),
 
     // fastUntil: when this check's fast window ends (0 in slow watching); ownWindowAt: when a slow
-    // check's own next window opens; opened: whether one is open that was entered since. All for the shared pacer (2026-10-30).
-    async listSlots({ dates, partySize, fastUntil = 0, ownWindowAt = Infinity, opened }) {
+    // check's own next window opens; opened: whether one is open that was entered since; signal: aborts when nobody needs the dates
+    // that still wait. All for the shared pacer (2026-10-30), which such a window or signal takes a waiting call out of: the dates left
+    // come back as unasked. onAnswer({ date, slots, unread }): what one date's answer brought, as soon as it is there.
+    async listSlots({ dates, partySize, fastUntil = 0, ownWindowAt = Infinity, opened, signal, onAnswer = () => {} }) {
       const { slug, storeId } = getTarget();
       watch.windows.set(`${slug} ${storeId}`, { fastUntil, ownWindowAt });
       // DoorDash has just answered another restaurant with a 429: wait it out without calling.
       if (now() < cooldown.until) {
         return { status: 'rate_limited', httpStatus: 429, slots: [], ms: 0, retryAfterSec: Math.ceil((cooldown.until - now()) / 1000) };
       }
-      if (!watchPage.url().startsWith(ORIGIN)) {
-        await watchPage.goto(home(), { waitUntil: 'domcontentloaded' });
-        watch.loaded = true;
+      if (loading || !watchPage.url().startsWith(ORIGIN)) {
+        await load();
       } else if (!quiet() && mayRenew(WATCH_AGE_GAP_MS)) {
         const left = await sessionLeft();
         // Asked again after the wait: another restaurant may have started one meanwhile.
@@ -430,36 +461,49 @@ export function createDoorDashAdapter({ page, watchPage = page, getTarget, log =
       }
       const slots = [];
       const unread = []; // dates where DoorDash counts slots that the parser could not read
+      const unasked = [];
       let counted = null; // DoorDash's own slot count over the answers that carried one
       let status = 'ok';
       let httpStatus = 200;
       let ms = 0;
       let retryAfterSec = null;
       // Waits for the pacer and for a new session under way, then asks for one date. r is null while another
-      // restaurant's 429 is waited out; generation is the window's session the ask went out on.
+      // restaurant's 429 is waited out; generation is the window's session the ask went out on. left: it left the queue.
       const ask = async date => {
-        await pace({ fastUntil, ownWindowAt, opened });
+        try {
+          await pace({ fastUntil, ownWindowAt, opened, signal });
+        } catch {
+          return { left: true };
+        }
         while (watch.renewing) await watch.renewing;
         // The wait can take minutes. When DoorDash answered another restaurant with a 429 meanwhile,
         // nothing is asked until that is over.
         if (now() < cooldown.until) return { r: null };
         const generation = watch.generation;
-        const r = await pageFetch(watchPage, detailsPath({ slug, date, partySize }), { headers: UG_HEADERS });
+        let r;
+        try {
+          r = await pageFetch(watchPage, detailsPath({ slug, date, partySize }), { headers: UG_HEADERS });
+        } catch (err) {
+          // A new session loads the page again, and that ends the searches that are still out in this tab, those for the other party
+          // sizes. They went out on the old session, so each counts as refused by it, and its date is asked for again.
+          if (watch.generation === generation) throw err;
+          r = { status: 401, text: '', ms: 0 };
+        }
         ms += r.ms;
         return { r, generation };
       };
-      for (const date of dates) {
-        let { r, generation } = await ask(date);
+      for (const [i, date] of dates.entries()) {
+        let { r, generation, left } = await ask(date);
         let st = r && classify(r.status, r.text);
         // In the bot a 401 here means that the watch window's anonymous session is over, not the account's login:
         // watching never carries the account's cookies. The page is then loaded again for a new one (2026-12-15).
         // When another restaurant began one while this ask was out, the date is only asked again.
         if (st === 'logged_out' && ownWatch && watch.generation !== generation) {
-          ({ r, generation } = await ask(date));
+          ({ r, generation, left } = await ask(date));
           st = r && classify(r.status, r.text);
         } else if (st === 'logged_out' && mayRenew(watch.loaded ? watch.gap : watch.loadGap)) {
           if (await renew('refused')) {
-            ({ r, generation } = await ask(date));
+            ({ r, generation, left } = await ask(date));
             st = r && classify(r.status, r.text);
             if (st === 'logged_out') watch.gap = Math.min(watch.gap * 2, WATCH_RETRY_MAX_MS);
           }
@@ -469,6 +513,10 @@ export function createDoorDashAdapter({ page, watchPage = page, getTarget, log =
         if (st === 'ok' && generation === watch.generation) {
           watch.gap = WATCH_RETRY_GAP_MS;
           watch.loaded = true;
+        }
+        if (left) {
+          unasked.push(...dates.slice(i));
+          break;
         }
         if (!r) {
           status = 'rate_limited';
@@ -484,15 +532,19 @@ export function createDoorDashAdapter({ page, watchPage = page, getTarget, log =
           if (st !== 'error') break;
           continue;
         }
-        const read = extractSlots(r.text, { storeId, partySize, date });
         const info = slotInfo(r.text, storeId);
+        // Tables that only DashPass members can book have had no button so far, and are told as such (slotInfo) if they get one.
+        const dashpassOnly = info?.count > 0 && info.dashpass >= info.count;
+        const read = extractSlots(r.text, { storeId, partySize, date }).filter(s => !(dashpassOnly && s.viaButton));
         if (info) counted = (counted ?? 0) + info.count;
         // the answer comes along, to fix the parser from when the tables are not DashPass-only
-        if (info?.count > 0 && !read.length) unread.push({ date, count: info.count, dashpass: info.dashpass, times: info.times, raw: r.text });
+        const notRead = info?.count > 0 && !read.length ? [{ date, count: info.count, dashpass: info.dashpass, times: info.times, raw: r.text }] : [];
+        unread.push(...notRead);
         slots.push(...read);
+        onAnswer({ date, slots: read, unread: notRead });
       }
       // A login asked for by a watch tab of its own is not the account's.
-      return { status, httpStatus, slots, ms, retryAfterSec, unread, counted, ...(status === 'logged_out' && ownWatch ? { watchTab: true } : {}) };
+      return { status, httpStatus, slots, ms, retryAfterSec, unread, counted, unasked, ...(status === 'logged_out' && ownWatch ? { watchTab: true } : {}) };
     },
 
     async hold(slot) {

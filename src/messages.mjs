@@ -130,6 +130,8 @@ export const msg = {
   offCount: n => `${plural(n, 'restaurant is', 'restaurants are')} switched off and can be turned on from the dashboard.`,
   refused: (slot, url, label = 'DoorDash') => `🚨 A table opened up, but ${label} refused the bot's hold: ${fmtSlot(slot)}\nTry to book it yourself now: ${url}\nFor the next 30 minutes the bot only sends links when tables open up.`,
   slotAlert: (slot, url) => `🍽 Table open: ${fmtSlot(slot)}\nBook it: ${url}`,
+  // A line below an alert whose link the bot made itself.
+  orItsPage: url => `If that link does not open the table, you can pick it on the restaurant's page: ${url}`,
   // The calendar says the date is open, but the times could not be read. partySizes: one or several, all in one message
   // for the day.
   dayOpen: (date, partySizes, url) => {

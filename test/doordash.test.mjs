@@ -84,6 +84,35 @@ test("extractSlots reads the tables of a restaurant's own page", () => {
   assert.deepEqual(slots[0], { storeId: QUILLFISH, date: '2027-01-21', time: '17:15', partySize: 2, seatingId: BAR, url: link(QUILLFISH, '2027-01-21', '17:15', BAR) });
 });
 
+// A bar seat (seen on 2026-12-22): its button opens a window with the seat's details and carries no link. The button names what the
+// links of the other tables name.
+const button = (store, date, time, seat, size = '2.0') => '{ "action_type": "cx.dine_out.show.reservation_booking_details", "content": '
+  + `{ "reservation_store_id": "${store}", "party_size": ${size}, "date": "${date}", "time": "${time}", "seating_id": "${seat}" } }`;
+const readAt = text => extractSlots(text, { storeId: QUILLFISH, partySize: 2, date: '2027-01-21' });
+
+test('a table whose button carries no link gets the link that the other tables have', () => {
+  const page = fixture('details-quillfishny.json');
+  const late = /\{ "action_type": "common\.deep_link_navigate", "content": \{ "path": "[^"]*time=21%3A30[^"]*" \} \}/;
+  assert.match(page, late);
+  const withButton = page.replace(late, button(QUILLFISH, '2027-01-21', '21:30', BAR));
+  const tables = readAt(page).map(s => (s.time === '21:30' ? { ...s, viaButton: true } : s));
+  assert.deepEqual(readAt(withButton), tables);
+  assert.deepEqual(readAt(JSON.stringify(withButton)), tables, 'escaped once more');
+});
+
+test('a button counts for its own restaurant, party size and day only, and with all that its link needs', () => {
+  const good = [QUILLFISH, '2027-01-21', '16:00', BAR];
+  assert.equal(readAt(button(...good)).length, 1);
+  const odd = [button(HERON, ...good.slice(1)), button(...good, '4.0'), button(...good, '2.5'), button(QUILLFISH, '2027-01-22', '16:00', BAR), button(QUILLFISH, '2027-13-40', '16:00', BAR),
+    button(QUILLFISH, '2027-01-21', 'late', BAR), button(...good).replace(`"${BAR}"`, 'null'), ...['date', 'time', 'party_size', 'seating_id', 'reservation_store_id'].map(name => button(...good).replace(`"${name}"`, '"other"'))];
+  for (const b of odd) assert.deepEqual(readAt(b), [], b);
+});
+
+test('a table that has a link as well as such a button is one table, with its link', () => {
+  const both = [button(QUILLFISH, '2027-01-21', '16:00', BAR), `"${link(QUILLFISH, '2027-01-21', '16:00', BAR)}"`];
+  for (const page of [both, both.toReversed()]) assert.deepEqual(readAt(page.join(' ')).map(s => [s.time, s.viaButton]), [['16:00', undefined]]);
+});
+
 test('classify maps HTTP answers to watch statuses', () => {
   assert.equal(classify(200, '{}'), 'ok');
   assert.equal(classify(401, ''), 'logged_out');

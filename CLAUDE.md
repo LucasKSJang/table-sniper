@@ -38,7 +38,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `src/machine.mjs` | What happens at one restaurant: check, alert, hold, ask and book. |
 | `src/platforms/` | How the bot reads Resy and DoorDash and books there, and the shared pace for DoorDash. |
 | `src/browser.mjs` | The one connection to the bot's Chrome. |
-| `src/rules.mjs`, `src/schedule.mjs`, `src/store.mjs` | The user's list with its limits, when to check, and the files in `data/`. |
+| `src/rules.mjs`, `src/schedule.mjs`, `src/sweep.mjs`, `src/store.mjs` | The user's list with its limits, when to check, which dates a check on DoorDash reads, and the files in `data/`. |
 | `src/env.mjs` | The settings, from `.env` and the environment. |
 | `src/catalog.json` | The restaurants that come with the bot. |
 | `src/links.mjs`, `src/lookup.mjs`, `src/adding.mjs` | Which restaurant a pasted link means, looking it up in the bot's Chrome, and adding it to the list. |
