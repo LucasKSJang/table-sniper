@@ -186,12 +186,16 @@ const TIMES_TTL_MS = 60_000;
 // (2026-12-12). After the pause, the count starts again.
 const FIND_REFUSALS_PAUSE = 3;
 const FIND_PAUSE_MS = 10 * 60_000;
+// The finds in a row that Resy did not answer, whichever restaurant asked: it refuses a network and not a restaurant, some of them for
+// days (2026-12-27).
+export const RESY_SILENCE = { finds: 0 };
 
 // page: the logged-in tab, for the booking window only. watchPage: a tab in an anonymous context for
 // the calendar and the slot times, which needs no login.
 // newTab: opens the session check's tab; the bot opens it in the background (browser.mjs).
+// silence: shared by every Resy restaurant in the bot (RESY_SILENCE); the default keeps a lone adapter (tests, scripts) on its own.
 export function createResyAdapter({ page, watchPage = page, getTarget, log = () => {}, now = () => Date.now(),
-  newTab = () => page.context().newPage() }) {
+  newTab = () => page.context().newPage(), silence = { finds: 0 } }) {
   const cfg = () => getTarget();
   const timesRead = new Map(); // `${partySize}:${date}` -> { at, slots: Slot[] | null (never read) }
   let refusals = 0; // finds in a row that Resy did not answer, all party sizes together; a pause starts the count again
@@ -295,8 +299,12 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
       const readNow = new Set();
       const tried = new Set();
       let answered = false; // whether Resy answered one of this check's finds
+      let silent = false; // whether it left one without an answer, or did so a few minutes ago and the finds are paused
       for (const date of toRead.slice(0, MAX_TIME_READS)) {
-        if (!fast && t < pausedUntil) break;
+        if (!fast && t < pausedUntil) {
+          silent = true;
+          break;
+        }
         tried.add(date);
         // A page that never answered (a closed tab, a stuck renderer) says nothing about Resy: it neither counts as
         // a refusal nor ends a run of them.
@@ -306,6 +314,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
         // it did not answer leaves the date as it was, for the next check to read.
         if (!got.refused && !got.noAnswer) {
           answered = true;
+          silence.finds = 0;
           timesRead.set(key(date), { at: t, slots: got.slots ?? timesRead.get(key(date))?.slots ?? null });
         }
         if (got.slots) readNow.add(date);
@@ -313,6 +322,8 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
           if (!got.noAnswer) refusals = 0;
           continue;
         }
+        silent = true;
+        silence.finds += 1;
         // In a fast window the count stands still, as its finds are not paused.
         if (fast) continue;
         refusals += 1;
@@ -336,8 +347,10 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
         else if (answered && !c && !tried.has(date)) waiting.push(date);
         else openDays.push(date);
       }
-      // Of the open days, those that Resy has given no answer about since they opened. On some networks it answers no find for days (2026-12-27).
-      const unanswered = openDays.filter(d => !timesRead.has(key(d)));
+      // The open days that Resy has given no answer about since they opened, while it answers no find at all. One find that fails among
+      // answered ones names no day, as the next check most likely reads its times. The other restaurants' finds count too, so this
+      // check has to have met the silence itself.
+      const unanswered = silent && !answered && silence.finds >= FIND_REFUSALS_PAUSE ? openDays.filter(d => !timesRead.has(key(d))) : [];
       // Read now: the calendar's closed days and the days whose times this call read. The machine counts a linked
       // table as gone only from these, not from a reading it has already counted.
       const fresh = dates.filter(d => !cal.open.includes(d) || readNow.has(d));

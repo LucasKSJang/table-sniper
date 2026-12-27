@@ -25,8 +25,9 @@
  * listSlots may also answer fresh: string[], the dates it read now (Resy answers the others from a reading up to
  * a minute old); without it, every asked date counts as read now. A linked table goes missing only in those.
  * openDays: string[], the dates that are open but whose times it could not read, which the machine tells the person after a
- * few checks. unanswered: string[], those of them that the site gave no answer about, which the machine tells at once. waiting: string[], those that are open and have yet to be read, which nobody hears of until then, unless that
- * takes too long.
+ * few checks. unanswered: string[], those of them that the site gave no answer about while it gives none about any date, which the
+ * machine tells at once. waiting: string[], those that are open and have yet to be read, which nobody hears of until then, unless
+ * that takes too long.
  * A listSlots that waits for its turns (DoorDash) is also given onAnswer({ date, slots, unread }), to call as soon as a date has
  * answered, and signal, which aborts once nobody needs the dates that still wait. It answers with unasked: string[], the dates it
  * never asked for, because of that or because the restaurant's own release window began. Nothing is known of those.

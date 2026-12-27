@@ -13,7 +13,7 @@ import { bounded } from './bounded.mjs';
 import { createDailyDigest } from './digest.mjs';
 import { setTimeZone, getTimeZone } from './time.mjs';
 import { createDoorDashAdapter, restaurantPage, DOORDASH_PACE, DOORDASH_COOLDOWN, DOORDASH_WATCH } from './platforms/doordash.mjs';
-import { createResyAdapter, venuePage } from './platforms/resy.mjs';
+import { createResyAdapter, venuePage, RESY_SILENCE } from './platforms/resy.mjs';
 import { createFakeAdapter } from './platforms/adapter.mjs';
 import { msg } from './messages.mjs';
 import { isRunning, openPage } from './open-page.mjs';
@@ -167,7 +167,8 @@ export function attachDoorDash({ store, link, onLost = () => {}, previous = null
 }
 
 export function attachResy({ store, link, onLost = () => {}, previous = null, limitMs }) {
-  return attachTabs({ store, home: venuePage, makeAdapter: createResyAdapter, link, onLost, previous, limitMs });
+  const makeAdapter = opts => createResyAdapter({ ...opts, silence: RESY_SILENCE });
+  return attachTabs({ store, home: venuePage, makeAdapter, link, onLost, previous, limitMs });
 }
 
 // Platform → how its loop attaches to the bot Chrome.

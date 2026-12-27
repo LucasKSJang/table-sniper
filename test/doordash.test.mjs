@@ -152,7 +152,7 @@ test('money understands numbers, strings and money objects', () => {
 test('a price that is missing or makes no sense is no price, and never $0', () => {
   for (const m of [null, undefined, NaN, '', 'Free', '$', '1.234.50', {}, [], { unit_amount: null }, { display_string: 'See the menu' }, true,
     // Read by its digits alone, each of these came out as another price, and mostly as a lower one.
-    '1.234,50 €', '12,50', '$1,23', '25.00 USD (x4)', 'USD 2 x $150.00', '1e3', '$25 per person', { display_string: '$25/person' }, '-5', -5, { unit_amount: -500 }]) assert.equal(money(m), null, JSON.stringify(m));
+    '1.234,50 €', '12,50', '$1,23', '25.00 USD (x4)', 'USD 2 x $150.00', '1e3', '$25 per person', { display_string: '$25/person' }, '25.123', '1.234', '-5', -5, { unit_amount: -500 }]) assert.equal(money(m), null, JSON.stringify(m));
   for (const json of [{}, { reservation_payment_details: null }, { reservation_payment_details: { require_credit_card: true } }]) assert.equal(parseCheckout(json).chargeNowUsd, null);
   // What was there instead goes into the log, with the names of the other fields and nothing of what they hold.
   const seen = pay => parseCheckout({ reservation_payment_details: pay }).priceSeen;

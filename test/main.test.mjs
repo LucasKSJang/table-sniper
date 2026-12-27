@@ -703,6 +703,7 @@ test('a check that ends after its restaurant was removed and added back leaves t
 });
 
 import { attachResy, ATTACH } from '../src/main.mjs';
+import { RESY_SILENCE } from '../src/platforms/resy.mjs';
 
 test('attachResy reads the calendar from its tab in the watch window, not the logged-in tab', async () => {
   const fetches = [];
@@ -722,6 +723,17 @@ test('attachResy reads the calendar from its tab in the watch window, not the lo
   assert.deepEqual(fetches.map(f => f[0]), ['anon']);
   assert.match(fetches[0][1], /venue_id=6194&num_seats=2&start_date=2026-10-13&end_date=2026-11-13/);
   assert.equal(ATTACH.resy, attachResy);
+});
+
+test('what Resy leaves unanswered at one restaurant counts for the others too', async t => {
+  t.after(() => { RESY_SILENCE.finds = 0; });
+  const page = { on: () => {}, url: () => 'https://resy.com/cities/new-york-ny/venues/carbone',
+    evaluate: async (_fn, arg) => (new URL(arg.url).pathname === '/4/find' ? { status: 0, text: '', ms: 1 }
+      : { status: 200, text: JSON.stringify({ scheduled: [{ date: '2026-10-17', inventory: { reservation: 'available' } }] }), ms: 1 }) };
+  const attach = () => attachResy({ store: carboneStore, link: linkTo({ on: () => {}, contexts: () => [{ pages: () => [page] }] }, { watchTab: () => page }) });
+  const [first, second] = [await attach(), await attach()];
+  const unanswered = async ({ adapter }) => (await adapter.listSlots({ dates: ['2026-10-17'], partySize: 2 })).unanswered;
+  assert.deepEqual([await unanswered(first), await unanswered(first), await unanswered(second)], [[], [], ['2026-10-17']]);
 });
 
 // 2026-10-18: the bot's booking tabs stayed blank until a slot came, and a blank tab cannot be found
@@ -964,6 +976,31 @@ test('a booking that nobody has heard of is told also while the restaurant is of
       machine: { off: () => {}, tick: async () => ({ delayMs: 0 }), tellBooked: async () => { tries.push(t); if (tries.length === 2) throw new Error('disk trouble'); } } };
     await runLoop({ entry, notifier: { send: async () => {} }, sleep: async ms => { t += ms; }, now: () => t, exists: () => t < 5 * 60_000, ...more });
     assert.deepEqual(tries, [0, 1, 2, 3, 4].map(minute => minute * 60_000), what);
+  }
+});
+
+// The loop above has a made-up machine, and the machine's own tests have no loop.
+test('the real machine tells such a booking in the real loop, until a chat app takes it', async () => {
+  const NOW = Date.parse('2026-10-14T16:00:00Z');
+  const slot = { date: '2026-10-20', time: '19:00', partySize: 2 };
+  for (const [what, more] of [
+    ['switched off', { enabled: () => false }],
+    ['no Chrome', { chromeUp: async () => false, heal: async () => [], attach: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:9286'); } }],
+  ]) {
+    const store = createStore(seededDir('ts-loop-')).forRestaurant('eightysix');
+    store.writeState({ booked: { at: new Date(NOW).toISOString(), slot, reservationId: 'r1', via: 'auto', unsent: { kind: 'booked', text: 'Booked!' } } });
+    let t = 0;
+    const tries = [];
+    const notifier = { send: async kind => {
+      if (kind !== 'booked') return {};
+      tries.push(t / 60_000);
+      return tries.length === 3 ? {} : null;
+    } };
+    const machine = createMachine({ adapter: createFakeAdapter(), store, notifier, now: () => new Date(NOW + t), rand: () => 0.5 });
+    machine.init();
+    await runLoop({ entry: { id: 'eightysix', ref: { current: null }, store, machine }, notifier, chromeNotifier: { send: async () => {} },
+      sleep: async ms => { t += ms; }, now: () => t, exists: () => t < 6 * 60_000, ...more });
+    assert.deepEqual([tries, store.readState().booked.slot, store.readState().booked.unsent], [[0, 1, 2], slot, undefined], what);
   }
 });
 

@@ -441,16 +441,15 @@ test('a day that was not reached waits for its turn only while Resy answers find
   }
 });
 
-// Of the open days without their times, listSlots names those that Resy gave no answer about: another try is as unlikely to be answered,
-// so the machine does not wait for one.
-test('listSlots names the open days that Resy gave no answer about', async () => {
+// Of the open days without their times, listSlots names those that Resy gave no answer about, once it has left three finds in a row
+// without one: another try is as unlikely to be answered, so the machine does not wait for one.
+test('listSlots names the open days that Resy gave no answer about once three finds in a row had none', async () => {
   const days = ['2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18'];
   const [a, b, c, ...behind] = days;
-  const hangs = () => { throw new Error('page.evaluate: Timeout 30000ms exceeded.'); };
-  for (const fails of [() => 0, () => 500, hangs]) {
+  for (const refused of [0, 500]) {
     for (const window of [0, 5 * 60_000]) {
       let t = Date.parse('2026-10-14T13:00:00Z');
-      let answers = day => fails(day);
+      let answers = () => refused;
       let empty = [];
       const p = pages({ calendar: cal(...days.map(d => [d, 'available'])), findStatus: day => answers(day),
         find: day => (empty.includes(day) ? findOf() : dinnerAt(day)) });
@@ -463,15 +462,85 @@ test('listSlots names the open days that Resy gave no answer about', async () =>
       assert.deepEqual(await check(), [days, days]); // asked for in vain, and behind those
       assert.deepEqual(await check(), [days, days]); // also while the finds are paused
       t += 10 * 60_000;
-      answers = day => (day === b ? 200 : fails(day));
-      assert.deepEqual(await check(), [[a, c], [a, c]]); // the ones behind wait for their turn
+      answers = day => (day === b ? 200 : refused);
+      assert.deepEqual(await check(), [[a, c], []]); // Resy answers again, so the next check most likely reads the two
       answers = () => 200;
       empty = behind;
       assert.deepEqual((await check())[1], []);
-      const last = await check();
-      assert.deepEqual([last[0], last[1]], [behind, []]); // answered, but without times
+      assert.deepEqual(await check(), [behind, []]); // answered, but without times
     }
   }
+});
+
+// One find in a few thousand fails on a good network. The day got its link at once, with the advice to turn off Wi-Fi, and the table
+// itself at the next check.
+test('one find that fails among answered ones names no day', async () => {
+  let t = Date.parse('2026-10-14T13:00:00Z');
+  const days = ['2026-10-14', '2026-10-15'];
+  let fails = days;
+  const p = pages({ calendar: cal(...days.map(d => [d, 'available'])), findStatus: day => (fails.includes(day) ? 500 : 200) });
+  const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t });
+  const check = async () => {
+    const r = await adapter.listSlots({ dates: days, partySize: 2 });
+    t += 61_000;
+    return [r.openDays, r.unanswered];
+  };
+  assert.deepEqual(await check(), [days, []]); // two in a row
+  fails = ['2026-10-15'];
+  assert.deepEqual(await check(), [['2026-10-15'], []]); // an answer, and one
+  assert.deepEqual(await check(), [['2026-10-15'], []]); // it is asked for first, then the other is read again
+  fails = [];
+  assert.deepEqual(await check(), [[], []]);
+});
+
+// A tab that is gone, or a page that hangs, says nothing about Resy, not even hours after Resy left three finds without an answer.
+test('a page that never answers names no day', async () => {
+  for (const before of [0, 3]) {
+    let t = Date.parse('2026-10-14T13:00:00Z');
+    let hangs = true;
+    const p = pages({ calendar: cal(['2026-10-14', 'available']), findStatus: () => { if (hangs) throw new Error('page.evaluate: Timeout 30000ms exceeded.'); return 0; } });
+    const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t, silence: { finds: before } });
+    const check = async () => {
+      const r = await adapter.listSlots({ dates: ['2026-10-14'], partySize: 2 });
+      t += 13_000;
+      return [r.openDays, r.unanswered];
+    };
+    for (let i = 0; i < 5; i++) assert.deepEqual(await check(), [['2026-10-14'], []]);
+    hangs = false;
+    assert.deepEqual(await check(), [['2026-10-14'], before ? ['2026-10-14'] : []]);
+  }
+});
+
+// Resy refuses a network and not a restaurant. So the first day that opens at one is told at once when the others have met only silence.
+test('finds without an answer count for all the restaurants that share the count', async () => {
+  const silence = { finds: 0 };
+  let status = 0;
+  const one = shared => {
+    const p = pages({ calendar: cal(['2026-10-17', 'available']), findStatus: () => status });
+    const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, ...(shared ? { silence } : {}) });
+    return async () => (await adapter.listSlots({ dates: ['2026-10-17'], partySize: 2 })).unanswered;
+  };
+  const [first, second, alone] = [one(true), one(true), one(false)];
+  assert.deepEqual([await first(), await first(), await second()], [[], [], ['2026-10-17']]);
+  assert.deepEqual([await alone(), await alone()], [[], []]);
+  status = 200;
+  await first();
+  status = 0;
+  assert.deepEqual(await second(), []);
+});
+
+// Other restaurants ask at the same time, so their finds can fail between two finds of one check.
+test('a check in which Resy answered a find names no day, whatever the other restaurants met meanwhile', async () => {
+  const silence = { finds: 0 };
+  const days = ['2026-10-14', '2026-10-15'];
+  const p = pages({ calendar: cal(...days.map(d => [d, 'available'])), findStatus: day => {
+    if (day === days[0]) return 200;
+    silence.finds += 3;
+    return 500;
+  } });
+  const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, silence });
+  const r = await adapter.listSlots({ dates: days, partySize: 2 });
+  assert.deepEqual([r.slots.map(s => s.date), r.openDays, r.unanswered], [[days[0]], [days[1]], []]);
 });
 
 // One that was answered without times a moment ago is not asked for again yet, and what Resy said of it stands.
@@ -480,9 +549,9 @@ test('a day answered without times is not one without an answer, whatever become
   const [empty, refused] = ['2026-10-14', '2026-10-15'];
   const p = pages({ calendar: cal([empty, 'available'], [refused, 'available']), findStatus: day => (day === empty ? 200 : 0), find: () => findOf() });
   const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t });
-  for (let i = 0; i < 4; i++) { // the last with the finds paused
+  for (const unanswered of [[], [], [refused], [refused]]) { // the last with the finds paused
     const r = await a.listSlots({ dates: [empty, refused], partySize: 2 });
-    assert.deepEqual([r.openDays, r.unanswered], [[empty, refused], [refused]]);
+    assert.deepEqual([r.openDays, r.unanswered], [[empty, refused], unanswered]);
     t += 13_000;
   }
   assert.deepEqual(finds(p), [empty, refused, refused, refused]);
@@ -581,13 +650,21 @@ test('28 open days on a network that comes back: from then on each day is told w
   assert.deepEqual(counts(await backAfter(5)), { unread: [3, 3, 3, 3, 3, ...none(11)], timed: [...none(5), ...threeByThree, 0] });
 });
 
+test('28 open days where one find in five fails: each day is told once, with its time', async () => {
+  for (const fast of [false, true]) {
+    let asked = 0;
+    const { unread, timed, first } = await toldOf(28, { findStatus: () => (asked++ % 5 === 4 ? 500 : 200), fast });
+    assert.deepEqual([unread, timed.reduce((a, b) => a + b), first.includes(null)], [none(16), 28, false]);
+  }
+});
+
 // The days before it can keep a day from its turn for good: some that Resy never answers for come first at every check, and so do
 // those that close and open again. More than 16 checks is longer than a pass over all the days there can be.
 test('a day that does not get its turn is told without its times at the seventeenth check, or once a later one has a link left', async () => {
   const refused = day => day < 2; // they leave one find of three for the 28 others
   const two = await toldOf(30, { findStatus: (_, day) => (refused(day) ? 500 : 200), checks: 30 });
   // Each check tells one table with its time, which leaves two of its three links for the days that waited for too long.
-  assert.deepEqual(counts(two), { unread: [2, ...none(15), 2, 2, 2, 2, 2, 1, ...none(8)], timed: [...Array(28).fill(1), 0, 0] });
+  assert.deepEqual(counts(two), { unread: [0, 0, 2, ...none(13), 2, 2, 2, 2, 2, 1, ...none(8)], timed: [...Array(28).fill(1), 0, 0] });
   // At every check a third of the days is closed, and the third that was closed before is open again. The seventeenth tells three tables.
   const stays = day => [6, 13, 20, 26, 27].includes(day);
   const flicker = await toldOf(28, { open: (check, day) => stays(day) || (check + day) % 3 !== 0, checks: 40 });

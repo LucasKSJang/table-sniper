@@ -2010,14 +2010,16 @@ const autoOn = r => ({ ...r, testMode: false, rules: [{ id: 'a1', type: 'auto', 
 
 test('an uncertain confirm locks the bot, keeps the hold, and asks the user to check', async () => {
   const { machine, store, sent, adapter } = setup({ rules: testModeOff,
-    adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm: { ok: false, uncertain: true, reason: 'no answer within 45 s' } } });
+    adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm: { ok: false, uncertain: true, reason: 'no answer within 45 s' }, screenshot: 'seen.png' } });
   const p = machine.tick();
   await until(() => kinds(sent).includes('approval'));
   machine.decide('h1', 'confirm');
   await p;
   assert.equal(store.readState().booked.uncertain, true);
   assert.ok(!adapter.calls.some(c => c[0] === 'release'));
-  assert.match(sent.find(x => x.kind === 'uncertain').text, /https:\/\/www\.doordash\.com\/dineout/);
+  const told = sent.find(x => x.kind === 'uncertain');
+  assert.match(told.text, /https:\/\/www\.doordash\.com\/dineout/);
+  assert.equal(told.photo, 'seen.png'); // what the page showed at that moment
   const before = adapter.calls.length;
   assert.equal((await machine.tick()).phase, 'booked');
   assert.equal(adapter.calls.length, before);
@@ -2884,6 +2886,14 @@ test('a day that waits for its turn is not told until it waited longer than a pa
   const both = { partySize: 2, partySizes: [2, 4], schedule: { ...PRESETS.carbone.schedule, fastIntervalSec: { min: 25, max: 30 } } };
   const one = await toldAt(({ partySize }) => (partySize === 4 ? waitingDay : read), both);
   assert.deepEqual([one.at, /A table for 4 is open/.test(one.sent[0]?.text)], [[17], true]);
+});
+
+test('a party size that was answered waits for its three checks, while the other one is linked at once', async () => {
+  const both = { partySize: 2, partySizes: [2, 4], schedule: { ...PRESETS.carbone.schedule, fastIntervalSec: { min: 25, max: 30 } } };
+  const { machine, sent } = setupCarbone({ over: both,
+    adapterPlan: { listSlots: ({ partySize }) => ({ ...unknownDay, unanswered: partySize === 2 ? ['2026-10-21'] : [] }) } });
+  await machine.tick();
+  assert.deepEqual(sent.map(x => x.text), [msg.dayOpen('2026-10-21', [2], sent[0]?.link, { unanswered: true })]);
 });
 
 test('a day whose times are unknown for both party sizes is one message', async () => {
