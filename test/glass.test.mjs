@@ -7,7 +7,7 @@ const near = (a, b, within, what = '') => assert.ok(Math.abs(a - b) <= within, `
 const px = s => Number(/^(-?[\d.]+)px$/.exec(s)[1]);
 
 // A stand-in for the browser: elements that stand somewhere on the screen, their styles, and pictures drawn one at a time.
-function browser({ calm = false, hidden = false, frost = { backdropFilter: 'blur(28px) saturate(1.7)' } } = {}) {
+function browser({ calm = false, hidden = false, safari = false, frost = { backdropFilter: 'blur(28px) saturate(1.7)' } } = {}) {
   const frames = [];
   const timers = [];
   const listeners = [];
@@ -71,6 +71,7 @@ function browser({ calm = false, hidden = false, frost = { backdropFilter: 'blur
   const win = {
     document: { hidden, createElement: tag => make(tag), addEventListener: (type, fn, { capture }) => listeners.push([type, fn, capture]) },
     innerWidth: 1200, innerHeight: 800, console: { error: e => errors.push(e) },
+    CSS: { supports: (k, v) => safari && k === 'font' && v === '-apple-system-body' },
     getComputedStyle: e => ({ borderTopLeftRadius: '0px', backgroundColor: 'rgba(0, 0, 0, 0)', ...(e.classList.contains('glass') ? frost : {}), ...e.css, getPropertyValue: k => e.css[k] ?? '' }),
     matchMedia: q => ({ matches: calm && q === '(prefers-reduced-motion: reduce)' }),
     requestAnimationFrame: fn => frames.push(fn),
@@ -279,6 +280,35 @@ test('what is in a window never shows outside its glass, and rides in the middle
 
 // A click on a window that has only begun to show is meant for the window. It must not press what is in it unseen, nor go through to
 // what is behind it: the shade there closes the window, and under the menu lie the tickets.
+// Safari does not let go of the last clip-path when the window gets its shadow back, and cut off a strip of the window on the right and
+// at the bottom (seen in the engine of macOS 27).
+test('in Safari nothing is clipped, and what is in a window waits until the glass is nearly as large as the window', () => {
+  const p = page({ safari: true });
+  for (const [box, control] of [[p.settings, p.row], [p.menu, p.button], [p.add, p.button], [p.dialog, p.button]]) {
+    const [, , wide, high] = p.cardOf(box).at;
+    for (const go of [p.open, p.close]) {
+      let halfway = 0;
+      const look = () => {
+        const [lens] = p.lens();
+        if (!lens) return; // it has arrived
+        const card = go === p.open ? p.cardOf(box) : p.ghosts()[0].all(x => x.classList.contains('glass') && x !== lens)[0];
+        const [left, top, right, bottom] = edges(lens);
+        const grown = Math.min((right - left) / wide, (bottom - top) / high);
+        const seen = Number(card.style.opacity);
+        assert.equal(card.style.clipPath ?? '', '');
+        if (grown < 0.85) assert.equal(seen, 0, `${grown}`);
+        if (grown > 0.95 && go === p.open) assert.ok(seen > 0, `${grown}`);
+        if (seen > 0.1 && seen < 0.9) halfway += 1;
+      };
+      go(box, () => control);
+      look();
+      p.play(look);
+      assert.ok(halfway >= 2, `it comes and goes softly: ${halfway}`);
+      p.clean();
+    }
+  }
+});
+
 test('a window is marked while what is in it cannot be seen yet, so that a click there presses nothing', () => {
   for (const calm of [false, true]) {
     const p = page({ calm });

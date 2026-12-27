@@ -109,9 +109,8 @@ test('the settings no longer switch a restaurant: saving them keeps its switch a
 
 // 2026-10-22: a restaurant can watch several party sizes ("2,4").
 test('the party field shows and saves several party sizes', () => {
-  assert.match(html, /id="s-party" placeholder="2,4"/);
-  assert.match(html, /\$\('s-party'\)\.value = \(x\.partySizes \?\? \[x\.partySize\]\)\.join\(','\)/);
-  assert.match(html, /partySize: sizes\[0\], partySizes: sizes/);
+  assert.match(html, /<input id="s-party" placeholder="2" aria-labelledby="party-title" aria-describedby="party-how">/);
+  assert.equal(html.match(/partySize: sizes\[0\], partySizes: sizes/g).length, 2); // its own Save, and Save settings
 });
 
 // Slot dates and times are wall-clock strings in the bot's zone: the page reads them from their parts, never through
@@ -133,6 +132,8 @@ const PRESETS = Object.fromEntries(Object.entries(NEUTRAL).map(([id, x]) => [id,
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
 const EMPTY_REPORT = { ticks: 0, appearances: 0, byHour: {}, byOffset: {} };
 const BOARD = (extra = {}) => ({ nextDrop: null, pause: null, channels: ['Telegram'], onCount: 1, rosterCount: 1, week: [], ...extra });
+// The next drop as the board gives it: at, when the tables come out, and from, when the bot begins to check fast for them.
+const DROP = (id, name, at) => ({ id, name, at, from: new Date(Date.parse(at) - 120_000).toISOString() });
 
 // What the stand-in elements hold: their children, texts among them, and attributes. As in a browser, an element's text is that
 // of everything in it, and setting it replaces all of that by one text.
@@ -386,7 +387,7 @@ async function runPage(rules, {
     addEventListener: (type, fn) => { if (type === 'change' && media === NARROW) mediaListeners.push(fn); },
     removeEventListener() {},
   });
-  const first = { click: [], pointerdown: [] }; // who hears of these before what was clicked
+  const first = { click: [], pointerdown: [], input: [], focusout: [] }; // who hears of these before what was clicked or typed in
   Object.assign(doc, {
     addEventListener: (type, fn, capture) => { assert.equal(capture, true); first[type].push(fn); },
     getElementById: id => els.get(id) ?? null,
@@ -431,6 +432,13 @@ async function runPage(rules, {
     },
     // Where a finger or the mouse button goes down. The click comes when it is let go.
     down: target => { for (const fn of first.pointerdown) fn({ target }); },
+    // Something typed in a field. Safari tells nobody while half of a time or a date is there, only when the field is left.
+    typed: (id, value) => {
+      const target = Object.assign(els.get(id), { value });
+      for (const fn of first.input) fn({ target });
+      target.oninput?.();
+    },
+    left: id => { for (const fn of first.focusout) fn({ target: els.get(id) }); },
     endPrints: async () => {
       for (const end of prints) end();
       await settle();
@@ -485,9 +493,9 @@ test('in a narrower window the city stands under the clock, and a time never bre
   assert.match(html, /\n@media \(max-width: 1100px\) \{\n  \.clock-box \{ flex-direction: column; align-items: flex-start; gap: 0; \}/);
   assert.match(html, /\n\.at \{ white-space: nowrap; \}/);
   const now = Date.parse('2026-12-21T13:56:57Z');
-  const page = await runPage(baseRules(), { now, board: BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-21T13:58:00Z' } }) });
+  const page = await runPage(baseRules(), { now, board: BOARD({ nextDrop: DROP('eightysix', 'The Eighty Six', '2026-12-21T14:00:00Z') }) });
   const times = allByClass(page.$('drop-line'), 'at');
-  assert.deepEqual(times.map(e => [e.textContent, e.attrs.translate]), [['8:58', 'no'], ['9:05 AM', 'no']]); // and not the name before them
+  assert.deepEqual(times.map(e => [e.textContent, e.attrs.translate]), [['9:00 AM', 'no'], ['8:58', 'no'], ['9:05 AM', 'no']]); // and not the name before them
 });
 
 // The ones on are rows of 02 Watching now and the ones off are chips under it. The palette has no green, so a booked
@@ -571,15 +579,18 @@ test('the last error shows its time, and greys out once checks went fine after i
   assert.equal(err().classList.contains('muted'), true);
 });
 
-// A link-only restaurant watches on without a login, whether one ran out or there never was one. Its row and its panel say so.
+// A link-only restaurant watches on without a login, whether one ran out or there never was one. Its row and its panel say so, and
+// not in the color of a warning: nothing is wrong, and there is nothing to do.
 test('a restaurant that watches on without a login shows that next to its status', async () => {
-  const words = 'Not logged in · links keep coming';
+  const words = 'No login needed for links';
   for (const watchingLoggedOut of [true, false]) {
     const page = await runPage(baseRules(), { status: [st('eightysix', { watchingLoggedOut })] });
     await openFor(page, 'The Eighty Six');
-    const pills = allByClass(page.$('status'), 'pill').map(n => n.textContent);
-    assert.deepEqual([walk(byClass(rowsOf(page)[0], 'state')).some(n => n.textContent === words), pills.includes(words)], [watchingLoggedOut, watchingLoggedOut]);
+    const pills = allByClass(page.$('status'), 'pill');
+    assert.deepEqual([walk(byClass(rowsOf(page)[0], 'state')).some(n => n.textContent === words), pills.some(n => n.textContent === words)], [watchingLoggedOut, watchingLoggedOut]);
+    assert.ok(!pills.some(n => n.textContent === words && n.classList.contains('warn')));
   }
+  assert.match(html, /\.lapse \{[^}]*color: var\(--muted\)/);
 });
 
 test('the rows come from the rules, so a restaurant just removed never shows', async () => {
@@ -598,6 +609,69 @@ test('the empty next drop says how to set one', async () => {
   assert.equal(page.$('countdown').textContent, '--:--:--');
 });
 
+// The bot checks nothing where a table is booked, or where it waits for a login: "you hear about them first" was not true there.
+test('the first line says so when the bot waits for no release, because every table is booked or a login is missing', async () => {
+  const page = await runPage(baseRules(), { board: BOARD({ nextDrop: null, unwatched: true }) });
+  assert.deepEqual([page.$('drop-name').textContent, page.$('drop-name').attrs.translate], ['No release to wait for', 'yes']);
+  assert.equal(textOf(page.$('drop-line')), "The restaurants with a release time are booked or need a login first, so the bot isn't waiting for new tables there.");
+});
+
+// Someone who has just installed the bot sees a countdown to a restaurant they may not know, and nothing to do next.
+test('until days, times or people are chosen, the first screen says what the bot looks for, and leads to where they are chosen', async () => {
+  const NEW = { ...PRESETS.carbone, wants: [], rules: [] };
+  const TOO = { ...EIGHTYSIX, wants: [], rules: [] };
+  const drop = BOARD({ nextDrop: DROP('carbone', 'Carbone', '2026-12-21T15:00:00Z') });
+  const start = page => (page.$('start').hidden ? null : textOf(page.$('start-say')));
+  const page = await runPage(listOf(TOO, NEW), { now: TODAY, board: drop });
+  assert.equal(start(page), "For now you'll hear about every table for 2 people, on any day and at any time.");
+  assert.match(html, /<button id="start-go" class="btn small light">Choose days, times and people<\/button>/);
+  page.live.layout = e => (e === page.$('party-box') ? [0, 480, 590, 200] : e === page.$('panel-head') ? [0, 0, 640, 110] : [0, 0, 0, 0]);
+  page.$('start-go').onclick();
+  assert.deepEqual([page.$('panel').hidden, page.$('panel-title').textContent, page.$('panel-card').scrollTop, page.doc.activeElement === dayBoxes(page)[0]], [false, 'Carbone', 370, true]);
+  dayBoxes(page)[4].checked = true;
+  await page.$('w-add').onclick();
+  assert.equal(start(page), null);
+  // It is said only where it is so: not of restaurants that look for other sizes, nor with a rule, a pause, or none on.
+  const says = async (list, board = drop) => start(await runPage(listOf(...list), { now: TODAY, board }));
+  assert.equal(await says([TOO, { ...NEW, partySizes: [2, 4] }]), "For now you'll hear about every table, on any day and at any time.");
+  assert.equal(await says([{ ...NEW, partySizes: [2, 4] }]), "For now you'll hear about every table for 2 or 4 people, on any day and at any time.");
+  assert.equal(await says([{ ...NEW, rules: [{ id: 'r1', type: 'exclude', dateFrom: '2027-01-01', dateTo: '2027-01-02', timeFrom: null, timeTo: null }] }, TOO]), null);
+  assert.equal(await says([NEW, TOO], { ...drop, pause: { until: null } }), null);
+  assert.equal(await says([{ ...NEW, enabled: false }]), null);
+  // With no release to count down to, it leads to the first restaurant that is on.
+  const none = await runPage(listOf({ ...TOO, enabled: false }, NEW), { now: TODAY });
+  none.$('start-go').onclick();
+  assert.equal(none.$('panel-title').textContent, 'Carbone');
+});
+
+test('while everything is paused, the header says so instead of a count', async () => {
+  const count = page => [page.$('watch-count').textContent, page.$('live').className];
+  const page = await runPage(baseRules(), { now: TODAY });
+  assert.deepEqual(count(page), ['Watching 1 of 1', 'live']);
+  page.live.board = { ...page.live.board, pause: { until: null } };
+  await page.every(60000);
+  assert.deepEqual(count(page), ['Paused', 'live off']);
+  page.live.board = { ...page.live.board, pause: null };
+  await page.every(60000);
+  assert.deepEqual(count(page), ['Watching 1 of 1', 'live']);
+});
+
+// Switched, a restaurant moves between the rows and the chips, and its switch is a new one there.
+test('a switch pressed with the keyboard keeps the focus', async () => {
+  const page = await runPage(listOf(EIGHTYSIX, PRESETS.carbone), { now: TODAY });
+  const press = async sw => {
+    sw.focus();
+    const done = sw.onclick();
+    page.doc.activeElement = page.doc.body = {}; // as the browser does once the switch is gone
+    await done;
+  };
+  await press(byClass(rowsOf(page)[1], 'sw'));
+  const chip = byClass(chipsOf(page)[0], 'sw');
+  assert.deepEqual([chip.attrs['aria-label'], page.doc.activeElement === chip], ['Watch Carbone', true]);
+  await press(chip);
+  assert.equal(page.doc.activeElement, byClass(rowsOf(page)[1], 'sw'));
+});
+
 // A list written before the line under a name existed was drawn when the rules came and again, taller, when the board did,
 // so a switch could move from under a tap.
 const later = () => { let go; const wait = new Promise(resolve => { go = resolve; }); return { wait, go: async () => { go(); await settle(); } }; };
@@ -605,7 +679,7 @@ const passes = async (page, ms) => { // the page's timers of that length go off
   for (const t of page.timeouts.filter(x => x.ms === ms && !x.cleared)) { t.cleared = true; t.fn(); }
   await settle();
 };
-const LINED = () => BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-21T22:00:00Z' }, about: { eightysix: 'Steakhouse', carbone: 'Italian' } });
+const LINED = () => BOARD({ nextDrop: DROP('eightysix', 'The Eighty Six', '2026-12-21T22:00:00Z'), about: { eightysix: 'Steakhouse', carbone: 'Italian' } });
 const TWO = () => listOf(EIGHTYSIX, { ...PRESETS.carbone, enabled: false });
 const listed = page => [...rowsOf(page), ...chipsOf(page)].map(n => [byClass(n, 'name').textContent, byClass(n, 'about')?.textContent ?? null]);
 const WITH_LINES = [['The Eighty Six', 'Steakhouse'], ['Carbone', 'Italian']];
@@ -626,7 +700,7 @@ test('the list is drawn once, with its lines, whichever of the rules and the boa
     await late.go();
     assert.deepEqual(listed(page), WITH_LINES, which);
     assert.equal(page.$('drop-name').textContent, 'The Eighty Six', which);
-    assert.match(textOf(page.$('drop-line')), /on DoorDash\. The bot checks fast/, which);
+    assert.match(textOf(page.$('drop-line')), /on DoorDash at 5:00 PM\. The bot checks fast/, which);
     const first = [rowsOf(page)[0], chipsOf(page)[0]];
     await passes(page, 2000);
     await page.poll();
@@ -705,21 +779,21 @@ test('the line of the next drop goes when there is no next drop', async () => {
   assert.deepEqual([page.$('drop-about').textContent, page.$('drop-about').hidden], ['', true]);
 });
 
-test('01 counts down to the next drop and says when the bot checks fast', async () => {
+test('01 counts down to the hour the tables come out, names it and says when the bot checks fast', async () => {
   const now = Date.parse('2026-12-21T13:56:57Z'); // 08:56:57 in New York
-  const at = '2026-12-21T13:58:00Z'; // the 08:58 window of The Eighty Six
-  const page = await runPage(baseRules(), { now, board: BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at } }) });
+  const at = '2026-12-21T14:00:00Z'; // the 9:00 release of The Eighty Six, whose window begins at 8:58
+  const page = await runPage(baseRules(), { now, board: BOARD({ nextDrop: DROP('eightysix', 'The Eighty Six', at) }) });
   assert.equal(page.$('drop-name').textContent, 'The Eighty Six');
-  assert.equal(page.$('countdown').textContent, '00:01:03');
+  assert.equal(page.$('countdown').textContent, '00:03:03');
   assert.equal(textOf(page.$('drop-line')),
-    'The Eighty Six is next on DoorDash. The bot checks fast from 8:58 to 9:05 AM, when its new tables are due, so you hear about them first.');
+    'The Eighty Six puts out new tables on DoorDash at 9:00 AM. The bot checks fast from 8:58 to 9:05 AM, so you hear about them first.');
   const drops = byClass(rowsOf(page)[0], 'drops');
-  assert.equal(byClass(drops, 'num').textContent, '00·01·03'); // its row counts down with it
-  assert.equal(byClass(drops, 'sub').textContent, '14 days out');
+  assert.equal(byClass(drops, 'num').textContent, '00·03·03'); // its row counts down with it
+  assert.equal(byClass(drops, 'sub').textContent, '14 days ahead');
   page.live.now += 1000;
   await page.every(1000);
-  assert.equal(page.$('countdown').textContent, '00:01:02');
-  // Once the window starts, the page asks the bot for the next one.
+  assert.equal(page.$('countdown').textContent, '00:03:02');
+  // Once the tables are due, the page asks the bot for the next one.
   page.live.now = Date.parse(at) + 1000;
   const asked = page.calls.filter(c => c.url === '/api/board').length;
   await page.every(1000);
@@ -728,22 +802,22 @@ test('01 counts down to the next drop and says when the bot checks fast', async 
 });
 
 // While a pause is on, the bot checks nothing, a release included. The board says until when it is paused now, and until when at
-// the start of the next drop (undefined: it is not).
-const CHECKS_FAST = 'The Eighty Six is next on DoorDash. The bot checks fast from 8:58 to 9:05 AM, when its new tables are due, so you hear about them first.';
-const pausedLine = (until, is = 'is') => `The Eighty Six is next on DoorDash at 8:58 AM, but the bot ${is} paused until ${until}, so it won't check for tables then.`;
+// the next drop (undefined: it is not).
+const CHECKS_FAST = 'The Eighty Six puts out new tables on DoorDash at 9:00 AM. The bot checks fast from 8:58 to 9:05 AM, so you hear about them first.';
+const pausedLine = (until, is = 'is') => `The Eighty Six is next on DoorDash at 9:00 AM, but the bot ${is} paused until ${until}, so it won't check for tables then.`;
 const dropShows = page => [textOf(page.$('drop-line')), page.$('countdown').classList.contains('dim')];
 const dropBoard = (at, ...untils) => { // one until: the same pause holds then
   const [pause, atStart] = [untils[0], untils.at(-1)].map(until => (until === undefined ? null : { until }));
-  return BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at, pause: atStart }, pause });
+  return BOARD({ nextDrop: { ...DROP('eightysix', 'The Eighty Six', at), pause: atStart }, pause });
 };
-test('a pause that holds at the start of the next window says so in place of the fast checks, and dims the countdown', async () => {
+test('a pause that holds when the tables come out says so in place of the fast checks, and dims the countdown', async () => {
   const now = Date.parse('2026-12-21T13:56:57Z'); // Monday, 08:56:57 in New York
-  const at = '2026-12-21T13:58:00Z';
+  const at = '2026-12-21T14:00:00Z';
   const cases = [
     [[undefined], [CHECKS_FAST, false]],
     [[null], [pausedLine('you resume it'), true]],
     [['2026-12-21T15:30:00Z'], [pausedLine('10:30 AM'), true]],
-    [['2026-12-21T13:59:00Z'], [pausedLine('8:59 AM'), true]],
+    [['2026-12-21T14:03:00Z'], [pausedLine('9:03 AM'), true]],
     [['2026-12-22T12:00:00Z'], [pausedLine('Tue Dec 22 at 7:00 AM'), true]],
     [['2026-12-21T13:57:00Z', undefined], [CHECKS_FAST, false]], // it ends before
     // Planned, and not begun: with nothing in force until then, and after another one has ended.
@@ -755,27 +829,46 @@ test('a pause that holds at the start of the next window says so in place of the
     const what = untils.map(String).join(', then ');
     const page = await runPage(baseRules(), { now, board: dropBoard(at, ...untils) });
     assert.deepEqual(dropShows(page), wanted, what);
-    assert.equal(page.$('countdown').textContent, '00:01:03', what); // it goes on counting
+    assert.equal(page.$('countdown').textContent, '00:03:03', what); // it goes on counting
     assert.equal(page.$('drop-name').textContent, 'The Eighty Six');
   }
   // The day is the bot's own: in Tokyo it is 22:56 then, and the pause ends after midnight.
   const tokyo = await runPage(baseRules(), { now, zone: 'Asia/Tokyo', city: 'Tokyo', board: dropBoard(at, '2026-12-21T15:30:00Z') });
-  assert.equal(textOf(tokyo.$('drop-line')), pausedLine('Tue Dec 22 at 12:30 AM').replace('8:58 AM', '10:58 PM'));
-  // The window of tomorrow says so, paused or not.
+  assert.equal(textOf(tokyo.$('drop-line')), pausedLine('Tue Dec 22 at 12:30 AM').replace('9:00 AM', '11:00 PM'));
+  // The tables of tomorrow say so, paused or not.
   const evening = Date.parse('2026-12-22T01:00:00Z'); // Monday, 20:00
-  const tomorrow = '2026-12-22T13:58:00Z';
+  const tomorrow = '2026-12-22T14:00:00Z';
   const says = async (...untils) => dropShows(await runPage(baseRules(), { now: evening, board: dropBoard(tomorrow, ...untils) }))[0];
-  assert.equal(await says(undefined), CHECKS_FAST.replace('from 8:58', 'tomorrow from 8:58'));
-  assert.equal(await says(null), pausedLine('you resume it').replace('at 8:58', 'tomorrow at 8:58'));
-  assert.equal(await says(undefined, '2026-12-22T15:30:00Z'), pausedLine('Tue Dec 22 at 10:30 AM', 'will be').replace('at 8:58', 'tomorrow at 8:58'));
+  assert.equal(await says(undefined), CHECKS_FAST.replace('at 9:00', 'tomorrow at 9:00'));
+  assert.equal(await says(null), pausedLine('you resume it').replace('at 9:00', 'tomorrow at 9:00'));
+  assert.equal(await says(undefined, '2026-12-22T15:30:00Z'), pausedLine('Tue Dec 22 at 10:30 AM', 'will be').replace('at 9:00', 'tomorrow at 9:00'));
   // With no next drop there is nothing to miss.
   const none = await runPage(baseRules(), { now, board: BOARD({ pause: { until: null } }) });
   assert.match(dropShows(none)[0], /^Switch on a restaurant/);
 });
 
+// Its window begins the evening before, and that evening is when a person has to be ready.
+test('tables that come out at midnight are named for tonight, and a window that stands for no release is told as before', async () => {
+  const says = async (x, now, nextDrop) => textOf((await runPage(listOf(x), { now: Date.parse(now), board: BOARD({ nextDrop }) })).$('drop-line'));
+  const strakers = { ...structuredClone(PRESETS.carbone), id: 'strakers', name: "Straker's", schedule: { ...PRESETS.carbone.schedule, fastWindows: [{ start: '23:58', end: '00:05' }] } };
+  const midnight = DROP('strakers', "Straker's", '2026-12-22T05:00:00Z');
+  const line = "Straker's puts out new tables on Resy tonight at 12:00 AM. The bot checks fast from 11:58 PM to 12:05 AM, so you hear about them first.";
+  assert.equal(await says(strakers, '2026-12-21T15:00:00Z', midnight), line); // Monday, 10:00
+  assert.equal(await says(strakers, '2026-12-21T05:01:00Z', midnight), line); // a minute into that Monday
+  assert.equal(await says(strakers, '2026-12-22T04:59:00Z', midnight), line); // 23:59, when the bot checks fast already
+  assert.equal(await says(strakers, '2026-12-21T15:00:00Z', { ...midnight, pause: { until: null } }),
+    "Straker's is next on Resy tonight at 12:00 AM, but the bot will be paused until you resume it, so it won't check for tables then.");
+  const byHand = { ...structuredClone(EIGHTYSIX), schedule: { ...EIGHTYSIX.schedule, fastWindows: [{ start: '08:50', end: '09:02' }] } };
+  const at = '2026-12-21T13:50:00Z';
+  assert.equal(await says(byHand, '2026-12-21T13:00:00Z', { id: 'eightysix', name: 'The Eighty Six', at, from: at }),
+    'The Eighty Six is next on DoorDash. The bot checks fast from 8:50 to 9:02 AM, when its new tables are due, so you hear about them first.');
+  assert.equal(await says(byHand, '2026-12-21T01:00:00Z', { id: 'eightysix', name: 'The Eighty Six', at, from: at }),
+    'The Eighty Six is next on DoorDash. The bot checks fast tomorrow from 8:50 to 9:02 AM, when its new tables are due, so you hear about them first.');
+});
+
 test('a pause that is planned, begins or ends shows in the first line at once, and the answers under it wait their second', async () => {
   const now = Date.parse('2026-12-21T13:50:00Z');
-  const at = '2026-12-21T13:58:00Z';
+  const at = '2026-12-21T14:00:00Z';
   for (const narrow of [false, true]) {
     const page = await runPage(baseRules(), { now, narrow, board: dropBoard(at), status: [held()] });
     const [ticket] = ticketsOf(page);
@@ -799,16 +892,16 @@ test('a pause that is planned, begins or ends shows in the first line at once, a
     await shows('paused in the chat', () => elsewhere(PAUSED), on);
     await shows('resumed in the chat', () => elsewhere(null), off);
     // Planned in Settings, whose save asks for the board, and begun: the status says so first.
-    page.live.board = dropBoard(at, undefined, '2026-12-21T14:00:00Z');
+    page.live.board = dropBoard(at, undefined, '2026-12-21T14:03:00Z');
     page.$('p-from').value = '2026-12-21T08:55';
-    page.$('p-to').value = '2026-12-21T09:00';
-    await shows('planned', () => page.$('p-add').onclick().then(settle), [pausedLine('9:00 AM', 'will be'), true]);
-    page.live.board = dropBoard(at, '2026-12-21T14:00:00Z');
-    page.live.status = [{ ...held(), pause: { ...PAUSED, to: '2026-12-21T09:00' } }];
-    await shows('its beginning', () => page.every(5000), [pausedLine('9:00 AM'), true]);
+    page.$('p-to').value = '2026-12-21T09:03';
+    await shows('planned', () => page.$('p-add').onclick().then(settle), [pausedLine('9:03 AM', 'will be'), true]);
+    page.live.board = dropBoard(at, '2026-12-21T14:03:00Z');
+    page.live.status = [{ ...held(), pause: { ...PAUSED, to: '2026-12-21T09:03' } }];
+    await shows('its beginning', () => page.every(5000), [pausedLine('9:03 AM'), true]);
     // It runs out while the bot does not answer, so that no board says so: the page knows by the clock.
     page.live.boardFails = true;
-    page.live.now = Date.parse('2026-12-21T14:00:00Z');
+    page.live.now = Date.parse('2026-12-21T14:03:00Z');
     await shows('the end of the pause', () => page.every(1000), off);
   }
 });
@@ -1122,11 +1215,13 @@ test("the restaurant's name leads the tickets, the drop, the rows, the chips, th
     '.ticket-name.m': ['font-size: 31px', 'letter-spacing: -1px', 'line-height: 1.04'],
     '.ticket-name.l': ['font-size: 25px', 'letter-spacing: -0.7px', 'line-height: 1.08'],
     '.ticket-name.xl': ['font-size: 21px', 'letter-spacing: -0.5px', 'line-height: 1.12'],
-    '.ticket.pos-3 .ticket-name.l': ['font-size: 23px'],
+    // A ticket under another one shows its name and its day and time, also when the name takes two lines.
+    '.ticket.covered .ticket-name.l': ['font-size: 21px', 'letter-spacing: -0.5px', 'line-height: 1.12'],
+    '.ticket.covered .paper': ['padding-top: 12px'], '.ticket.covered .ticket-name': ['margin-bottom: 6px'], '.ticket.covered .ticket-slot': ['margin-top: 6px'],
     '.ticket-slot': ['margin-top: 9px', 'font-size: 15px', 'font-weight: 500', 'color: var(--ink)'],
     '.tix': ['height: 584px'],
     '.ticket': ['will-change: transform'],
-    '.ticket.pos-0': ['top: 278px'], '.ticket.pos-1': ['top: 160px'], '.ticket.pos-2': ['top: 52px'], '.ticket.pos-3': ['top: -30px'],
+    '.ticket.pos-0': ['top: 304px'], '.ticket.pos-1': ['top: 186px'], '.ticket.pos-2': ['top: 68px'], '.ticket.pos-3': ['top: -48px'],
     '#drop-name': ['font-size: clamp(40px, 11.6cqi, 72px)', 'letter-spacing: -2px', 'text-wrap: balance'],
     '.who .name': ['font-size: 24px', 'font-weight: 700', 'letter-spacing: -0.5px', 'line-height: 1.15'],
     '.chip .name': ['font-size: 16px', 'font-weight: 600', 'color: var(--text)'],
@@ -1880,6 +1975,8 @@ test('Add a restaurant offers a link and the New York list', async () => {
   const sheet = html.slice(html.indexOf('<div id="add-sheet"'), html.indexOf('<div id="toast"'));
   for (const id of ['add-link', 'add-go', 'add-note', 'add-choices']) assert.match(sheet, new RegExp(`id="${id}"`), id);
   assert.match(sheet, /<h3 id="catalog-head"[^>]*>From the New York list<\/h3>/);
+  // Where a link comes from, before anyone has to ask.
+  assert.match(sheet, /Open the restaurant's booking page on Resy or DoorDash in your browser, copy the address from the bar at the top and paste it here\.<\/p>\s*<div class="add-row">/);
   const page = await runPage(baseRules(), { addReply: () => [201, { ok: true, restaurant: fromCatalog(catalogEntry('lilia')) }] });
   assert.equal(page.$('add-sheet').hidden, true);
   await page.$('add-open').onclick();
@@ -1982,7 +2079,7 @@ test("a refused add shows the server's words and keeps the link", async () => {
   await settle();
   page.$('add-link').value = '   '; // an empty field sends nothing
   await page.$('add-go').onclick();
-  assert.equal(page.$('add-note').textContent, 'Paste a Resy venue link or a DoorDash reservations link first.');
+  assert.equal(page.$('add-note').textContent, "Paste the restaurant's link first.");
   assert.deepEqual(added(page), []);
   page.$('add-link').value = ' https://www.doordash.com/reservations/r/theeightysix';
   await page.$('add-go').onclick();
@@ -2621,7 +2718,8 @@ test('the rule form starts without a type, and goes back to that once a rule is 
   for (const id of ['r-to', 'r-tfrom', 'r-tto', 'r-cap']) {
     page.$(id).validity = { badInput: true };
     await page.$('r-add').onclick({ detail: 1 });
-    assert.deepEqual(missing(page), ['One field is only half filled in. Finish it or clear it, then press Add.', id]);
+    assert.deepEqual(missing(page), [id.startsWith('r-t') && id !== 'r-to' ? 'This time is missing a part, such as AM or PM. Finish it or clear it, then press Add.'
+      : 'One field is only half filled in. Finish it or clear it, then press Add.', id]);
     page.$(id).validity = { badInput: false };
   }
   assert.deepEqual([page.tries.length, page.alerts], [2, []]);
@@ -2635,6 +2733,170 @@ test('the rule form starts without a type, and goes back to that once a rule is 
   page.$('r-from').value = '2027-01-02';
   await page.$('r-add').onclick();
   assert.equal(page.puts.length, 3);
+});
+
+// Safari draws the time of day, or the day, into a field that is empty, so it reads as one that is set.
+test('an empty field for a time or a day is marked as blank, so that Safari can say so there', async () => {
+  const fields = [...html.matchAll(/<input id="([^"]+)" type="(?:time|date|datetime-local)"/g)].map(m => m[1]);
+  assert.equal(fields.length, html.match(/<input [^>]*type="(?:time|date|datetime-local)"/g).length);
+  assert.match(html, /@supports \(font: -apple-system-body\) \{[^@]*input\.blank:not\(:focus\)::-webkit-datetime-edit \{ opacity: 0; \}/);
+  const page = await runPage(listOf(EIGHTYSIX, PASTED), { now: TODAY });
+  const blank = () => fields.filter(id => page.$(id).classList.contains('blank'));
+  await openFor(page, 'The Eighty Six');
+  const start = ['n-time', 'w-tfrom', 'w-tto', 'r-from', 'r-to', 'r-tfrom', 'r-tto', 'p-from', 'p-to'];
+  assert.deepEqual(blank(), start);
+  const but = (...ids) => start.filter(id => !ids.includes(id));
+  page.typed('w-tfrom', '18:00');
+  page.typed('w-tto', '21:00');
+  assert.deepEqual(blank(), but('w-tfrom', 'w-tto'));
+  dayBoxes(page)[4].checked = true;
+  await page.$('w-add').onclick();
+  assert.deepEqual(blank(), start); // the form has started over
+  // What stands in a field that is left half filled in stays to be seen.
+  page.$('r-tfrom').validity = { badInput: true };
+  page.left('r-tfrom');
+  assert.deepEqual(blank(), but('r-tfrom'));
+  page.$('r-tfrom').validity = { badInput: false };
+  page.typed('r-from', '2026-12-28');
+  assert.deepEqual(blank(), but('r-from'));
+  page.$('panel-close').onclick();
+  await answer(page, false);
+  await openFor(page, "Marrowby's");
+  assert.deepEqual(blank(), start);
+  page.typed('n-time', '10:00');
+  page.typed('n-days', '30');
+  await page.$('n-save').onclick();
+  assert.deepEqual(blank(), but('n-time'));
+});
+
+// Half a time reads as no time, and no time is the whole day: a person who typed 6:00 and no PM was sent tables from noon on.
+const wantsAsk = page => (page.$('w-missing').hidden ? null : page.$('w-missing').textContent);
+test('wanted days and times that are not complete are asked for beside the form, and none of it is saved', async () => {
+  assert.match(panelHtml, /<p id="w-missing" class="note" role="alert" hidden><\/p>/);
+  const page = await runPage(listOf(EIGHTYSIX, PRESETS.carbone), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  const [from, to] = ['w-tfrom', 'w-tto'].map(page.$);
+  const friday = dayBoxes(page)[4];
+  const asks = async (text, field) => {
+    await page.$('w-add').onclick();
+    assert.deepEqual([wantsAsk(page), page.doc.activeElement === field, page.tries, page.alerts], [text, true, [], []]);
+  };
+  from.value = '18:00';
+  await asks('Pick at least one day, then press Add.', dayBoxes(page)[0]);
+  friday.checked = true;
+  page.$('w-days').onchange(); // as a browser tells it of a box in there
+  assert.equal(wantsAsk(page), null);
+  await asks('Fill in both times, or leave both empty for the whole day.', to);
+  Object.assign(from, { value: '' });
+  Object.assign(to, { value: '21:00' });
+  await asks('Fill in both times, or leave both empty for the whole day.', from);
+  to.value = '';
+  for (const field of [from, to]) {
+    field.validity = { badInput: true };
+    await asks('This time is missing a part, such as AM or PM. Finish it or clear it, then press Add.', field);
+    field.validity = { badInput: false };
+    field.oninput();
+    assert.equal(wantsAsk(page), null);
+  }
+  Object.assign(from, { value: '21:00' });
+  Object.assign(to, { value: '18:00' });
+  await asks('The second time is earlier than the first. Change one of them, then press Add.', to);
+  from.value = '18:00';
+  to.value = '18:00'; // one time alone is fine: a table at the start and at the end counts
+  await page.$('w-add').onclick();
+  assert.deepEqual(page.puts.map(p => p.body.restaurants[0].wants.at(-1)), [{ days: ['fri'], timeFrom: '18:00', timeTo: '18:00' }]);
+  // Then the form starts over, as the rule form does: the days of one line would otherwise go into the next one too. The second click
+  // of a double click comes to that empty form.
+  await page.$('w-add').onclick({ detail: 2 });
+  const shows = () => [dayBoxes(page).some(c => c.checked), from.value, to.value, wantsAsk(page)];
+  assert.deepEqual(shows(), [false, '', '', null]);
+  // What was typed for one restaurant is not there for the next, nor what was said of it.
+  dayBoxes(page)[0].checked = true;
+  from.value = '19:00';
+  await page.$('w-add').onclick();
+  page.$('panel-close').onclick();
+  await openFor(page, 'Carbone');
+  assert.deepEqual(shows(), [false, '', '', null]);
+});
+
+// Whoever does not know that every table counts at first wonders at the many links. So the row says it, and leads to where it is changed.
+test("a row says for which days and times the restaurant is wanted, and a click on that opens the panel right there", async () => {
+  const page = await runPage(listOf({ ...EIGHTYSIX, wants: [] }, PRESETS.carbone), { now: TODAY });
+  const wanted = i => byClass(rowsOf(page)[i], 'wants');
+  assert.deepEqual([wanted(0).tag, wanted(0).textContent, wanted(0).attrs['aria-label']],
+    ['button', 'Any day, any time', 'Any day, any time. Choose the days and times you want at The Eighty Six']);
+  // How many people come stands right above, and starts where the panel's head ends.
+  page.live.layout = e => (e === page.$('party-box') ? [0, 480, 590, 200] : e === page.$('panel-head') ? [0, 0, 640, 110] : [0, 0, 0, 0]);
+  let row = 0;
+  rowsOf(page)[0].onclick = () => { row += 1; };
+  wanted(0).onclick({ stopPropagation() { row -= 1; } });
+  assert.deepEqual([row, page.$('panel').hidden, page.$('panel-title').textContent, page.$('panel-card').scrollTop], [-1, false, 'The Eighty Six', 370]);
+  assert.deepEqual([page.doc.activeElement === dayBoxes(page)[0], page.doc.activeElement.focusedWith?.preventScroll], [true, true]);
+  assert.equal(page.$('wants').textContent, 'Any day, any time');
+  // The row follows what is chosen there.
+  dayBoxes(page)[4].checked = true;
+  dayBoxes(page)[5].checked = true;
+  page.$('w-tfrom').value = '18:00';
+  page.$('w-tto').value = '21:00';
+  await page.$('w-add').onclick();
+  assert.equal(wanted(0).textContent, 'Fri and Sat, 6:00–9:00 PM');
+  // Where two wishes do not fit on a line, it breaks between them and not in the middle of a time.
+  dayBoxes(page)[6].checked = true;
+  await page.$('w-add').onclick();
+  assert.deepEqual([wanted(0).textContent, allByClass(wanted(0), 'wish').map(w => w.textContent)],
+    ['Fri and Sat, 6:00–9:00 PM · Sun, any time', ['Fri and Sat, 6:00–9:00 PM ·', 'Sun, any time']]);
+});
+
+// Opened in its middle, a panel showed neither whose it is nor how to close it.
+test('the head of a panel stays in view with its name and Close, and what scrolls under it fades out', async () => {
+  assert.match(html, /\.side-card \.sheet-head \{[^}]*position: sticky; top: 0;/);
+  assert.match(html, /\.side-card \{[^}]*scroll-padding-top: \d+px/); // what gets the focus or is scrolled to does not stop under it
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  const fades = id => page.$(`${id}-head`).classList.contains('over');
+  page.live.layout = e => (e === page.$('party-box') ? [0, 480, 590, 200] : [0, 0, 0, 0]);
+  byClass(rowsOf(page)[0], 'wants').onclick({ stopPropagation() {} });
+  assert.equal(fades('panel'), true);
+  page.$('panel-close').onclick();
+  // A browser keeps the scroll position of a window that is hidden. The next one begins at its top.
+  await openFor(page, 'The Eighty Six');
+  assert.deepEqual([page.$('panel-card').scrollTop, fades('panel')], [0, false]);
+  page.$('panel-card').scrollTop = 40;
+  page.$('panel-card').onscroll();
+  assert.equal(fades('panel'), true);
+  page.$('panel-close').onclick();
+  page.$('settings-card').scrollTop = 40;
+  page.$('settings-open').onclick();
+  assert.deepEqual([page.$('settings-card').scrollTop, fades('settings')], [0, false]);
+  page.$('settings-card').scrollTop = 40;
+  page.$('settings-card').onscroll();
+  assert.equal(fades('settings'), true);
+});
+
+test('a save of wanted times that failed keeps what was picked', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY, putStatus: 500 });
+  await openFor(page, 'The Eighty Six');
+  dayBoxes(page)[4].checked = true;
+  page.$('w-tfrom').value = '18:00';
+  page.$('w-tto').value = '21:00';
+  await page.$('w-add').onclick();
+  assert.deepEqual([dayBoxes(page)[4].checked, page.$('w-tfrom').value, page.$('w-tto').value], [true, '18:00', '21:00']);
+});
+
+test('the rule form asks for dates and times in their order, and for both times', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  chooseType(page, 'exclude');
+  const asks = async (fields, text, id) => {
+    for (const [x, value] of Object.entries(fields)) page.$(x).value = value;
+    await page.$('r-add').onclick();
+    assert.deepEqual([missing(page), page.tries, page.alerts], [[text, id], [], []]);
+  };
+  await asks({ 'r-from': '2027-01-09', 'r-to': '2027-01-02' }, 'The last date is before the first. Change one of them, then press Add.', 'r-to');
+  await asks({ 'r-to': '', 'r-tfrom': '18:00' }, 'Fill in both times, or leave both empty for the whole day.', 'r-tto');
+  await asks({ 'r-tto': '17:00' }, 'The second time is earlier than the first. Change one of them, then press Add.', 'r-tto');
+  page.$('r-tto').value = '21:00';
+  await page.$('r-add').onclick();
+  assert.deepEqual(page.puts[0].body.restaurants[0].rules.map(r => [r.dateFrom, r.dateTo, r.timeFrom, r.timeTo]), [['2027-01-09', '2027-01-09', '18:00', '21:00']]);
 });
 
 test('what is typed in the rule form stays when the panel is filled again, a type chosen by hand included', async () => {
@@ -2773,17 +3035,19 @@ test('the time zone saves through the rules, shows the bot\'s refusal as it is, 
   assert.equal(plain.$('tz').value, 'America/Chicago');
 });
 
-// As the chat and the summary write a range. English reads a tilde as "about".
-test('the tables of the panel and of Settings write a range of times or dates with a dash', async () => {
+// As the chat and the summary write a day and a range. English reads a tilde as "about".
+test('the tables of the panel and of Settings write days as the chat does, and a range of times or dates with a dash', async () => {
   const wants = [{ days: ['fri', 'sat'], timeFrom: '18:00', timeTo: '21:00' }, { days: ['sun'], timeFrom: null, timeTo: null }];
   const ruled = [{ ...autoRule('r1'), dateFrom: '2026-12-24', dateTo: '2026-12-26', timeFrom: '19:00', timeTo: '20:00' },
-    { id: 'x1', type: 'exclude', dateFrom: '2027-01-01', dateTo: '2027-01-01', timeFrom: null, timeTo: null, note: '' }];
+    { id: 'x1', type: 'exclude', dateFrom: '2027-01-01', dateTo: '2027-01-01', timeFrom: null, timeTo: null, note: '' },
+    { id: 'x2', type: 'exclude', dateFrom: '2027-01-04', dateTo: '2027-12-31', timeFrom: null, timeTo: null, note: '' }];
   const pauses = [{ id: 'p1', from: '2026-12-24T18:00', to: '2026-12-25T07:00', source: 'dashboard' }, { id: 'p2', from: '2026-12-28T09:00', to: null, source: 'telegram' }];
   const page = await runPage({ ...listOf({ ...EIGHTYSIX, wants, rules: ruled }), pauses }, { now: TODAY });
   await openFor(page, 'The Eighty Six');
   const table = id => page.$(id).children.map(tr => tr.children.slice(0, -1).map(textOf)); // without its Delete
   assert.deepEqual(table('wants'), [['Fri Sat', '6:00–9:00 PM'], ['Sun', 'All day']]);
-  assert.deepEqual(table('rules').map(row => row.slice(0, 3)), [['Auto-book', '2026-12-24 – 2026-12-26', '7:00–8:00 PM'], ['Exclude', '2027-01-01', 'All day']]);
+  assert.deepEqual(table('rules').map(row => row.slice(0, 3)), [['Auto-book', 'Thu 12/24 – Sat 12/26', '7:00–8:00 PM'], ['Exclude', 'Fri 1/1', 'All day'],
+    ['Exclude', 'Mon 1/4 – Fri 12/31/2027', 'All day']]); // a day that is most of a year away, with its year
   page.$('panel-close').onclick();
   page.$('settings-open').onclick();
   assert.deepEqual(table('pauses'), [['Thu 12/24 6:00 PM – Fri 12/25 7:00 AM', 'Dashboard'], ['Mon 12/28 9:00 AM until you resume', 'Telegram']]);
@@ -3081,7 +3345,7 @@ test('a double click that opens nothing is two clicks', async () => {
 test('what a window is made of: glass that moves on its own, or none where the browser or the person wants none', () => {
   const css = html.slice(0, html.indexOf('</style>'));
   for (const id of ['add-sheet', 'panel', 'settings', 'dialog']) {
-    assert.match(html, new RegExp(`<div id="${id}"[^>]*>\\s*<i class="scrim"></i>\\s*<div class="[a-z-]+-card glass">`), id);
+    assert.match(html, new RegExp(`<div id="${id}"[^>]*>\\s*<i class="scrim"></i>\\s*<div class="[a-z-]+-card glass"[^>]*>`), id);
   }
   assert.match(html, /<div id="pause-menu" class="menu glass" hidden>/);
   // Only what has no filter, blur or shade of its own around it can show the page through its glass.
@@ -3269,6 +3533,7 @@ test('a one-click change in the panel keeps what is typed in its fields', async 
   assert.equal(page.$('w-fast').value, '09:58-10:05');
   // A panel opened again shows what is saved.
   page.$('panel-close').onclick();
+  await answer(page, false);
   await openFor(page, 'The Eighty Six');
   assert.equal(page.$('s-party').value, '2');
 });
@@ -3293,7 +3558,7 @@ const questionNote = page => (page.$('n-note').hidden ? null : page.$('n-note').
 // It is the first thing a pasted restaurant lacks, so it stands high in the panel: a person told to open it sees it at once.
 test('right after the mode the panel asks when new tables come out, with a label for each field', () => {
   assert.deepEqual([...panelHtml.matchAll(/<h([1-6])\b[^>]*>([^<]+)<\/h\1>/g)].map(m => `${m[1]} ${m[2]}`), ['2 Restaurant', '3 Status', '3 Mode', '3 When new tables come out',
-    '3 Wanted days and times', '3 Rules', '3 Settings', '3 Watching schedule', '3 Checks and tables seen', '3 Remove']);
+    '3 Party sizes', '3 Wanted days and times', '3 Rules', '3 Settings', '3 Watching schedule', '3 Checks and tables seen', '3 Remove']);
   const box = /<section class="ed" role="group" aria-labelledby="n-title" aria-describedby="n-line">([\s\S]*?)\n {4}<\/section>/.exec(panelHtml)?.[1] ?? '';
   assert.match(box, /<h3 id="n-title">When new tables come out<\/h3>/);
   assert.ok(box.includes('Most restaurants put out new tables at the same time every day, for a date some weeks ahead. Tell the bot when, and it checks much more often in those minutes.'));
@@ -3404,11 +3669,255 @@ test('what is typed in the two fields and not saved stays through a change of an
   assert.deepEqual([page.puts.length, questionShows(page)], [1, ['10:00', '30']]);
   assert.match(questionLine(page), /^The bot doesn't know yet/); // it was not saved, and the line does not say so
   page.$('panel-close').onclick();
+  await answer(page, false);
   await openFor(page, "Marrowby's");
   assert.deepEqual([questionShows(page), page.puts.length], [['', ''], 1]);
 });
 
 const press = (page, id, key = 'Enter', more = {}) => page.$(id).onkeydown({ key, isComposing: false, preventDefault() {}, ...more });
+test('Enter in a field of the panel or of Settings presses the button that saves it, once for each press', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  const saves = async (id, more) => { const n = page.tries.length; await press(page, id, 'Enter', more); return page.tries.length - n; };
+  const x = () => page.puts.at(-1).body.restaurants[0];
+  page.$('s-party').value = '4';
+  assert.deepEqual([await saves('s-party', { repeat: true }), await saves('s-party', { isComposing: true }), await saves('s-party'), x().partySizes], [0, 0, 1, [4]]);
+  dayBoxes(page)[4].checked = true;
+  Object.assign(page.$('w-tfrom'), { value: '18:00' });
+  Object.assign(page.$('w-tto'), { value: '21:00' });
+  const first = press(page, 'w-tto'); // pressed again before the bot has answered, it is the same line
+  assert.deepEqual([await saves('w-tto'), await first.then(() => page.puts.length), x().wants.length], [0, 2, EIGHTYSIX.wants.length + 1]);
+  chooseType(page, 'exclude');
+  page.$('r-from').value = '2027-01-02';
+  assert.deepEqual([await saves('r-from'), x().rules.map(r => r.dateFrom)], [1, ['2027-01-02']]);
+  page.$('s-pref').value = '20:00';
+  assert.deepEqual([await saves('s-pref'), x().preferredTime], [1, '20:00']);
+  page.$('panel-close').onclick();
+  page.$('settings-open').onclick();
+  page.$('p-from').value = '2026-12-22T10:00';
+  assert.deepEqual([await saves('p-from'), page.puts.at(-1).body.pauses.map(p => [p.from, p.to])], [1, [['2026-12-22T10:00', null]]]);
+});
+
+// How many people come decides which tables a person hears of, and its Save stood at the end of the panel, far below the field.
+const partyNote = page => (page.$('party-missing').hidden ? null : page.$('party-missing').textContent);
+test('the party sizes have a Save of their own, take what people write, and say what is wrong beside the field', async () => {
+  const page = await runPage(listOf({ ...EIGHTYSIX, partySizes: [2, 4] }), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  assert.equal(page.$('s-party').value, '2, 4');
+  page.$('w-fast').value = '09:58-10:05'; // typed further down and not saved
+  page.$('s-party').value = '4 to 6';
+  await page.$('party-save').onclick();
+  const { partySize, partySizes, ...rest } = page.puts[0].body.restaurants[0];
+  assert.deepEqual([partySize, partySizes, rest.schedule], [4, [4, 5, 6], EIGHTYSIX.schedule]);
+  assert.deepEqual([page.$('s-party').value, page.$('w-fast').value, page.$('toast').textContent],
+    ['4, 5, 6', '09:58-10:05', 'The bot now looks for a table for 4, 5 or 6 people at The Eighty Six.']);
+  page.$('s-party').value = 'two';
+  for (const button of ['party-save', 's-save']) {
+    page.doc.activeElement = null;
+    await page.$(button).onclick();
+    assert.deepEqual([partyNote(page), page.doc.activeElement === page.$('s-party'), page.tries.length],
+      ['Enter how many people come, from 1 to 8. For more than one size, put a comma between them, such as 2, 4.', true, 1], button);
+    page.$('s-party').oninput();
+    assert.equal(partyNote(page), null);
+  }
+  assert.deepEqual(page.alerts, []);
+});
+
+// Picked days that nobody added went with the panel, and the person waited for the wrong tables.
+const unsavedAsk = page => (page.$('dialog').hidden ? null : textOf(page.$('dialog-text')));
+const closes = async page => { page.$('panel-close').onclick(); await settle(); };
+const FILL = {
+  'w-add': [page => { dayBoxes(page)[4].checked = true; }, "The days and times you picked for The Eighty Six aren't saved yet."],
+  'r-add': [page => { chooseType(page, 'exclude'); page.$('r-from').value = '2027-01-02'; }, "The rule you filled in for The Eighty Six isn't saved yet."],
+  's-save': [page => { page.$('s-pref').value = '20:00'; }, "Your changes to the settings of The Eighty Six aren't saved yet."],
+  'party-save': [page => { page.$('s-party').value = '4'; }, "The party size you entered for The Eighty Six isn't saved yet."],
+};
+test('a panel in which something was entered and not saved asks before it closes, and saves it on the way out', async () => {
+  for (const [button, [enter, what]] of Object.entries(FILL)) {
+    const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+    await openFor(page, 'The Eighty Six');
+    enter(page);
+    await closes(page);
+    assert.deepEqual([unsavedAsk(page), page.$('dialog-yes').textContent, page.$('dialog-no').textContent, page.doc.activeElement === page.$('dialog-yes')],
+      [`${what} Save before you close?`, 'Save', "Don't save", true], button);
+    page.doc.onkeydown({ key: 'Escape' }); // back to the panel, with all that was entered
+    await settle();
+    assert.deepEqual([unsavedAsk(page), page.$('panel').hidden, page.tries.length], [null, false, 0], button);
+    page.$('panel').onclick({ target: page.$('panel') }); // beside the panel
+    await answer(page, true);
+    assert.deepEqual([page.$('panel').hidden, page.puts.length], [true, 1], button);
+    await openFor(page, 'The Eighty Six');
+    await closes(page); // nothing is left to save
+    assert.deepEqual([unsavedAsk(page), page.$('panel').hidden], [null, true], button);
+    await openFor(page, 'The Eighty Six');
+    enter(page);
+    page.doc.onkeydown({ key: 'Escape' });
+    await answer(page, false);
+    assert.deepEqual([page.$('panel').hidden, page.puts.length], [true, 1], button);
+  }
+  const page = await pastedPage();
+  page.$('n-time').value = '10:00';
+  await closes(page);
+  assert.equal(unsavedAsk(page), "The time when new tables come out at Marrowby's isn't saved yet. Save before you close?");
+  await answer(page, true); // the number of days is missing: the panel stays and says so
+  assert.deepEqual([page.$('panel').hidden, questionNote(page) !== null, page.tries.length], [false, true, 0]);
+});
+
+test('what cannot be saved at closing keeps the panel open, and several things are saved one after the other', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  for (const [enter] of Object.values(FILL)) enter(page);
+  await closes(page);
+  assert.equal(unsavedAsk(page), "Some of what you entered here isn't saved yet. Save before you close?");
+  await answer(page, true);
+  const x = page.puts.at(-1).body.restaurants[0];
+  assert.deepEqual([page.$('panel').hidden, page.puts.length, x.partySizes, x.preferredTime, x.wants.length, x.rules.length],
+    [true, 3, [4], '20:00', EIGHTYSIX.wants.length + 1, EIGHTYSIX.rules.length + 1]); // Save settings takes the party size with it
+  await openFor(page, 'The Eighty Six');
+  page.$('w-tfrom').value = '18:00'; // and no day
+  await closes(page);
+  await answer(page, true);
+  assert.deepEqual([page.$('panel').hidden, wantsAsk(page)], [false, 'Pick at least one day, then press Add.']);
+  dayBoxes(page)[4].checked = true;
+  page.$('w-tto').value = '21:00';
+  page.live.putReply = () => [500, { error: 'Could not write rules.json' }];
+  await closes(page);
+  await answer(page, true);
+  assert.deepEqual([page.$('panel').hidden, page.alerts.length, page.$('w-tfrom').value], [false, 1, '18:00']);
+});
+
+test('a type that was chosen for a rule counts as entered, and one that was taken back does not', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  chooseType(page, 'auto');
+  await closes(page);
+  assert.equal(unsavedAsk(page), "The rule you filled in for The Eighty Six isn't saved yet. Save before you close?");
+  page.doc.onkeydown({ key: 'Escape' });
+  await settle();
+  chooseType(page, '');
+  await closes(page);
+  assert.deepEqual([unsavedAsk(page), page.$('panel').hidden], [null, true]);
+});
+
+// Saved on the way out, a rule that makes the bot book by itself asks that question all the same, and a No keeps the panel and the rule.
+test('a rule that books by itself still asks for a yes when it is saved at closing', async () => {
+  const page = await runPage(listOf({ ...EIGHTYSIX, linkOnly: false, testMode: false, rules: [] }), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  chooseType(page, 'auto');
+  page.$('r-from').value = '2027-01-02';
+  for (const yes of [false, true]) {
+    await closes(page);
+    await answer(page, true);
+    const question = unsavedAsk(page);
+    assert.ok(question !== null && !question.endsWith('Save before you close?'), `${question}`);
+    assert.equal(page.puts.length, 0);
+    await answer(page, yes);
+    assert.deepEqual([unsavedAsk(page), page.$('panel').hidden, page.puts.length, page.$('r-from').value], [null, yes, yes ? 1 : 0, yes ? '' : '2027-01-02']);
+  }
+});
+
+test('a panel that was opened for another restaurant while the first one was being saved stays open', async () => {
+  const page = await runPage(TWO(), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  page.$('s-party').value = '4';
+  await closes(page);
+  const written = later();
+  page.live.putWaits = written.wait;
+  await answer(page, true);
+  await openFor(page, 'Carbone');
+  await written.go();
+  await settle();
+  assert.deepEqual([page.$('panel').hidden, textOf(page.$('panel-title')), page.puts.length], [false, 'Carbone', 1]);
+});
+
+test('Settings asks too, for a pause or a time zone that was entered and not saved', async () => {
+  const page = await runPage(baseRules(), { now: TODAY });
+  const shut = async () => { page.$('settings-close').onclick(); await settle(); };
+  page.$('settings-open').onclick();
+  await shut();
+  assert.deepEqual([unsavedAsk(page), page.$('settings').hidden], [null, true]);
+  page.$('settings-open').onclick();
+  page.$('p-from').value = '2026-12-22T10:00';
+  await shut();
+  assert.equal(unsavedAsk(page), "The pause you filled in isn't saved yet. Save before you close?");
+  await answer(page, true);
+  assert.deepEqual([page.$('settings').hidden, page.puts[0].body.pauses.map(p => p.from)], [true, ['2026-12-22T10:00']]);
+  page.$('settings-open').onclick();
+  page.$('tz').value = 'Asia/Tokyo';
+  page.doc.onkeydown({ key: 'Escape' });
+  await settle();
+  assert.equal(unsavedAsk(page), "The time zone you entered isn't saved yet. Save before you close?");
+  await answer(page, false);
+  assert.deepEqual([page.$('settings').hidden, page.puts.length], [true, 1]);
+  page.$('settings-open').onclick();
+  assert.equal(page.$('tz').value, 'America/New_York');
+});
+
+const pauseNote = page => (page.$('p-missing').hidden ? null : page.$('p-missing').textContent);
+test('a pause without a start, or that ends before it starts, is asked about beside its form', async () => {
+  const page = await runPage(baseRules(), { now: TODAY });
+  page.$('settings-open').onclick();
+  const add = async (from, to) => {
+    Object.assign(page.$('p-from'), { value: from });
+    Object.assign(page.$('p-to'), { value: to });
+    await page.$('p-add').onclick();
+    return pauseNote(page);
+  };
+  assert.equal(await add('', '2026-12-22T10:00'), 'Enter when the pause starts, then press Add.');
+  assert.equal(await add('2026-12-22T10:00', '2026-12-22T10:00'), 'The pause ends before it starts. Change one of the two, then press Add.');
+  page.$('p-to').validity = { badInput: true };
+  assert.equal(await add('2026-12-22T10:00', ''), 'One field is only half filled in. Finish it or clear it, then press Add.');
+  page.$('p-to').validity = { badInput: false };
+  assert.deepEqual([page.tries, page.alerts], [[], []]);
+  assert.equal(await add('2026-12-22T10:00', '2026-12-22T12:00'), null);
+  assert.deepEqual(page.puts[0].body.pauses.map(p => [p.from, p.to, p.source]), [['2026-12-22T10:00', '2026-12-22T12:00', 'dashboard']]);
+  assert.deepEqual([page.$('p-from').value, page.$('p-to').value, page.$('toast').textContent], ['', '', 'The pause is saved.']); // a second press adds none
+});
+
+// 6 PM to midnight: 12:00 AM is the first minute of a day, so the bot refused it as an end before the start.
+test('an evening can end at midnight, among the wanted times and in a rule', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  const times = (ids, from, to) => { page.$(ids[0]).value = from; page.$(ids[1]).value = to; };
+  const last = key => { const y = page.puts.at(-1).body.restaurants[0][key].at(-1); return [y.timeFrom, y.timeTo]; };
+  for (const [from, to, saved] of [['18:00', '00:00', ['18:00', '23:59']], ['00:00', '00:00', ['00:00', '00:00']]]) {
+    dayBoxes(page)[4].checked = true;
+    times(['w-tfrom', 'w-tto'], from, to);
+    await page.$('w-add').onclick();
+    assert.deepEqual(last('wants'), saved);
+    chooseType(page, 'exclude');
+    page.$('r-from').value = '2027-01-02';
+    times(['r-tfrom', 'r-tto'], from, to);
+    await page.$('r-add').onclick();
+    assert.deepEqual(last('rules'), saved);
+  }
+  assert.equal(page.alerts.length, 0);
+});
+
+// To hold a table the bot needs the login, and without one it does not even check. A person who chose that mode heard nothing more.
+test('a mode that needs a login says in the panel that the bot does not check without one', async () => {
+  const note = page => (page.$('mode-login').hidden ? null : textOf(page.$('mode-login')));
+  const HOLD = { ...PRESETS.carbone, linkOnly: false, rules: [] };
+  const status = more => [st('carbone', more)];
+  const says = async (x, more) => {
+    const page = await runPage(listOf(x), { now: TODAY, status: status(more) });
+    await openFor(page, 'Carbone');
+    return note(page);
+  };
+  const RESY = "This mode needs your Resy login. Until you log in, the bot doesn't check Carbone and sends no links. Go to the regular window of the bot's Chrome, not the incognito one, type resy.com into the address bar and log in. Links only needs no login.";
+  assert.equal(await says(HOLD, { phase: 'logged_out' }), RESY);
+  assert.equal(await says(HOLD, {}), null);
+  assert.equal(await says({ ...HOLD, linkOnly: true }, { watchingLoggedOut: true }), null);
+  assert.equal(await says({ ...HOLD, enabled: false }, { phase: 'logged_out' }), null);
+  // At once when the mode is chosen, and gone with the login.
+  const page = await runPage(listOf({ ...HOLD, linkOnly: true }), { now: TODAY, status: status({ watchingLoggedOut: true }) });
+  await openFor(page, 'Carbone');
+  await page.$('m-hold').onclick();
+  assert.equal(note(page), RESY);
+  page.live.status = status({});
+  await page.every(5000);
+  assert.equal(note(page), null);
+});
 test('Enter in either field of the question presses its Save', async () => {
   for (const id of ['n-time', 'n-days']) {
     const page = await pastedPage();
@@ -3697,7 +4206,7 @@ test('saving it leaves the answers of a waiting ticket awake', async () => {
     const before = waits();
     await answerRelease(page, '10:00', '30');
     await seconds(page, 2);
-    assert.equal(byClass(rowsOf(page)[1], 'num').textContent, '9:58 AM'); // the list under it did change
+    assert.equal(byClass(rowsOf(page)[1], 'num').textContent, '10:00 AM'); // the list under it did change
     assert.deepEqual([answering(ticket), waits()], [true, before]);
   }
 });
@@ -3708,10 +4217,10 @@ test('in the list a restaurant without a release time says Not set, in words tha
   const shown = i => drops(i).map(n => n.textContent);
   const marked = i => drops(i)[0].attrs.translate;
   assert.deepEqual([shown(0), marked(0)], [['Not set', 'checked every 10 min'], 'yes']);
-  assert.deepEqual([shown(1), marked(1)], [['4:58 PM', '14 days out'], 'no']);
+  assert.deepEqual([shown(1), marked(1)], [['5:00 PM', '14 days ahead'], 'no']);
   await openFor(page, "Marrowby's");
   await answerRelease(page, '12:00', '30');
-  assert.deepEqual([shown(0), marked(0)], [['11:58 AM', '30 days out'], 'no']);
+  assert.deepEqual([shown(0), marked(0)], [['12:00 PM', '30 days ahead'], 'no']);
 });
 
 // The line under each name: the restaurant's cuisine and neighborhood, its own from the rules, or the built-in list's
@@ -3728,7 +4237,7 @@ test("the line under a name is the restaurant's own text, else the board's, and 
     const label = JSON.stringify([own, listed]);
     const x = own === undefined ? EIGHTYSIX : withAbout(EIGHTYSIX, own);
     const off = { ...structuredClone(PRESETS.carbone), enabled: false, ...(own === undefined ? {} : { about: own }) };
-    const board = BOARD({ nextDrop: { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-21T22:00:00Z' }, ...(listed === undefined ? {} : { about: { eightysix: listed, carbone: listed } }) });
+    const board = BOARD({ nextDrop: DROP('eightysix', 'The Eighty Six', '2026-12-21T22:00:00Z'), ...(listed === undefined ? {} : { about: { eightysix: listed, carbone: listed } }) });
     const page = await runPage(listOf(x, off), { now: TODAY, board, status: [held()] });
     const who = byClass(rowsOf(page)[0], 'who');
     assert.equal(aboutIn(who), wanted, label);
@@ -3783,7 +4292,7 @@ test('above 760px only the front ticket has the line, and a raised one gains it;
 
 test("a board's answer that brings the line puts it everywhere at once, and the ticket's answers wait their second", async () => {
   for (const narrow of [false, true]) {
-    const nextDrop = { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-21T22:00:00Z' };
+    const nextDrop = DROP('eightysix', 'The Eighty Six', '2026-12-21T22:00:00Z');
     const page = await runPage(listOf(EIGHTYSIX, { ...PRESETS.carbone, enabled: false }), { now: TODAY, narrow, board: BOARD({ nextDrop }), status: [held()] });
     await openFor(page, 'The Eighty Six');
     await awake(page);
@@ -3894,7 +4403,7 @@ test('a ticket is headed by the name the rules give while its restaurant has no 
 // What stands above the tickets moves them when it changes, so a tap on Skip could book a table.
 test('whatever changes above the tickets puts their answers to sleep at that moment, for a second', async () => {
   const now = Date.parse('2026-12-21T15:00:00Z');
-  const drop = (name, at = '2026-12-21T22:00:00Z', about = 'Italian') => BOARD({ nextDrop: { id: 'carbone', name, at }, about: { carbone: about } });
+  const drop = (name, at = '2026-12-21T22:00:00Z', about = 'Italian') => BOARD({ nextDrop: DROP('carbone', name, at), about: { carbone: about } });
   const changes = [
     ['a longer name', async page => { page.live.board = drop('Ambassadors Clubhouse'); await page.every(60000); }],
     ['its line', async page => { page.live.board = drop('Carbone', undefined, 'Italian · Greenwich Village'); await page.every(60000); }],
@@ -3959,7 +4468,7 @@ const everywhere = () => {
     of('lilia', { enabled: false, phase: 'disabled' }), of('humm', { enabled: false, phase: 'disabled' }),
   ];
   const events = [{ at: '2026-12-21T14:40:00Z', kind: 'slot_alert', restaurant: 'eightysix', slot: { ...slot, time: '20:45' } }, { at: '2026-12-21T14:41:00Z', kind: 'booking_uncertain', restaurant: 'carbone', slot }];
-  const board = BOARD({ nextDrop: { id: 'carbone', name: NAMED.carbone, at: '2026-12-21T22:00:00Z' }, week: [{ date: '2026-12-20', count: 4 }] });
+  const board = BOARD({ nextDrop: DROP('carbone', NAMED.carbone, '2026-12-21T22:00:00Z'), week: [{ date: '2026-12-20', count: 4 }] });
   return { rules, opts: { translated: true, now: Date.parse(DECEMBER), status, events, board, report: { ticks: 12, appearances: 3, byHour: { '09': 3 }, byOffset: { 7: 3 } } } };
 };
 // Seconds of the page's clock pass, with the polls that come due.
@@ -4257,6 +4766,17 @@ test('a booking leaves the pile when its date has passed on the clock of the bot
   assert.deepEqual(ticketNames(page), []);
   assert.match(textOf(rowsOf(page)[0]), /Booked/);
   assert.deepEqual(ticketNames(await runPage(baseRules(), { ...opts, zone: 'Asia/Tokyo' })), []);
+});
+
+// Test mode is worth a warning color where the bot would hold or book. With links only it changes nothing.
+test('test mode is told in the color of a warning only where the bot would hold or book', async () => {
+  const page = await runPage(listOf(EIGHTYSIX, PRESETS.carbone), { now: TODAY, status: [st('eightysix'), st('carbone', { linkOnly: true })] });
+  for (const [name, warns] of [['The Eighty Six', true], ['Carbone', false]]) {
+    await openFor(page, name);
+    const pill = allByClass(page.$('status'), 'pill').find(n => n.textContent === 'Test mode on');
+    assert.equal(pill.classList.contains('warn'), warns, name);
+    page.$('panel-close').onclick();
+  }
 });
 
 // The name stands at the top of the panel already.

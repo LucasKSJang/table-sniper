@@ -445,3 +445,28 @@ test('a time is written with AM or PM, and so is a range of two', () => {
   assert.deepEqual(Object.keys(ranges).map(r => board.clockRange(...r.split(' '))), Object.values(ranges));
   assert.deepEqual([board.clockRange('08:58', '09:05', ' to '), board.clockRange('23:58', '00:05', ' to ')], ['8:58 to 9:05 AM', '11:58 PM to 12:05 AM']);
 });
+
+// The bot takes 1 to 3 different sizes from 1 to 8 (src/rules.mjs). Its refusal is in words for programmers.
+test('party sizes are read as people write them', () => {
+  for (const [text, sizes] of [['2', [2]], ['2,4', [2, 4]], [' 2, 4 ', [2, 4]], ['2 4', [2, 4]], ['2 or 4', [2, 4]], ['2 and 4', [2, 4]], ['2/4', [2, 4]], ['4,2', [4, 2]],
+    ['4-6', [4, 5, 6]], ['4 – 6', [4, 5, 6]], ['2 to 4', [2, 3, 4]], ['2, 2', [2]], ['4 people', [4]], ['1 person or 2 people', [1, 2]], ['8', [8]]]) {
+    assert.deepEqual(board.readSizes(text), { sizes }, text);
+  }
+  const HOW = 'Enter how many people come, from 1 to 8. For more than one size, put a comma between them, such as 2, 4.';
+  for (const text of ['', ' ', 'two', '0', '9', '2.5', '-2', '6-4', '2,x', '7-9', '1e1']) assert.deepEqual(board.readSizes(text), { problem: HOW }, text);
+  const MANY = 'The bot can look for up to 3 party sizes at once. Leave some of them out.';
+  for (const text of ['1,2,3,4', '2-6', '2-4, 6']) assert.deepEqual(board.readSizes(text), { problem: MANY }, text);
+});
+
+// A new list has no wishes, and every table counts then. Whoever does not know that wonders at the many links.
+test('the days and times a restaurant is wanted for, in a few words', () => {
+  const says = (...wants) => board.wantsText(wants.map(([days, timeFrom = null, timeTo = null]) => ({ days: days.split(' '), timeFrom, timeTo })));
+  assert.equal(says(), 'Any day, any time');
+  assert.equal(says(['fri', '18:00', '21:00']), 'Fri, 6:00–9:00 PM');
+  assert.equal(says(['fri']), 'Fri, any time');
+  assert.equal(says(['sun mon tue wed thu fri sat', '18:00', '21:00']), 'Any day, 6:00–9:00 PM');
+  assert.equal(says(['thu mon wed tue']), 'Mon to Thu, any time');
+  assert.equal(says(['fri mon wed']), 'Mon, Wed and Fri, any time');
+  assert.equal(says(['sat fri', '18:00', '22:00'], ['sun', '16:30', '19:30']), 'Fri and Sat, 6:00–10:00 PM · Sun, 4:30–7:30 PM');
+  assert.equal(says(['fri', '18:00', '22:00'], ['sat'], ['sun'], ['mon']), 'Fri, 6:00–10:00 PM · Sat, any time · 2 more');
+});

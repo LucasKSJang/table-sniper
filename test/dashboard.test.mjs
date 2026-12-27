@@ -827,7 +827,7 @@ test('refused before any lookup: not a link, an older Resy link, a full list, a 
     for (const p of ['/api/restaurants', '/api/lookup']) {
       const notLink = await post(port, p, { link: 'https://www.opentable.com/r/carbone-new-york' });
       assert.equal(notLink.status, 400);
-      assert.deepEqual(json(notLink), { reason: 'not_a_link', errors: ['That is not a Resy venue link or a DoorDash reservations link.'] });
+      assert.deepEqual(json(notLink), { reason: 'not_a_link', errors: ["This link doesn't lead to a page where you book a table on Resy or DoorDash, the two sites the bot works with. Open the restaurant's booking page there, copy the address from the bar at the top of your browser and paste it here."] });
       for (const link of ['https://resy.com/cities/ny/carbone', 'resy.com/cities/ny/carbone?date=2027-01-21&seats=2']) {
         const older = await post(port, p, { link });
         assert.equal(older.status, 400, link);
@@ -957,32 +957,56 @@ test('GET /api/board counts the list and names the channels', async () => {
     assert.equal(b.rosterCount, 2);
     assert.equal(b.onCount, 1);
     assert.deepEqual(b.channels, ['Telegram']);
-    assert.deepEqual(b.nextDrop, { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-20T13:58:00.000Z', pause: null });
+    assert.deepEqual(b.nextDrop, { id: 'eightysix', name: 'The Eighty Six', at: '2026-12-20T14:00:00.000Z', from: '2026-12-20T13:58:00.000Z', pause: null });
     assert.equal(b.week.length, 7);
   } finally {
     await dash.close();
   }
 });
 
+test('GET /api/board counts down only where the bot checks: no table booked there, and no login missing', async () => {
+  const rules = baseRules();
+  rules.restaurants.push({ ...structuredClone(PRESETS.carbone), enabled: true });
+  let said = [];
+  const { port, dash } = await start({ rules, status: () => said, now: () => new Date('2026-12-20T13:30:00Z') });
+  const drop = async (...statuses) => {
+    said = statuses.map(([id, phase, booked = null]) => ({ id, phase, booked }));
+    const { nextDrop, unwatched } = JSON.parse((await get(port, '/api/board')).body);
+    return [nextDrop?.id ?? null, unwatched];
+  };
+  const TABLE = { slot: { date: '2026-12-25', time: '19:00' } };
+  try {
+    assert.deepEqual(await drop(), ['eightysix', false]); // nothing is known of either yet
+    assert.deepEqual(await drop(['eightysix', 'watching'], ['carbone', 'watching']), ['eightysix', false]);
+    assert.deepEqual(await drop(['eightysix', 'booked', TABLE], ['carbone', 'watching']), ['carbone', false]);
+    assert.deepEqual(await drop(['eightysix', 'starting', TABLE], ['carbone', 'watching']), ['carbone', false]); // just after a start
+    assert.deepEqual(await drop(['eightysix', 'logged_out'], ['carbone', 'watching']), ['carbone', false]);
+    assert.deepEqual(await drop(['eightysix', 'logged_out'], ['carbone', 'booked', TABLE]), [null, true]);
+  } finally {
+    await dash.close();
+  }
+});
+
 // Only the pause in force counted, so one planned for later in Settings hid nothing: the page promised fast checks all the same.
-test('GET /api/board says whether a pause holds at the start of the next drop, and until when', async () => {
-  const at = '2026-12-20T13:58:00.000Z'; // 08:58 in New York, and it is 08:30
+test('GET /api/board says whether a pause holds at the next drop, and until when', async () => {
+  const [at, from] = ['2026-12-20T14:00:00.000Z', '2026-12-20T13:58:00.000Z']; // 9:00 in New York, with checks from 8:58 on, and it is 8:30
   const p = (from, to) => ({ id: `p${from}`, from: `2026-12-20T${from}`, to: to && `2026-12-20T${to}`, source: 'dashboard' });
-  const cases = [ // the pauses, until when the bot is paused now, and until when at the start of the drop (undefined: it is not)
+  const cases = [ // the pauses, until when the bot is paused now, and until when at the drop (undefined: it is not)
     [[], undefined, undefined],
     [[p('08:00', '10:30')], '2026-12-20T15:30:00.000Z', '2026-12-20T15:30:00.000Z'],
     [[p('08:50', '10:30')], undefined, '2026-12-20T15:30:00.000Z'],
-    [[p('08:58', null)], undefined, null],
+    [[p('09:00', null)], undefined, null],
+    [[p('08:59', null)], undefined, null], // the bot has begun to check fast by then, and stops before the tables are out
     [[p('08:00', '08:45'), p('08:50', '09:10')], '2026-12-20T13:45:00.000Z', '2026-12-20T14:10:00.000Z'],
-    [[p('08:00', '08:58')], '2026-12-20T13:58:00.000Z', undefined],
-    [[p('08:59', null)], undefined, undefined],
+    [[p('08:00', '09:00')], '2026-12-20T14:00:00.000Z', undefined],
+    [[p('09:01', null)], undefined, undefined],
   ];
   const says = until => (until === undefined ? null : { until });
   for (const [pauses, now, then] of cases) {
     const { port, dash } = await start({ rules: { ...baseRules(), pauses }, now: () => new Date('2026-12-20T13:30:00Z') });
     try {
       const { nextDrop, pause } = JSON.parse((await get(port, '/api/board')).body);
-      assert.deepEqual([nextDrop, pause], [{ id: 'eightysix', name: 'The Eighty Six', at, pause: says(then) }, says(now)], JSON.stringify(pauses));
+      assert.deepEqual([nextDrop, pause], [{ id: 'eightysix', name: 'The Eighty Six', at, from, pause: says(then) }, says(now)], JSON.stringify(pauses));
     } finally {
       await dash.close();
     }

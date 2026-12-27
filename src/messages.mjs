@@ -231,7 +231,7 @@ export function timePickerButtons(date, rid) {
 // The answer to [Confirm] / [Cancel] / [I'll book it]: the decision's words, or the expired line.
 export function decideReply(decision, result) {
   return result === 'accepted'
-    ? { confirm: 'Confirming now.', cancel: 'Cancelled.', manual: 'Sending you the link to book it yourself.' }[decision]
+    ? { confirm: 'Confirming now.', cancel: 'The bot lets this table go and keeps watching.', manual: 'Sending you the link to book it yourself.' }[decision]
     : msg.expiredTap();
 }
 

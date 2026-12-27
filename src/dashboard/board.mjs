@@ -72,6 +72,20 @@ function booksByItself(restaurant, today) {
   return `With test mode off, the bot books and pays without asking when a table at ${nameOf(restaurant)} matches ${rules}.`;
 }
 
+// The party sizes in what a person typed: "2", "2, 4", "2 or 4", and "4-6" for 4, 5 and 6. The limits are the bot's (src/rules.mjs).
+export function readSizes(text) {
+  const parts = String(text).toLowerCase().replace(/\b(?:people|persons?)\b/g, ' ').replace(/(\d)\s*(?:-|–|\bto\b)\s*(?=\d)/g, '$1-')
+    .replace(/\b(?:and|or)\b|[,;/&]/g, ' ').split(/\s+/).filter(Boolean);
+  const sizes = new Set();
+  for (const part of parts) {
+    const [, from, to = from] = /^([1-8])(?:-([1-8]))?$/.exec(part) ?? [];
+    if (!from || to < from) { sizes.clear(); break; }
+    for (let n = Number(from); n <= Number(to); n++) sizes.add(n);
+  }
+  if (!sizes.size) return { problem: 'Enter how many people come, from 1 to 8. For more than one size, put a comma between them, such as 2, 4.' };
+  return sizes.size > 3 ? { problem: 'The bot can look for up to 3 party sizes at once. Leave some of them out.' } : { sizes: [...sizes] };
+}
+
 // A rule's days and times in words: "on Sun, Dec 27", "from Mon, Dec 28 to Wed, Mar 31 between 12:00 PM and 5:30 PM".
 const dayWords = date => fmtDay(date).replace(' ', ', ');
 const whenWords = r => (r.dateFrom === r.dateTo ? `on ${dayWords(r.dateFrom)}` : `from ${dayWords(r.dateFrom)} to ${dayWords(r.dateTo)}`)
@@ -208,6 +222,20 @@ export function clockRange(from, to, between = '–') {
   return `${from <= to && a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}${between}${b}`;
 }
 
+// The days and times that a restaurant is wanted for (its wants), in a few words: 'Any day, any time', 'Fri and Sat, 6:00–10:00 PM'.
+const WANT_DAYS = [...WEEKDAYS.slice(1), WEEKDAYS[0]]; // from Monday on, as the page lists them
+function daysText(days) {
+  const at = WANT_DAYS.flatMap((d, i) => (days.includes(d.toLowerCase()) ? [i] : []));
+  if (at.length === 7) return 'Any day';
+  const [first, last] = [at[0], at.at(-1)].map(i => WANT_DAYS[i]);
+  return at.length > 2 && at.at(-1) - at[0] === at.length - 1 ? `${first} to ${last}` : andList.format(at.map(i => WANT_DAYS[i]));
+}
+export function wantsText(wants) {
+  if (!wants?.length) return 'Any day, any time';
+  const said = wants.slice(0, 2).map(w => `${daysText(w.days)}, ${w.timeFrom === null ? 'any time' : clockRange(w.timeFrom, w.timeTo)}`);
+  return [...said, ...(wants.length > 2 ? [`${wants.length - 2} more`] : [])].join(' · ');
+}
+
 // The words before and after the restaurant's name.
 const LINES = {
   slot_alert: e => ['A table opened at ', `, and a link was sent: ${fmtSlot(e.slot)}.`],
@@ -312,6 +340,9 @@ function releaseTime(w) {
   const after = minutesAfter(w, time);
   return after === 5 || (after > 5 && after <= 10 && minutesOf(time) % 5 === 0) ? time : null;
 }
+// The time a window is shown by, in the list, the countdown and the setup: when its tables come out, or its start when it stands
+// for no release. People know a restaurant's release as 10 AM, and 9:58 looked like a mistake.
+export const dropTime = w => releaseTime(w) ?? w.start;
 // How many days ahead the furthest date is that the fast windows are for; null on DoorDash when they have none, since the bot
 // then checks nothing in them.
 function releaseDays(x) {

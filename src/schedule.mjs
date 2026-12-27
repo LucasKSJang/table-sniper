@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { zonedParts, toMinutes, addDays, isTime, zonedToDate, getTimeZone } from './time.mjs';
+import { dropTime } from './dashboard/board.mjs';
 
 // The schedule that the tests start from, a DoorDash restaurant's. fastIntervalSec is only the wait between two checks: how
 // often DoorDash is asked is up to the pacer that all its restaurants share, 5 calls a minute for all of them together
@@ -173,20 +174,24 @@ export function missedFastWindow(from, to, schedule) {
   return null;
 }
 
-// The next fast-window start among the restaurants switched on: today or tomorrow in `zone`, and only a start that is
-// still ahead, so a countdown to it never runs below zero. A window that wraps midnight starts on the day of its start time.
-// → { id, name, at (ISO, UTC) } | null
-export function nextDrop(rules, now, zone = getTimeZone()) {
+// The next release among the restaurants switched on: only one that is still ahead, so a countdown to it never runs below zero.
+// counts: whether a restaurant is to be counted.
+// at: when the tables come out, or the start of a window that stands for no release (dropTime). from: when its fast window
+// starts, which for a release at midnight is the evening before, so yesterday's windows count too.
+// → { id, name, at, from (ISO, UTC) } | null
+export function nextDrop(rules, now, zone = getTimeZone(), counts = () => true) {
   const today = zonedParts(now, zone).dateStr;
   let best = null;
   for (const x of rules.restaurants) {
-    if (x.enabled !== true) continue;
+    if (x.enabled !== true || !counts(x)) continue;
     for (const w of x.schedule?.fastWindows ?? []) {
-      for (const date of [today, addDays(today, 1)]) {
-        const at = zonedToDate(`${date}T${w.start}`, zone);
-        if (at.getTime() >= now.getTime() && (!best || at.getTime() < best.at.getTime())) best = { id: x.id, name: x.name, at };
+      const lead = ((toMinutes(dropTime(w)) - toMinutes(w.start) + 1440) % 1440) * 60_000;
+      for (const days of [-1, 0, 1]) {
+        const from = zonedToDate(`${addDays(today, days)}T${w.start}`, zone).getTime();
+        const at = from + lead;
+        if (at >= now.getTime() && (!best || at < best.at)) best = { id: x.id, name: x.name, at, from };
       }
     }
   }
-  return best && { id: best.id, name: best.name, at: best.at.toISOString() };
+  return best && { ...best, at: new Date(best.at).toISOString(), from: new Date(best.from).toISOString() };
 }

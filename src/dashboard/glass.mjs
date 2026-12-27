@@ -53,6 +53,10 @@ export function createGlass(win) {
   const cardOf = box => (box.classList.contains('glass') ? box : [...box.children].find(x => x.classList.contains('glass') && !x.classList.contains('lens')));
   const kindOf = box => Object.keys(OPENING).find(k => k !== 'sheet' && box.classList.contains(k)) ?? 'sheet';
 
+  // Safari keeps the last clip-path of a card that gets its shadow back when the motion ends, and cuts off what is in the window. So
+  // nothing is clipped there. What is in a window waits until the glass is nearly as large instead.
+  const clips = !win.CSS?.supports?.('font', '-apple-system-body');
+
   // Where a control stands. null: it is gone, hidden or out of view, so no window comes from it or goes to it.
   function placeOf(control) {
     if (!control?.isConnected) return null;
@@ -78,12 +82,13 @@ export function createGlass(win) {
   }
 
   function draw(m) {
-    const show = clamp(m.show.x);
+    const [left, top, right, bottom] = EDGES.map(k => m.edges?.[k].x);
+    const grown = m.lens && !clips ? Math.min((right - left) / width(m.rest), (bottom - top) / height(m.rest)) : 1;
+    const show = clamp(Math.min(m.show.x, (grown - 0.85) / 0.12));
     m.card.style.opacity = show.toFixed(3);
     m.card.classList.toggle('unseen', show < 0.5); // on its way it passes under the pointer: what can't be seen yet can't be pressed
     if (m.scrim) m.scrim.style.opacity = clamp(m.dim.x).toFixed(3);
     if (!m.lens) return;
-    const [left, top, right, bottom] = EDGES.map(k => m.edges[k].x);
     const [w, h] = [Math.max(1, right - left), Math.max(1, bottom - top)];
     const radius = clamp(m.radius.x, 0, Math.min(w, h) / 2);
     Object.assign(m.lens.style, { left: px(left), top: px(top), width: px(w), height: px(h), borderRadius: px(radius), opacity: clamp(m.skin.x).toFixed(3) });
@@ -101,7 +106,7 @@ export function createGlass(win) {
     Object.assign(m.card.style, {
       transform: `translate(${px(m.moved.x)}, ${px(m.moved.y)}) scale(${scale.toFixed(4)})`,
       filter: show > 0.98 ? 'none' : `blur(${px((1 - show) * 12)})`,
-      clipPath: `inset(0px ${side} ${px(height(m.rest) - h / scale)} ${side} round ${px(radius / scale)})`,
+      ...(clips && { clipPath: `inset(0px ${side} ${px(height(m.rest) - h / scale)} ${side} round ${px(radius / scale)})` }),
     });
   }
 

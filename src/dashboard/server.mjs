@@ -126,9 +126,12 @@ export function createDashboard({ store, fleet, port = 8686, host = '127.0.0.1',
       if (req.method === 'GET' && url.pathname === '/api/status') return send(200, fleet.status());
       if (req.method === 'GET' && url.pathname === '/api/board') {
         const rules = store.readRules();
-        const drop = nextDrop(rules, now(), pageZone);
+        // The bot checks nothing where a table is booked, or where it waits for a login.
+        const resting = new Set(fleet.status().filter(s => s.booked || s.phase === 'logged_out').map(s => s.id));
+        const drop = nextDrop(rules, now(), pageZone, x => !resting.has(x.id));
         return send(200, {
-          nextDrop: drop && { ...drop, pause: pauseState(rules, new Date(drop.at), pageZone) }, // the pause that holds when it starts, begun or planned
+          nextDrop: drop && { ...drop, pause: pauseState(rules, new Date(drop.at), pageZone) }, // the pause that holds when the tables come out, begun or planned
+          unwatched: !drop && nextDrop(rules, now(), pageZone) !== null, // there is a release, but only where the bot checks nothing
           pause: pauseState(rules, now(), pageZone),
           channels: channels.map(c => CHANNEL_LABELS[c] ?? c),
           onCount: rules.restaurants.filter(x => x.enabled === true).length,

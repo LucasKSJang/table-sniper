@@ -200,26 +200,42 @@ test("on Sydney's switch days the windows keep their wall-clock times", t => {
 const dropRules = (...list) => ({ restaurants: list.map(([id, enabled, ...windows]) => ({ id, name: id.toUpperCase(), enabled,
   schedule: { fastWindows: windows.map(([start, end]) => ({ start, end })) } })) });
 
-test('nextDrop picks the earliest window among switched-on restaurants', () => {
+test('nextDrop picks the earliest release among switched-on restaurants, and says from when the bot checks fast for it', () => {
   const rules = dropRules(['a', true, ['08:58', '09:05']], ['b', false, ['08:40', '08:50']]);
-  assert.deepEqual(nextDrop(rules, at('2026-12-20T13:30:00Z')), { id: 'a', name: 'A', at: '2026-12-20T13:58:00.000Z' });
+  assert.deepEqual(nextDrop(rules, at('2026-12-20T13:30:00Z')),
+    { id: 'a', name: 'A', at: '2026-12-20T14:00:00.000Z', from: '2026-12-20T13:58:00.000Z' });
+  // A window that stands for no release (releaseTime in src/dashboard/board.mjs) is counted down to its start.
+  assert.deepEqual(nextDrop(dropRules(['a', true, ['08:50', '09:02']]), at('2026-12-20T13:30:00Z')),
+    { id: 'a', name: 'A', at: '2026-12-20T13:50:00.000Z', from: '2026-12-20T13:50:00.000Z' });
+  // By their releases: b's window begins first, and a's tables come out first.
+  const close = dropRules(['a', true, ['08:59', '09:06']], ['b', true, ['08:58', '09:08']]);
+  assert.equal(nextDrop(close, at('2026-12-20T13:30:00Z')).id, 'b');
+  assert.equal(nextDrop(close, at('2026-12-20T14:00:30Z')).id, 'a'); // 09:00:30, b's is out
+});
+
+// The page says that the bot checks fast then. It does not where a table is booked, or where it waits for a login.
+test('nextDrop leaves out the restaurants it is told not to count', () => {
+  const rules = dropRules(['a', true, ['08:58', '09:05']], ['b', true, ['09:58', '10:05']]);
+  const next = (...out) => nextDrop(rules, at('2026-12-20T13:30:00Z'), undefined, x => !out.includes(x.id))?.id;
+  assert.deepEqual([next(), next('a'), next('b'), next('a', 'b')], ['a', 'b', 'a', undefined]);
 });
 
 test('nextDrop rolls to tomorrow, and is null without fast windows', () => {
   const rules = dropRules(['a', true, ['08:58', '09:05']]);
-  assert.equal(nextDrop(rules, at('2026-12-20T15:00:00Z')).at, '2026-12-21T13:58:00.000Z'); // 10:00 ET, past today's start
+  assert.equal(nextDrop(rules, at('2026-12-20T15:00:00Z')).at, '2026-12-21T14:00:00.000Z'); // 10:00 ET, past today's release
   assert.equal(nextDrop(dropRules(['a', true]), at('2026-12-20T13:30:00Z')), null);
   assert.equal(nextDrop(dropRules(['a', false, ['08:58', '09:05']]), at('2026-12-20T13:30:00Z')), null);
 });
 
-test('nextDrop counts only starts still ahead, and a midnight window starts on its start day', () => {
+test('nextDrop counts only releases still ahead, one at midnight too, whose window begins the evening before', () => {
   const rules = dropRules(['a', true, ['23:58', '00:05']]);
-  // 00:01 ET on the 21st: inside last night's window, whose start is behind; the next start is 23:58 the same evening.
-  assert.equal(nextDrop(rules, at('2026-12-21T05:01:00Z')).at, '2026-12-22T04:58:00.000Z');
-  // 20:00 ET on the 20th: tonight's 23:58 is ahead.
-  assert.equal(nextDrop(rules, at('2026-12-21T01:00:00Z')).at, '2026-12-21T04:58:00.000Z');
-  // Exactly at the start counts.
-  assert.equal(nextDrop(rules, at('2026-12-21T04:58:00Z')).at, '2026-12-21T04:58:00.000Z');
+  const next = now => { const { at: out, from } = nextDrop(rules, at(now)); return [out, from]; };
+  const tonight = ['2026-12-21T05:00:00.000Z', '2026-12-21T04:58:00.000Z'];
+  assert.deepEqual(next('2026-12-21T01:00:00Z'), tonight); // 20:00 ET on the 20th
+  assert.deepEqual(next('2026-12-21T04:59:00Z'), tonight); // 23:59: the bot checks fast already, and the tables are not out yet
+  assert.deepEqual(next('2026-12-21T05:00:00Z'), tonight); // exactly then counts
+  // 00:01 ET on the 21st: still inside that window, and its release is behind.
+  assert.deepEqual(next('2026-12-21T05:01:00Z'), ['2026-12-22T05:00:00.000Z', '2026-12-22T04:58:00.000Z']);
 });
 
 // What can wake a loop from its nap (src/main.mjs), and a waiting DoorDash call (the pacer): only what a check goes by.

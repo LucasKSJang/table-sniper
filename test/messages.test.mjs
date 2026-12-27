@@ -344,7 +344,7 @@ test("statusText and fmtZoned show the zone's wall clock", t => {
 
 test("decideReply and handoffReply keep the chat's words", () => {
   const decide = [
-    ['confirm', 'accepted', 'Confirming now.'], ['cancel', 'accepted', 'Cancelled.'],
+    ['confirm', 'accepted', 'Confirming now.'], ['cancel', 'accepted', 'The bot lets this table go and keeps watching.'],
     ['manual', 'accepted', 'Sending you the link to book it yourself.'],
     ['confirm', 'unknown', 'That table was already released.'], ['cancel', 'expired', 'That table was already released.'],
   ];
