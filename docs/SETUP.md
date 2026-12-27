@@ -121,7 +121,7 @@ From now on, this app is all you need. When the bot is already running, the app 
 
 A little later, the bot also tells you that its Chrome isn't logged in to Resy or DoorDash. You don't need a login for links, so there's nothing to do. You only need one if you want to [let the bot hold or book a table](#let-the-bot-hold-or-book-a-table).
 
-Leave the Terminal window and the bot's Chrome open. You can minimize both, but if you close the Terminal window, the bot stops. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. Please don't use this Chrome for anything else.
+Leave the Terminal window and the bot's Chrome open. You can minimize both, but if you close the Terminal window, the bot stops. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. If you close one of the two, the bot opens it again at its next check, minimized. Please don't use this Chrome for anything else.
 
 <details>
 <summary>On Windows</summary>
@@ -181,7 +181,7 @@ Every restaurant starts on "Links only". If you want the bot to hold or book tab
 
 The bot books with your account, so it needs a login on the site where the restaurant takes reservations. Without one, it doesn't watch a restaurant that is set to hold or book. You log in yourself, in the bot's own Chrome, which opens when you start the bot.
 
-1. Go to the regular window of the bot's Chrome, not the incognito one, and open a new tab.
+1. Go to the regular window of the bot's Chrome, not the incognito one, and open a new tab. If you don't see the regular window, look for it in the Dock, or in the taskbar on Windows. The incognito window is there too, so pick the other one.
 2. Type `resy.com` into the address bar and log in as usual. Please type the address yourself. A link that you click in this guide opens in the browser you use every day, and a login there doesn't reach the bot.
 3. Do the same with `doordash.com`. If all the restaurants you want the bot to book are on one of the two sites, you only need to log in there.
 
@@ -393,7 +393,7 @@ The rest of this guide is the same for you, except where it says to paste the li
 | "The new version could not be put in place." | The version you had is still there and works as before. On Windows, this usually means that another window has the bot's folder open, such as the Command Prompt in which you [connected Claude](#ask-claude-to-do-it). Close it and paste the line again. On a Mac, the line above the message tells you what was in the way. |
 | "A puzzle check or a block page appeared. The bot does not solve it and has stopped." | You can simply wait. The message tells you when the bot will try again. It waits half an hour, or a day if this is the third time within 24 hours. |
 | "The bot's Chrome isn't logged in to Resy." or "The bot's Chrome isn't logged in to DoorDash." | You don't need a login for links, so you can ignore this message and "Not logged in" on the dashboard. As long as you only want links, the bot says it once for each site. If you want it to hold or book a table, [log in](#log-in-to-resy-or-doordash). A restaurant that is set to hold or book isn't watched until you do. |
-| "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
+| "You were logged out of Resy." or "You were logged out of DoorDash." | Log in again in the bot's Chrome, in the regular window and not in the incognito one. If you don't see the regular window, look for it in the Dock, or in the taskbar on Windows. The bot notices automatically, and it reminds you every three hours until then. Restaurants on "Links only" keep sending links in the meantime. |
 | "Resy refused the bot's requests" or "DoorDash refused the bot's requests" | You can simply wait here too. The bot rests until the time in the message and then tries again. If it's refused again, it rests twice as long each time, up to half an hour, and never less than the site asks for. It only tells you the first time. |
 | "The bot couldn't read the times." | The bot saw that Resy has a table that day, but not at what time. Open the link and pick a time on the page. If no times show up there either, Resy isn't showing any on the network you're on. This happens most on shared networks, such as the one at an office or a university, but it can happen at home too. Turn off Wi-Fi on your phone and open the link again. The bot keeps trying to read the times. Until it can, it doesn't hold or book a table on that day. |
 | "The bot's Chrome is closed, so nothing has been watched for over 5 minutes." | Open Table Sniper again. It opens the bot's Chrome too when that is closed. |

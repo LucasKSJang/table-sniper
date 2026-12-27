@@ -9,10 +9,10 @@ export function fmtDate(d) {
   return `${WD[x.getUTCDay()]} ${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
 // What the messages call the computer the bot runs on, the file that starts the bot there and the window it then runs in. search: how
-// a person opens the Table Sniper app there (scripts/app.mjs).
+// a person opens the Table Sniper app there (scripts/app.mjs). minimized: where a minimized window is.
 export const hostFor = platform => (platform === 'darwin'
-  ? { computer: 'computer', start: 'start.command', window: 'Terminal window', search: 'Press Command and the space bar, type table sniper and press Return.' }
-  : { computer: 'computer', start: 'start.bat', window: 'console window', search: 'Press the Windows key, type table sniper and press Enter.' });
+  ? { computer: 'computer', start: 'start.command', window: 'Terminal window', minimized: 'Dock', search: 'Press Command and the space bar, type table sniper and press Return.' }
+  : { computer: 'computer', start: 'start.bat', window: 'console window', minimized: 'taskbar', search: 'Press the Windows key, type table sniper and press Enter.' });
 export const HOST = hostFor(process.platform);
 
 // 'Mon 10/26 7:30 PM', from the date and the time that a slot, a rule or a pause has.
@@ -59,6 +59,9 @@ export function handoffButtons(holdId) {
 
 export const CHANNEL_LABELS = { telegram: 'Telegram', discord: 'Discord', ntfy: 'ntfy' };
 const SITES = { DoorDash: 'doordash.com', Resy: 'resy.com' }; // what a person types to log in there
+// The regular window of the bot's Chrome is where a login goes. A person may have minimized it, and one they closed comes back so
+// (browser.mjs createChromeLink).
+const findRegular = host => `If you don't see the regular window, look for it in the ${host.minimized}.`;
 
 export const msg = {
   // checkout: the seating and the restaurant's policy. A rule books without the question that shows them, so the message does.
@@ -81,13 +84,13 @@ export const msg = {
   lost: (slot, ms) => `💨 Saw a table but lost it: ${fmtSlot(slot)} (the hold failed ${(ms / 1000).toFixed(1)} s after it was found)`,
   // watching: the restaurant only sends links, which need no login, so its watching goes on. seen: the bot has found a login
   // there before. Without one, nobody was logged out: the person never logged in, and may not want to.
-  login: (label = 'DoorDash', { watching = false, seen = true } = {}) => {
+  login: (label = 'DoorDash', { watching = false, seen = true, host = HOST } = {}) => {
     if (seen) {
       return watching
-        ? `🔑 You were logged out of ${label}. Links keep coming, since watching needs no login; only holding a table does. Log in again in the bot's Chrome when you can, in the regular window, not the incognito one.`
-        : `🔑 You were logged out of ${label}. Log in again in the bot's Chrome, in the regular window, not the incognito one. Watching restarts by itself once you are logged in.`;
+        ? `🔑 You were logged out of ${label}. Links keep coming, since watching needs no login; only holding a table does. Log in again in the bot's Chrome when you can, in the regular window, not the incognito one. ${findRegular(host)}`
+        : `🔑 You were logged out of ${label}. Log in again in the bot's Chrome, in the regular window, not the incognito one. ${findRegular(host)} Watching restarts by itself once you are logged in.`;
     }
-    const how = `type ${SITES[label]} into the address bar of the bot's Chrome, in its regular window, not the incognito one, and log in.`;
+    const how = `type ${SITES[label]} into the address bar of the bot's Chrome, in its regular window, not the incognito one, and log in. ${findRegular(host)}`;
     return `🔑 The bot's Chrome isn't logged in to ${label}. ${watching
       ? `You don't need that for links, and they keep coming. If you want the bot to hold or book a table, ${how}`
       : `The bot needs a login to hold or book a table, and it doesn't watch this restaurant until it has one. Please ${how} Watching then starts by itself.`}`;
@@ -99,16 +102,16 @@ export const msg = {
   // Holds or slot reads keep meeting a login wall that the session check does not see. A hold's stops only the holding,
   // and a new login may mend it; a slot read's 401 comes from the anonymous watch tab, which a new login does not reach.
   // loggedIn false: the login check agrees the login is out.
-  loginMismatch: (label = 'DoorDash', source = 'hold', { loggedIn = true } = {}) => (source === 'list'
+  loginMismatch: (label = 'DoorDash', source = 'hold', { loggedIn = true, host = HOST } = {}) => (source === 'list'
     ? `⚠ ${label}'s table search keeps answering that a login is needed${loggedIn ? ', but the login check says you are logged in' : ''}. Until that changes, the bot cannot see tables at this restaurant. It keeps trying.`
-    : `⚠ ${label}'s booking window keeps asking for a login, but the login check says you are logged in. Meanwhile the bot cannot hold tables and only sends links. In the bot's Chrome, in the regular window, not the incognito one, log out of your ${label} account and log in again.`),
+    : `⚠ ${label}'s booking window keeps asking for a login, but the login check says you are logged in. Meanwhile the bot cannot hold tables and only sends links. In the bot's Chrome, in the regular window, not the incognito one, log out of your ${label} account and log in again. ${findRegular(host)}`),
   challenge: until => `🧩 A puzzle check or a block page appeared. The bot does not solve it and has stopped. It tries again at ${until}.`,
   blocked: (status, until, label = 'DoorDash') => `⛔ ${label} refused the bot's requests (HTTP ${status}). It rests until ${until} and then tries again, more slowly.`,
   missed: (w, host = HOST) => `😴 The ${host.computer} was asleep, so the ${clockRange(w.start, w.end)} fast watching was missed.`,
   chromeDown: (host = HOST) => `🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Open Table Sniper on the ${host.computer} again.`,
-  chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, then open Table Sniper on the ${host.computer} again.`,
+  chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, also the minimized ones in the ${host.minimized}, then open Table Sniper on the ${host.computer} again.`,
   loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, open Table Sniper on the ${host.computer}.`,
-  tickErrors: (n, detail) => `⚠ The bot hit ${n} errors in a row (${detail}).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. It will try to reconnect.`,
+  tickErrors: (n, detail, host = HOST) => `⚠ The bot hit ${n} errors in a row (${detail}).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. If you don't see them, look for them in the ${host.minimized}. The bot will try to reconnect.`,
   confirmFailed: (slot, reason) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}). Watching again.`,
   uiChanged: (slot, url) => `🛠 The page layout changed, so the bot could not go on: ${fmtSlot(slot)}\nBook it yourself: ${url}`,
   // names: the channels set up (notifier.names).

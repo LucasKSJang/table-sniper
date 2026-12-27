@@ -204,13 +204,18 @@ test('a tab in the normal window opens in the background, in the context no crea
   assert.deepEqual(c.opened().at(-1), { url: 'about:blank', browserContextId: 'NORMAL', background: true });
 });
 
-test('with no tab left in the normal window, a normal tab comes from Playwright, which opens the window again', async () => {
+// A person closes the windows of the bot Chrome to have them out of the way. Playwright's newPage() opened the normal one
+// again in front of the app they were in (2026-12-27).
+test('with no tab left in the normal window, the next tab opens that window again, minimized and in the background, and the rest join it', async () => {
   const c = botChrome();
   const link = createChromeLink({ port: PORT, connect: async () => c.browser });
   const browser = await link.browser();
-  const tab = await link.normalTab({ browser, context: c.normal });
-  assert.ok(c.normal.list.includes(tab));
-  assert.deepEqual(c.opened(), []);
+  await link.watchTab(browser); // the watch window is still open: no window for a normal tab
+  const tabs = [await link.normalTab({ browser, context: c.normal }), await link.normalTab({ browser, context: c.normal })];
+  assert.deepEqual(tabs.map(t => t.contextId), ['NORMAL', 'NORMAL']);
+  assert.deepEqual(c.opened().slice(1).map(o => [o.background, o.newWindow ?? false, o.windowState ?? '-']), [
+    [true, true, 'minimized'], [true, false, '-'],
+  ]);
 });
 
 // While Chrome does not answer, the restaurants keep asking for tabs (each attach tries again every 30 s), and the

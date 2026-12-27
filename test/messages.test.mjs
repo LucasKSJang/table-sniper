@@ -90,10 +90,11 @@ test('the logout alert of a restaurant that watches without the login says the l
 
 // Someone who never logged in was not logged out either, and for links needs no login.
 test('where no login was ever seen, the alert says that nobody is logged in, what that is needed for and where to type', () => {
-  const how = site => `type ${site} into the address bar of the bot's Chrome, in its regular window, not the incognito one, and log in.`;
+  const how = site => `type ${site} into the address bar of the bot's Chrome, in its regular window, not the incognito one, and log in. If you don't see the regular window, look for it in the Dock.`;
+  const host = hostFor('darwin');
   for (const [label, site] of [['Resy', 'resy.com'], ['DoorDash', 'doordash.com']]) {
-    assert.equal(msgs.login(label, { watching: true, seen: false }), `🔑 The bot's Chrome isn't logged in to ${label}. You don't need that for links, and they keep coming. If you want the bot to hold or book a table, ${how(site)}`);
-    assert.equal(msgs.login(label, { seen: false }), `🔑 The bot's Chrome isn't logged in to ${label}. The bot needs a login to hold or book a table, and it doesn't watch this restaurant until it has one. Please ${how(site)} Watching then starts by itself.`);
+    assert.equal(msgs.login(label, { watching: true, seen: false, host }), `🔑 The bot's Chrome isn't logged in to ${label}. You don't need that for links, and they keep coming. If you want the bot to hold or book a table, ${how(site)}`);
+    assert.equal(msgs.login(label, { seen: false, host }), `🔑 The bot's Chrome isn't logged in to ${label}. The bot needs a login to hold or book a table, and it doesn't watch this restaurant until it has one. Please ${how(site)} Watching then starts by itself.`);
   }
   assert.equal(msgs.loginOk({ first: true }), '🔓 Login confirmed. Watching starts now.');
   assert.equal(msgs.loginOk({ first: true, watching: true }), '🔓 Login confirmed.');
@@ -158,20 +159,26 @@ test('an auto rule\'s charge cap is explained without naming a button', () => {
   assert.match(text, /If the charge now is over \$50, it asks you first\./);
 });
 
-// The bot runs two windows; the login alert must name the right one.
-test('the login alert names the normal (not incognito) bot window', () => {
-  assert.match(msgs.login(), /regular window, not the incognito one/);
+// The bot runs two windows; the login alert must name the right one. Someone who sees no such window has minimized it, or closed it:
+// the bot opens a closed one again minimized (2026-12-27).
+test('the login alert names the normal (not incognito) bot window, and where to look for it when it is minimized', () => {
+  for (const [platform, place] of [['darwin', 'Dock'], ['win32', 'taskbar']]) {
+    for (const watching of [false, true]) {
+      const text = msgs.login('Resy', { watching, host: hostFor(platform) });
+      assert.ok(text.includes(`regular window, not the incognito one. If you don't see the regular window, look for it in the ${place}.`), text);
+    }
+  }
 });
 
 // When holds or slot reads keep meeting a login wall that the session check does not see, each says what has stopped.
 // Holds stop but links go on, and logging in again may help there; a slot read's 401 comes from the anonymous watch tab,
 // where logging in again changes nothing, so it is not suggested.
 test('the login mismatch alert for holds says only holding has stopped and sends the user to the normal window', () => {
-  const text = msgs.loginMismatch('Resy', 'hold');
+  const text = msgs.loginMismatch('Resy', 'hold', { host: hostFor('darwin') });
   assert.match(text, /Resy's booking window/);
   assert.match(text, /says you are logged in/);
   assert.match(text, /only sends links/);
-  assert.match(text, /regular window, not the incognito one, log out of your Resy account and log in again/);
+  assert.match(text, /regular window, not the incognito one, log out of your Resy account and log in again\. If you don't see the regular window, look for it in the Dock\.$/);
   assert.doesNotMatch(text, /table search|cannot see tables/);
 });
 
@@ -312,10 +319,10 @@ test('the host is "the computer" on every platform', () => {
   for (const platform of ['darwin', 'win32', 'linux']) assert.equal(hostFor(platform).computer, 'computer', platform);
   assert.deepEqual([hostFor('darwin').start, hostFor('darwin').window], ['start.command', 'Terminal window']);
   assert.deepEqual([hostFor('win32').start, hostFor('win32').window], ['start.bat', 'console window']);
-  // The same words everywhere, but for the window it runs in.
+  // The same words everywhere, but for the window it runs in and the place of a minimized one.
   const told = host => [msgs.missed({ start: '09:58', end: '10:05' }, host), msgs.chromeDown(host), msgs.chromeStuck(host), msgs.loopStalled(['Carbone'], host),
     msgs.answerOnDashboard(host), msgs.crashed(host), msgs.badSetting('TS_CDP_PORT must be a port number from 1024 to 65535', host)]
-    .map(text => text.replaceAll(host.window, '<window>'));
+    .map(text => text.replaceAll(host.window, '<window>').replaceAll(host.minimized, '<place>'));
   for (const text of told(hostFor('darwin'))) assert.match(text, /\bthe computer\b/i, text);
   assert.deepEqual(told(hostFor('darwin')), told(hostFor('win32')));
 });
@@ -324,7 +331,8 @@ test('the host is "the computer" on every platform', () => {
 test('alerts that send the user to the computer say what to open there', () => {
   const mac = hostFor('darwin');
   assert.equal(msgs.chromeDown(mac), "🔌 The bot's Chrome is closed, so nothing has been watched for over 5 minutes. Open Table Sniper on the computer again.");
-  assert.match(msgs.chromeStuck(mac), /Close all of its windows, then open Table Sniper on the computer again\.$/);
+  assert.match(msgs.chromeStuck(mac), /Close all of its windows, also the minimized ones in the Dock, then open Table Sniper on the computer again\.$/);
+  assert.match(msgs.chromeStuck(hostFor('win32')), /also the minimized ones in the taskbar, then/);
   assert.match(msgs.loopStalled(['Carbone'], mac), /^🔌 Watching Carbone has been stuck .* within 2 minutes, open Table Sniper on the computer\.$/);
   assert.match(msgs.crashed(mac), /Check its Terminal window on the computer\.$/);
   assert.match(msgs.crashed(hostFor('win32')), /Check its console window on the computer\.$/);
@@ -333,6 +341,13 @@ test('alerts that send the user to the computer say what to open there', () => {
   assert.equal(msgs.missed({ start: '09:58', end: '10:05' }, mac), '😴 The computer was asleep, so the 9:58–10:05 AM fast watching was missed.');
   assert.equal(msgs.answerOnDashboard(mac), 'To answer, open the dashboard on the computer the bot runs on.');
   assert.equal(msgs.chromeDown(), msgs.chromeDown(hostFor(process.platform)));
+});
+
+// The window for watching is always minimized, and since 2026-12-27 a closed regular one comes back so too: both can be open with
+// nothing of them on the screen.
+test('the alert after errors in a row says where to look for the windows it asks about', () => {
+  assert.equal(msgs.tickErrors(3, 'no answer', hostFor('darwin')), "⚠ The bot hit 3 errors in a row (no answer).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. If you don't see them, look for them in the Dock. The bot will try to reconnect.");
+  assert.match(msgs.tickErrors(3, 'no answer', hostFor('win32')), /look for them in the taskbar\./);
 });
 
 test("statusText and fmtZoned show the zone's wall clock", t => {

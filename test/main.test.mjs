@@ -1251,6 +1251,25 @@ test('five restaurants attach at once through one link, and one failed attach le
   assert.equal(connects, 2); // the next try connects anew
 });
 
+// Closed, both windows of the bot Chrome stay away until each restaurant attaches again at its next look (2026-12-27).
+test('with both windows of the bot Chrome closed, five restaurants attach again in turn into one minimized window each for booking and watching', async () => {
+  const c = botChrome();
+  c.normal.add('LOGIN');
+  const link = createChromeLink({ port: 9399, connect: async () => c.browser });
+  const slugs = ['theeightysix', '450wbroadway', 'thecornerstore', 'one', 'two'];
+  const attached = [];
+  for (const slug of slugs) attached.push(await attachDoorDash({ store: doorDashStore(slug), link }));
+  const before = c.opened().length;
+  for (const tab of [...c.normal.pages(), ...c.contexts.get('C1').pages()]) await tab.close();
+  for (const [i, slug] of slugs.entries()) await attachDoorDash({ store: doorDashStore(slug), link, previous: attached[i] });
+  // A tab for booking, then one for watching, each in the background. No context named is Chrome's default, the normal one.
+  assert.deepEqual(c.opened().slice(before).map(o => [o.browserContextId ?? 'NORMAL', o.background, o.windowState ?? '-']), [
+    ['NORMAL', true, 'minimized'], ['C1', true, 'minimized'],
+    ...slugs.slice(1).flatMap(() => [['NORMAL', true, '-'], ['C1', true, '-']]),
+  ]);
+  assert.deepEqual(c.normal.pages().map(p => p.url()), slugs.map(x => `https://www.doordash.com/reservations/r/${x}`));
+});
+
 test('main sends its start message to the channels in .env', async () => {
   const TOPIC = 'invented_topic_0123456789_abcdefghijk';
   const posts = [];

@@ -50,7 +50,6 @@ export function botChrome({ report = 'later', namesDefault = true } = {}) {
         for (const w of [...c.waiters]) w(p);
         return p;
       },
-      newPage: async () => c.add(`P${++n}`),
       close: async () => {
         if (c.closed) return;
         c.closed = true;

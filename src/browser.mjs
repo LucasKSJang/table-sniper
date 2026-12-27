@@ -58,9 +58,9 @@ async function targetInfoOf(context, page, limitMs) {
 // which brings the bot Chrome in front of the app the user is in and takes the keyboard, and it restores a
 // minimized window (tested on macOS); Chrome's own `background` flag does neither. The new tab is then found
 // among Playwright's pages by its target id, also when a tab the user opens comes in at the same moment.
-// contextId: Chrome's id of the context to open it in. minimizedWindow: open it in a new window of its own,
-// minimized (the context has no window yet). A tab Playwright never reports is closed again, and so is one
-// Chrome opens after the call gave up on it, so a failed try leaves no blank tab behind.
+// contextId: Chrome's id of the context to open it in (none: its default one). minimizedWindow: open it in a new
+// window of its own, minimized (the context has no window). A tab Playwright never reports is closed again, and
+// so is one Chrome opens after the call gave up on it, so a failed try leaves no blank tab behind.
 export async function openBackgroundTab({ session, context, contextId, minimizedWindow = false, limitMs = 30_000 }) {
   let told;
   const targetIdP = new Promise(resolve => { told = resolve; });
@@ -110,10 +110,12 @@ export async function openBackgroundTab({ session, context, contextId, minimized
 // Chrome names its default, as Chrome 158 does; an incognito window the user opens is a context of its own,
 // which no createBrowserContext made either.
 // watchTab(browser): a new tab in that connection's watch window; normalTab({ browser, context }): a new tab in
-// the normal window. A connection opens its tabs one at a time, so the first watch tab alone opens the window;
-// the next connection does not wait behind a tab stuck on a dropped one. A tab whose caller gave up (limitMs, as
-// its attach does) before its turn came is not opened: while Chrome did not answer, each restaurant asked again
-// every 30 s, and all those tabs would have opened for nobody once it answered.
+// the normal window. With no tab left there (a person closed that window), it opens the window again, minimized
+// like the watch window: Playwright's newPage(), used for it until 2026-12-27, put it in front of what they were
+// doing. A connection opens its tabs one at a time, so the first tab alone opens a window; the next connection
+// does not wait behind a tab stuck on a dropped one. A tab whose caller gave up (limitMs, as its attach does)
+// before its turn came is not opened: while Chrome did not answer, each restaurant asked again every 30 s, and
+// all those tabs would have opened for nobody once it answered.
 export function createChromeLink({ port, connect = url => chromium.connectOverCDP(url), limitMs = 30_000 } = {}) {
   if (!port) throw new Error('port is required');
   let current = null;
@@ -209,13 +211,11 @@ export function createChromeLink({ port, connect = url => chromium.connectOverCD
       const isNormal = await normalIn(browser);
       return isNormal((await targetInfoOf(context, page, limitMs)).browserContextId);
     },
-    // With no tab of the normal window open, Playwright opens one (a window of its own, in front).
     normalTab({ browser, context }) {
       return oneAtATime(browser, async () => {
         const isNormal = await normalIn(browser);
         const tab = (await ask(browser, 'Target.getTargets')).targetInfos.find(t => t.type === 'page' && isNormal(t.browserContextId));
-        if (!tab) return bounded(context.newPage(), limitMs, 'new booking tab');
-        return openBackgroundTab({ session: await sessionOf(browser), context, contextId: tab.browserContextId, limitMs });
+        return openBackgroundTab({ session: await sessionOf(browser), context, contextId: tab?.browserContextId, minimizedWindow: !tab, limitMs });
       });
     },
   };
