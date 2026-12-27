@@ -1,6 +1,7 @@
 import { bounded } from '../bounded.mjs';
 import { eveningOf, isDate, isTime } from '../time.mjs';
 import { aboutText } from '../about.mjs';
+import { money } from './money.mjs';
 import { pageFetch, parseRetryAfter } from './pagefetch.mjs';
 
 export { parseRetryAfter };
@@ -202,15 +203,6 @@ export function holdFailureReason(httpStatus, json) {
 // The checkout's final button. The checkout data says 'By tapping "Reserve"'; the i18n strings
 // also carry "Complete reservation". "Reservations" (site navigation) must not match.
 const CONFIRM_NAME = /complete reservation|^reserve\b/i;
-
-export function money(m) {
-  if (m == null) return 0;
-  if (typeof m === 'number') return m;
-  if (typeof m === 'string') return Number(m.replace(/[^0-9.]/g, '')) || 0;
-  if (typeof m.unit_amount === 'number') return m.unit_amount / 10 ** (m.decimal_places ?? 2);
-  if (typeof m.display_string === 'string') return money(m.display_string);
-  return 0;
-}
 
 const asText = x => (typeof x === 'string' ? x : x?.markdown ?? x?.text ?? x?.description ?? x?.title ?? '');
 

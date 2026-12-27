@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eveningOf, isDate, isTime } from '../time.mjs';
 import { aboutText } from '../about.mjs';
+import { money } from './money.mjs';
 import { pageFetch, parseRetryAfter } from './pagefetch.mjs';
 
 export const RESY_ORIGIN = 'https://resy.com';
@@ -114,7 +115,7 @@ const validDate = s => {
 // book_token only allows booking for about five minutes. Only the number of saved cards is kept, never
 // the cards themselves or the token value.
 export function parseDetails(json) {
-  const chargeNowUsd = Number(json?.payment?.amounts?.total) || 0;
+  const chargeNowUsd = money(json?.payment?.amounts?.total);
   return {
     expiresAt: validDate(json?.book_token?.date_expires),
     checkout: {

@@ -286,8 +286,9 @@ export function modeFor(slot, rules) {
   return { mode: 'approve', ruleId: null, maxChargeUsd: null };
 }
 
+// chargeNowUsd: null for a price that could not be read. It may be more than any cap, so then the bot asks.
 export function autoAllowed(decision, chargeNowUsd) {
-  return decision.mode === 'auto' && (decision.maxChargeUsd === null || chargeNowUsd <= decision.maxChargeUsd);
+  return decision.mode === 'auto' && (decision.maxChargeUsd === null || (chargeNowUsd !== null && chargeNowUsd <= decision.maxChargeUsd));
 }
 
 // The one test for "is this pause on at time t (ms)": the bot, the chat and the dashboard all go through it.

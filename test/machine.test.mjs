@@ -471,8 +471,27 @@ test('an auto rule books without asking when the charge is within the cap', asyn
   assert.equal(store.readState().booked.via, 'auto');
 });
 
-// A fee for cancelling late can be $50 a person, and a rule books without the question that names it.
-test("a booking that a rule made names the restaurant's policy, on both platforms, and one that was confirmed does not again", async () => {
+// A cap says what a table may cost. A price that the bot cannot read may be more than that, so it asks, and the question says why.
+test('a price that cannot be read is over every cap: the bot asks, and says so', async () => {
+  const auto = maxChargeUsd => r => ({ ...r, testMode: false, rules: [{ id: 'a1', type: 'auto', dateFrom: '2026-10-20', dateTo: '2026-10-20', timeFrom: null, timeTo: null, maxChargeUsd, note: '' }] });
+  const plan = chargeNowUsd => ({ listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), checkout: { chargeNowUsd, requireCard: false, seating: '', policyText: '', dashpassExclusive: false } });
+  for (const cap of [0, 500]) {
+    const { machine, store, sent, adapter } = setup({ rules: auto(cap), adapterPlan: plan(null) });
+    const p = machine.tick();
+    await until(() => kinds(sent).includes('approval'));
+    assert.match(sent.find(x => x.kind === 'approval').text, /^Charge now: the bot could not read it\. Look at the price on the restaurant's page before you confirm\.$/m);
+    machine.decide('h1', 'cancel');
+    await p;
+    assert.deepEqual([adapter.calls.some(c => c[0] === 'confirm'), store.readState().booked], [false, null], `${cap}`);
+  }
+  const noCap = setup({ rules: auto(null), adapterPlan: plan(null) }); // with no cap any price will do
+  await noCap.machine.tick();
+  assert.equal(noCap.store.readState().booked.via, 'auto');
+});
+
+// A fee for cancelling late can be $50 a person, and a rule books without the question that names it. Nor does it ask for the seating,
+// which can be the bar or a table outside.
+test("a booking that a rule made names the seating and the restaurant's policy, on both platforms, and one that was confirmed does not again", async () => {
   const policyText = `Cancel 24 hours ahead, or pay $50 a person. ${'More of it. '.repeat(40)}`;
   const auto = { id: 'a1', type: 'auto', dateFrom: '2026-10-20', dateTo: '2026-10-21', timeFrom: null, timeTo: null, maxChargeUsd: null, note: '' };
   const costs = { chargeNowUsd: 0, requireCard: true, seating: '', dashpassExclusive: false };
@@ -493,9 +512,10 @@ test("a booking that a rule made names the restaurant's policy, on both platform
       return sent.find(x => x.kind === 'booked').text.split('\n');
     };
     const [first, last] = [`🎉 Booked! ${told[platform]}`, `If you cannot make it, cancel it yourself on ${platform}.`];
-    assert.deepEqual(await bookedSays([auto], { ...costs, policyText }), [`${first} (auto-book rule)`, `Policy: ${policyText.slice(0, 400)}`, last]);
+    const seating = 'Bar - high top';
+    assert.deepEqual(await bookedSays([auto], { ...costs, seating, policyText }), [`${first} (auto-book rule)`, `Seating: ${seating}`, `Policy: ${policyText.slice(0, 400)}`, last]);
     assert.deepEqual(await bookedSays([auto], { ...costs, policyText: '' }), [`${first} (auto-book rule)`, last]);
-    assert.deepEqual(await bookedSays([], { ...costs, policyText }), [first, last]); // the question had it
+    assert.deepEqual(await bookedSays([], { ...costs, seating, policyText }), [first, last]); // the question had both
   }
 });
 
@@ -1748,6 +1768,100 @@ test('an unreadable checkout releases the hold and sends the manual link', async
   await machine.tick();
   assert.ok(adapter.calls.some(c => c[0] === 'release'));
   assert.ok(kinds(sent).includes('uiChanged'));
+});
+
+// The window can be closed in the seconds between the final button and the site's answer. What is on the disk at that moment is all that
+// the bot knows of the table when it starts again.
+test('a bot closed while it was booking takes the table for booked, says so once, and books no other', async () => {
+  const link = 'https://www.doordash.com/dineout/reservation/checkout?date=2026-10-20';
+  const twoDays = r => ({ ...r, testMode: false, rules: [{ id: 'a1', type: 'auto', dateFrom: '2026-10-20', dateTo: '2026-10-21', timeFrom: null, timeTo: null, maxChargeUsd: null, note: '' }] });
+  for (const [via, rules] of [['auto', twoDays], ['approve', testModeOff]]) {
+    let left = null;
+    const first = setup({ rules, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm: () => { left = first.store.readState(); return { ok: true }; } } });
+    const p = first.machine.tick();
+    if (via === 'approve') {
+      await until(() => kinds(first.sent).includes('approval'));
+      first.machine.decide('h1', 'confirm');
+    }
+    await p;
+    assert.deepEqual([first.store.readState().hold, first.store.readState().booked.uncertain], [null, undefined], 'with an answer nothing stays unclear');
+
+    let online = false; // right after a start there may be no internet yet
+    const next = setup({ rules: twoDays, state: left, notify: () => (online ? {} : null), adapterPlan: { listSlots: found([slot('2026-10-21', '19:00')]), hold: holdOk('h2') } });
+    next.machine.init();
+    const { booked, hold } = next.store.readState();
+    assert.deepEqual([hold, booked.slot, booked.via, booked.uncertain, booked.reservationId], [null, { date: '2026-10-20', time: '19:00', partySize: 2 }, via, true, null]);
+    assert.equal(next.store.readEvents().at(-1).kind, 'booking_uncertain');
+    assert.equal((await next.machine.tick()).phase, 'booked');
+    online = true;
+    for (let i = 0; i < 3; i++) assert.equal((await next.machine.tick()).phase, 'booked');
+    assert.deepEqual(next.sent.map(x => [x.kind, x.text, x.link]), Array(2).fill(['uncertain', msg.uncertain(left.hold.slot, link, 'DoorDash'), link]), 'tried again until it arrived, and then no more');
+    assert.deepEqual(next.adapter.calls, []);
+    next.machine.clearBooked(); // the person has looked, and there is no such booking
+    assert.equal((await next.machine.tick()).phase, 'booked');
+    assert.deepEqual(next.store.readState().booked.slot.date, '2026-10-21');
+  }
+});
+
+// The site's answer is in the state before the message about it goes out, which can take a while.
+test('a bot closed after the answer to a booking keeps what the answer was', async () => {
+  const left = [];
+  const watched = (confirm, during) => setup({ rules: autoOn, notify: kind => { if (kind === during) left.push(structuredClone(one.store.readState())); return {}; },
+    adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm } });
+  let one = watched({ ok: true, reservationId: 'res-7' }, 'booked');
+  await one.machine.tick();
+  one = watched({ ok: false, uncertain: false, reason: 'the card was refused' }, 'confirmFailed');
+  await one.machine.tick();
+  assert.deepEqual(left.map(s => [s.booked?.reservationId, 'pressed' in s.hold]), [['res-7', true], [undefined, false]]);
+  for (const [i, wanted] of [[0, 'booked'], [1, 'watching']]) {
+    const next = setup({ rules: autoOn, state: left[i] });
+    next.machine.init();
+    assert.deepEqual([next.store.readState().hold, next.store.readState().booked], [null, left[i].booked]);
+    assert.equal((await next.machine.tick()).phase, wanted);
+    assert.deepEqual(kinds(next.sent), []);
+  }
+});
+
+// How a booking stands is written down for the next start only. A disk that takes nothing more must not cost the table or a message.
+test('a disk that fails in the middle of a booking stops neither the booking nor what is said about it', async () => {
+  const failing = confirm => {
+    let full = false; // from the moment the final button is pressed
+    return setup({ rules: autoOn, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm },
+      store: s => ({ ...s, writeState(patch) {
+        full ||= Boolean(patch.hold?.pressed);
+        if (full) throw new Error('no space left');
+        return s.writeState(patch);
+      } }) });
+  };
+  for (const [answer, told, released] of [
+    [{ ok: false, uncertain: false, reason: 'the card was refused' }, 'confirmFailed', true],
+    [{ ok: true, reservationId: 'res-7' }, 'booked', false],
+    [{ ok: false, uncertain: true, reason: 'no answer' }, 'uncertain', false],
+  ]) {
+    const { machine, sent, adapter } = failing(answer);
+    await machine.tick().catch(() => {}); // the check itself may end in an error on such a disk
+    assert.deepEqual([kinds(sent), adapter.calls.some(c => c[0] === 'release')], [['slotFound', told], released]);
+  }
+});
+
+test('a table left unclear is told of also when the restaurant was switched off meanwhile', async () => {
+  const booked = { at: NOON.toISOString(), slot: { date: '2026-10-20', time: '19:00', partySize: 2 }, reservationId: null, via: 'auto', uncertain: true, reason: 'x', told: false, link: 'https://example.com/table' };
+  const { machine, store, sent } = setup({ rules: r => ({ ...r, enabled: false }), state: { booked } });
+  assert.equal((await machine.tick()).phase, 'disabled');
+  await machine.tick();
+  assert.deepEqual(sent.map(x => [x.kind, x.link]), [['uncertain', 'https://example.com/table']]);
+  assert.equal(store.readState().booked.uncertain, true);
+});
+
+test('a bot closed while a table was only on hold starts as if nothing had happened', async () => {
+  let left = null;
+  const first = setup({ rules: testModeOff, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), checkout: () => { left = first.store.readState(); throw new Error('closed'); } } });
+  await first.machine.tick();
+  const next = setup({ state: left });
+  next.machine.init();
+  assert.deepEqual([left.hold.slot.time, next.store.readState().hold, next.store.readState().booked], ['19:00', null, null]);
+  assert.equal((await next.machine.tick()).phase, 'watching');
+  assert.deepEqual(next.sent, []);
 });
 
 test('a failed confirm releases the hold and reports it', async () => {

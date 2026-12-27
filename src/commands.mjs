@@ -47,11 +47,11 @@ export function createCommands({ store, fleet, now = () => new Date() }) {
     if (!v.ok) return `Could not save: ${v.errors.join(', ')}`;
     const when = `${x.name}, ${fmtDate(date)}, ${eve ? '6–9 PM' : 'all day'}`;
     const waits = ruleWaits(x, ' on the dashboard');
-    return waits ? `✅ The rule is saved for ${when}. ${waits}` : `✅ Auto-book is on for ${when}. In that window the bot books and pays without asking.`;
+    return waits ? `✅ The rule is saved for ${when}. ${waits}` : `✅ Auto-book is on for ${when}. In that window the bot books and pays without asking, whatever the table costs.`;
   }
 
   // It warns only where the bot then books by itself.
-  const askDate = x => ({ message: { text: `${x.name}: which date should be auto-booked?${ruleWaits(x) ? '' : ' (The bot books and pays without asking.)'}`,
+  const askDate = x => ({ message: { text: `${x.name}: which date should be auto-booked?${ruleWaits(x) ? '' : ' (The bot books and pays without asking, whatever the table costs. To set a limit, add the rule on the dashboard.)'}`,
     buttons: datePickerButtons(zonedNow().dateStr, x.daysAhead, x.id) } });
 
   return async function onUpdate(u) {

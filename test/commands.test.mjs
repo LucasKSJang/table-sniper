@@ -164,9 +164,9 @@ test('Add auto-book says that the bot books without asking only where it does, a
     return out.map(o => o.text).filter(Boolean);
   };
   assert.deepEqual(await said({ testMode: false }), [
-    'The Eighty Six: which date should be auto-booked? (The bot books and pays without asking.)',
-    '✅ Auto-book is on for The Eighty Six, Sat 10/24, 6–9 PM. In that window the bot books and pays without asking.',
-    '✅ Auto-book is on for The Eighty Six, Sun 10/25, all day. In that window the bot books and pays without asking.']);
+    'The Eighty Six: which date should be auto-booked? (The bot books and pays without asking, whatever the table costs. To set a limit, add the rule on the dashboard.)',
+    '✅ Auto-book is on for The Eighty Six, Sat 10/24, 6–9 PM. In that window the bot books and pays without asking, whatever the table costs.',
+    '✅ Auto-book is on for The Eighty Six, Sun 10/25, all day. In that window the bot books and pays without asking, whatever the table costs.']);
   const links = 'It starts to work when you switch The Eighty Six to Book under my rule on the dashboard.';
   const test = 'Test mode is on, so the bot stops just before the final button.';
   for (const [more, waits] of [[{ testMode: false, linkOnly: true }, links], [{ testMode: true, linkOnly: true }, links], [{ testMode: true }, test]]) {

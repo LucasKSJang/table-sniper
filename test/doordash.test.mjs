@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { extractSlots, detailsPath, classify, parseHold, parseCheckout, money, normalize, holdFailureReason, readDoorDashStores } from '../src/platforms/doordash.mjs';
+import { extractSlots, detailsPath, classify, parseHold, parseCheckout, normalize, holdFailureReason, readDoorDashStores } from '../src/platforms/doordash.mjs';
+import { money } from '../src/platforms/money.mjs';
 
 // The restaurants of the answers in test/fixtures, which are invented, answers and all. The Glass Heron's page has no table of its
 // own and shows three sister venues; Quillfish NYC has tables.
@@ -140,10 +141,16 @@ test('parseCheckout reads charge, card requirement, seating and policy', () => {
 });
 
 test('money understands numbers, strings and money objects', () => {
-  assert.equal(money(null), 0);
   assert.equal(money(12.5), 12.5);
   assert.equal(money('$1,234.50'), 1234.5);
   assert.equal(money({ display_string: '$20.00' }), 20);
+  assert.deepEqual([0, '0', '$0.00', { unit_amount: 0 }].map(money), [0, 0, 0, 0]);
+});
+
+// Nobody knows what such a table costs. It must not read as a free one, which fits under every cap (autoAllowed).
+test('a price that is missing or makes no sense is no price, and never $0', () => {
+  for (const m of [null, undefined, NaN, '', 'Free', '$', '1.234.50', {}, [], { unit_amount: null }, { display_string: 'See the menu' }, true]) assert.equal(money(m), null, JSON.stringify(m));
+  for (const json of [{}, { reservation_payment_details: null }, { reservation_payment_details: { require_credit_card: true } }]) assert.equal(parseCheckout(json).chargeNowUsd, null);
 });
 
 test("the page of a restaurant without a table shows a sister venue's, and extractSlots keeps none of them", () => {

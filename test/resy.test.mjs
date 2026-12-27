@@ -112,6 +112,13 @@ test('parseDetails: a venue with only a cancellation fee needs a card; a free on
   assert.deepEqual([free.checkout.requireCard, free.expiresAt, free.cardCount], [false, null, null]);
 });
 
+// As with DoorDash (money.mjs): what cannot be read is no price, and an amount written as text is one.
+test('parseDetails: a total that is missing is no price, and one written as text is read', () => {
+  const charge = payment => parseDetails({ payment }).checkout.chargeNowUsd;
+  for (const payment of [undefined, null, {}, { amounts: {} }, { amounts: { total: null, price_per_unit: 125 } }, { amounts: { total: 'TBD' } }]) assert.equal(charge(payment), null, JSON.stringify(payment));
+  assert.deepEqual(['125.00', '$1,125.00', 0].map(total => charge({ amounts: { total } })), [125, 1125, 0]);
+});
+
 test('detailsFailure maps Resy\'s answers', () => {
   assert.deepEqual([401, 419, 429, 404, 412, 500].map(s => detailsFailure(s)), ['logged_out', 'logged_out', 'rate_limited', 'gone', 'gone', 'error']);
 });

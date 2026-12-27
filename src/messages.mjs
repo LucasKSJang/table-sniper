@@ -25,6 +25,7 @@ export function fmtZoned(iso) {
   return fmtWhen(p.dateStr, p.timeStr);
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const seatingLine = text => (text ? `Seating: ${text}` : null);
 const policyLine = text => (text ? `Policy: ${text.slice(0, 400)}` : null); // null when the platform gives none
 
 // holdIsReal: false for Resy, whose booking window holds nothing. handoff: offer [📱 I'll book it].
@@ -36,8 +37,9 @@ export function approvalMessage({ hold, slot, checkout, deadline, now, testMode,
   const lines = [
     head,
     fmtSlot(slot),
-    checkout.seating ? `Seating: ${checkout.seating}` : null,
-    `Charge now: ${checkout.chargeNowUsd > 0 ? fmtUsd(checkout.chargeNowUsd) : 'none'}${checkout.requireCard ? ' (a card is required as a guarantee)' : ''}`,
+    seatingLine(checkout.seating),
+    checkout.chargeNowUsd === null ? "Charge now: the bot could not read it. Look at the price on the restaurant's page before you confirm."
+      : `Charge now: ${checkout.chargeNowUsd > 0 ? fmtUsd(checkout.chargeNowUsd) : 'none'}${checkout.requireCard ? ' (a card is required as a guarantee)' : ''}`,
     policyLine(checkout.policyText),
     `⏳ Please tap within ${Math.floor(secs / 60)} min ${secs % 60} s.`,
     // The slot link went out when the slot was found. [❌ Cancel] never locks the restaurant, so on a
@@ -59,10 +61,10 @@ export const CHANNEL_LABELS = { telegram: 'Telegram', discord: 'Discord', ntfy: 
 const SITES = { DoorDash: 'doordash.com', Resy: 'resy.com' }; // what a person types to log in there
 
 export const msg = {
-  // policyText: the restaurant's. A rule books without the question that shows it, so the message does.
-  booked: (slot, via, label = 'DoorDash', policyText = '') => [
+  // checkout: the seating and the restaurant's policy. A rule books without the question that shows them, so the message does.
+  booked: (slot, via, label = 'DoorDash', checkout = {}) => [
     `🎉 Booked! ${fmtSlot(slot)}${via === 'auto' ? ' (auto-book rule)' : ''}`,
-    via === 'auto' ? policyLine(policyText) : null,
+    ...(via === 'auto' ? [seatingLine(checkout.seating), policyLine(checkout.policyText)] : []),
     `If you cannot make it, cancel it yourself on ${label}.`,
   ].filter(Boolean).join('\n'),
   // released: false when the table was not taken back, which releaseFailed then tells.
