@@ -386,9 +386,9 @@ async function runPage(rules, {
     addEventListener: (type, fn) => { if (type === 'change' && media === NARROW) mediaListeners.push(fn); },
     removeEventListener() {},
   });
-  const first = []; // who hears of a click before what was clicked
+  const first = { click: [], pointerdown: [] }; // who hears of these before what was clicked
   Object.assign(doc, {
-    addEventListener: (type, fn, capture) => { assert.deepEqual([type, capture], ['click', true]); first.push(fn); },
+    addEventListener: (type, fn, capture) => { assert.equal(capture, true); first[type].push(fn); },
     getElementById: id => els.get(id) ?? null,
     createElement: make,
     createTextNode: text => ({ text }),
@@ -426,9 +426,11 @@ async function runPage(rules, {
     // it. nth: 2 for the second click of a double click, 0 for a press with a key.
     click: (nth, target, ...up) => {
       const e = { target, detail: nth, stopped: false, stopPropagation() { e.stopped = true; }, stopImmediatePropagation() { e.stopped = true; }, preventDefault() { e.prevented = true; } };
-      for (const fn of [...first, ...[target, ...up].map(n => n.onclick)]) if (!e.stopped) fn?.(e);
+      for (const fn of [...first.click, ...[target, ...up].map(n => n.onclick)]) if (!e.stopped) fn?.(e);
       return e;
     },
+    // Where a finger or the mouse button goes down. The click comes when it is let go.
+    down: target => { for (const fn of first.pointerdown) fn({ target }); },
     endPrints: async () => {
       for (const end of prints) end();
       await settle();
@@ -2907,6 +2909,32 @@ test('the panel, Settings and the dialog are modal: focus moves in and back, and
   await openFor(page, 'The Eighty Six');
   page.$('panel').onclick({ target: page.$('panel') });
   assert.equal(page.$('panel').hidden, true);
+});
+
+// Text selected with the mouse and let go beside the window is a click on both of them together, so on the shade.
+test('a press that began in a window does not close it when it is let go beside it', async () => {
+  const page = await runPage(listOf(EIGHTYSIX));
+  for (const [box, open, inside] of [['settings', () => page.$('settings-open').onclick(), 'tz'], ['add-sheet', () => page.$('add-open').onclick(), 'add-link'], ['panel', () => openFor(page, 'The Eighty Six'), 'panel-close']]) {
+    await open();
+    page.down(page.$(inside));
+    page.click(1, page.$(box));
+    assert.equal(page.$(box).hidden, false, box);
+    page.down(page.$(box));
+    page.click(1, page.$(box));
+    assert.equal(page.$(box).hidden, true, box);
+  }
+  // Of a question, that would be a No.
+  await openFor(page, 'The Eighty Six');
+  page.$('s-test').checked = false;
+  const run = page.$('s-test').onchange();
+  await settle();
+  page.down(page.$('dialog-text'));
+  page.click(1, page.$('dialog'));
+  assert.equal(page.$('dialog').hidden, false);
+  page.down(page.$('dialog'));
+  page.click(1, page.$('dialog'));
+  assert.equal(page.$('dialog').hidden, true);
+  await run;
 });
 
 // What glass.mjs draws is in test/glass.test.mjs. This stand-in writes down what the page asks it for.

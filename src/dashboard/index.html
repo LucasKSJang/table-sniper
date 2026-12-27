@@ -842,6 +842,10 @@ document.addEventListener('click', e => {
   else if (spent) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 import('/glass.mjs').then(m => { glass = m.createGlass(globalThis); }).catch(() => {});
+// A tap beside a window closes it, when it began there too: text selected in the window and let go beside it is no such tap.
+let began = null;
+document.addEventListener('pointerdown', e => { began = e.target; }, true);
+const beside = (e, box) => e.target === box && (began ?? box) === box;
 function openLayer(box, focus, back, from) {
   const anew = !isOpen(box);
   if (anew) layers.push({ box, back, from });
@@ -889,7 +893,7 @@ function ask(text) {
 }
 $('dialog-yes').onclick = () => asking?.(true);
 $('dialog-no').onclick = () => asking?.(false);
-$('dialog').onclick = e => { if (e.target === $('dialog')) asking?.(false); };
+$('dialog').onclick = e => { if (beside(e, $('dialog'))) asking?.(false); };
 
 // A click on a restaurant opens its panel: its mode, test mode, wanted times, rules, settings and schedule.
 function openPanel(id) {
@@ -912,7 +916,7 @@ function closePanel() {
   markSelected();
 }
 $('panel-close').onclick = closePanel;
-$('panel').onclick = e => { if (e.target === $('panel')) closePanel(); };
+$('panel').onclick = e => { if (beside(e, $('panel'))) closePanel(); };
 
 // Settings, from the header: what applies to every restaurant.
 function openSettings() {
@@ -924,7 +928,7 @@ function openSettings() {
 function closeSettings() { closeLayer($('settings')); }
 $('settings-open').onclick = openSettings;
 $('settings-close').onclick = closeSettings;
-$('settings').onclick = e => { if (e.target === $('settings')) closeSettings(); };
+$('settings').onclick = e => { if (beside(e, $('settings'))) closeSettings(); };
 let zonesFilled = false;
 function fillZones() {
   if (zonesFilled) return;
@@ -1580,7 +1584,7 @@ function openSheet() {
 function closeSheet() { closeLayer($('add-sheet')); }
 $('add-open').onclick = openSheet;
 $('add-close').onclick = closeSheet;
-$('add-sheet').onclick = e => { if (e.target === $('add-sheet')) closeSheet(); };
+$('add-sheet').onclick = e => { if (beside(e, $('add-sheet'))) closeSheet(); };
 async function loadCatalog() {
   try {
     const open = (await api('/api/catalog')).restaurants.filter(r => r.listed === null);
