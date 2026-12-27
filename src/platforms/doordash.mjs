@@ -1,7 +1,7 @@
 import { bounded } from '../bounded.mjs';
 import { eveningOf, isDate, isTime } from '../time.mjs';
 import { aboutText } from '../about.mjs';
-import { money } from './money.mjs';
+import { money, priceSeen } from './money.mjs';
 import { pageFetch, parseRetryAfter } from './pagefetch.mjs';
 
 export { parseRetryAfter };
@@ -213,8 +213,10 @@ export function parseCheckout(json) {
   const pay = json?.reservation_payment_details ?? {};
   const policy = [asText(d.cancellation_policy), asText(d.booking_policy),
     ...(json?.store_policy?.items ?? []).map(i => `${i.title}: ${i.description}`)].filter(Boolean).join(' / ');
+  const chargeNowUsd = money(pay.total);
   return {
-    chargeNowUsd: money(pay.total),
+    chargeNowUsd,
+    ...(chargeNowUsd === null ? { priceSeen: priceSeen(pay) } : {}),
     requireCard: Boolean(pay.require_credit_card),
     seating: d.seating_display_string ?? '',
     policyText: policy,

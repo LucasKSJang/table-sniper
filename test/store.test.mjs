@@ -210,6 +210,17 @@ test('writes are atomic: no temp files are left behind', () => {
 });
 
 // Antivirus can hold a file for a moment on Windows; a booking must still be recorded.
+test('what must outlast a power cut is on the disk itself before the new file takes the place of the old one', t => {
+  const store = createStore(seededDir('ts-store-'));
+  const steps = [];
+  const [write, rename] = [fs.writeFileSync, fs.renameSync];
+  t.mock.method(fs, 'writeFileSync', (file, text, how) => { steps.push(['write', how?.flush === true]); return write(file, text, how); });
+  t.mock.method(fs, 'renameSync', (a, b) => { steps.push(['rename']); return rename(a, b); });
+  store.forRestaurant('eightysix').writeState({ lastTickAt: 'x' });
+  store.forRestaurant('eightysix').writeState({ booked: null }, { flush: true });
+  assert.deepEqual(steps, [['write', false], ['rename'], ['write', true], ['rename']]);
+});
+
 test('withRetry retries a busy file and gives up at once on other errors', () => {
   let n = 0;
   const v = withRetry(() => { if (++n < 3) throw Object.assign(new Error('busy'), { code: 'EPERM' }); return 'ok'; }, { waitMs: 1 });

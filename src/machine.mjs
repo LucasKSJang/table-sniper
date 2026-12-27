@@ -201,10 +201,11 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const st = store.readState();
     if (st.hold?.pressed && !st.booked) {
       // The bot was closed between the final button and the site's answer. The table may be booked, so it counts as booked, and the
-      // person hears so at the first check (tellUnclear).
+      // person hears so at once (tellBooked).
       const { slot, pressed: { at, via, link } } = st.hold;
       const reason = 'the bot was closed before the answer came';
-      store.writeState({ hold: null, booked: { at, slot, reservationId: null, via, uncertain: true, reason, link, told: false } });
+      const unsent = { kind: 'uncertain', text: msg.uncertain(slot, link, platformLabel()), link };
+      store.writeState({ hold: null, booked: { at, slot, reservationId: null, via, uncertain: true, reason, unsent } });
       event('booking_uncertain', { slot, reason, via });
     } else if (st.hold) {
       event('stale_hold_cleared', { hold: st.hold });
@@ -291,31 +292,40 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     event('booked_reset');
   }
 
-  async function recordBooked(record) {
-    memBooked = record;
+  // hold: what is written of the held table with it, if anything. A disk that takes neither keeps the mark of the final button (finish).
+  function saveBooked(hold = {}) {
     try {
-      store.writeState({ booked: record });
+      store.writeState({ ...hold, booked: memBooked }, { flush: true });
     } catch (err) {
       setError(`Could not save the booking record: ${err.message ?? err}`);
     }
+  }
+  function recordBooked(record) {
+    memBooked = record;
+    saveBooked();
   }
 
   // How the booking under way stands, for a start after this one. A disk that takes nothing more does not stop the booking.
   function noteHold(record) {
     try {
-      store.writeState({ hold: record });
+      store.writeState({ hold: record }, { flush: true });
     } catch (err) {
       setError(`Could not save how the booking stands: ${err.message ?? err}`);
     }
   }
 
-  // An unclear booking of an earlier run (init). It is told until one chat app has it: right after a start there may be no internet yet.
-  async function tellUnclear(state) {
-    const { told, link, ...booked } = state.booked;
-    const sent = await notifier.send('uncertain', msg.uncertain(booked.slot, link, platformLabel()), { link });
-    if (!sent && notifier.names?.length !== 0) return;
-    store.writeState({ booked });
-    state.booked = booked; // the check's own copy
+  // What became of a booking is told until one chat app has it (unsent, in its record): there may be no internet just then, or the bot
+  // is closed before the message is out. The loop calls this too, for a restaurant that makes no checks (src/main.mjs).
+  async function tellBooked(more = {}) {
+    const current = () => memBooked ?? store.readState().booked;
+    const { unsent, ...known } = current() ?? {};
+    if (!unsent) return;
+    const { kind, text, link } = unsent;
+    const sent = await notifier.send(kind, text, { ...(link ? { link } : {}), ...more });
+    if (!sent && notifier.names?.length !== 0) return; // with no chat app set up there is nobody to tell
+    if (current()?.at !== known.at) return; // 'Forget this booking' was pressed meanwhile
+    if (memBooked) memBooked = known;
+    try { store.writeState({ booked: known }); } catch { /* it is told once more after a start, which is no harm */ }
   }
 
   // [I booked it] / [I didn't] after a hand-off. [I booked it] locks the restaurant like a booking, so the
@@ -331,7 +341,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       return 'accepted';
     }
     h.booked = true;
-    await recordBooked({ at: now().toISOString(), slot: h.slot, reservationId: null, via: 'manual' });
+    recordBooked({ at: now().toISOString(), slot: h.slot, reservationId: null, via: 'manual' });
     event('booked', { slot: h.slot, reservationId: null, via: 'manual' });
     await notifier.send('manualBooked', msg.manualBooked(h.slot));
     return 'accepted';
@@ -540,17 +550,19 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       r = { ok: false, uncertain: true, reason: `confirm threw: ${err.message ?? err}` };
     }
     if (r.ok) {
-      await recordBooked({ at: now().toISOString(), slot: brief(slot), reservationId: r.reservationId ?? null, via });
+      const unsent = { kind: 'booked', text: msg.booked(slot, via, platformLabel(), checkout) };
+      recordBooked({ at: now().toISOString(), slot: brief(slot), reservationId: r.reservationId ?? null, via, unsent });
       event('booked', { slot: brief(slot), reservationId: r.reservationId ?? null, via });
-      await notifier.send('booked', msg.booked(slot, via, platformLabel(), checkout));
+      await tellBooked();
       return 'booked';
     }
     if (r.uncertain) {
       // Do not release and do not navigate away: the reservation may exist. Lock until the user checks.
       const shot = await safeShot('uncertain');
-      await recordBooked({ at: now().toISOString(), slot: brief(slot), reservationId: null, via, uncertain: true, reason: r.reason });
+      const unsent = { kind: 'uncertain', text: msg.uncertain(slot, link, platformLabel()), link };
+      recordBooked({ at: now().toISOString(), slot: brief(slot), reservationId: null, via, uncertain: true, reason: r.reason, unsent });
       event('booking_uncertain', { slot: brief(slot), reason: r.reason, via });
-      await notifier.send('uncertain', msg.uncertain(slot, link, platformLabel()), { photo: shot, link });
+      await tellBooked({ photo: shot });
       return 'uncertain';
     }
     noteHold(holdRecord(hold, slot)); // the site has answered: nothing is booked
@@ -610,6 +622,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (!released) await sayStillHeld(slot);
       return 'stop';
     }
+    if (co.chargeNowUsd === null) event('price_unread', { holdId: hold.id, seen: co.priceSeen ?? null });
     const shot = await safeShot('hold');
     if (autoAllowed(decision, co.chargeNowUsd)) return finish(hold, slot, 'auto', link, co);
     const expires = hold.expiresAt ? hold.expiresAt.getTime() : now().getTime() + LIMITS.defaultHoldMs;
@@ -662,7 +675,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       await notifier.send('holdError', msg.holdError(slot, link, detail), { link });
       outcome = 'stop';
     } finally {
-      try { store.writeState({ hold: null }); } catch { /* reported via lastError on the next write */ }
+      // Together with a booking, which the disk may not have taken a moment ago.
+      if (memBooked) saveBooked({ hold: null });
+      else try { store.writeState({ hold: null }); } catch { /* reported via lastError on the next write */ }
     }
     // Whatever ended this try, apart from a slot that was already gone or a session or site problem,
     // the same slot waits 30 minutes. Otherwise a hold that keeps failing opens the booking window
@@ -829,17 +844,18 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   };
 
   async function tick() {
+    await tellBooked();
     const t = now();
     const rules = store.readRules();
     checkedBy = rules;
     const state = store.readState();
-    if (state.booked?.told === false) await tellUnclear(state);
+    if (memBooked && !state.booked) saveBooked({ hold: null }); // the disk did not take it so far
     if (rules.enabled === false) return off();
     // A booking locks the restaurant only until its day has passed (2026-12-05). From the next day in the
-    // bot's time zone on it is watched again, and the user hears so.
+    // bot's time zone on it is watched again, and the user hears so. One that nobody has heard of yet waits for that.
     const booked = memBooked ?? state.booked;
     const today = zonedParts(t).dateStr;
-    const over = Boolean(booked?.slot?.date) && booked.slot.date < today;
+    const over = Boolean(booked?.slot?.date) && booked.slot.date < today && !booked.unsent;
     // A booked restaurant makes no checks and expects none, like a switched-off one: the check planned
     // before the booking is not late once it is unlocked, so no "missed window" alert.
     // An auto rule still running keeps the lock after the day: unlocked, it would book another table by
@@ -1177,5 +1193,5 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
 
   const isBooked = () => Boolean(memBooked || store.readState().booked);
 
-  return { init, tick, off, decide, status, clearBooked, handoffDone, isBooked };
+  return { init, tick, off, decide, status, clearBooked, handoffDone, isBooked, tellBooked };
 }

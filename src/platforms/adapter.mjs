@@ -6,7 +6,7 @@
  *   viaButton: the site gave no link for this table, only a button, and the url is the bot's own. Such a table is not held.
  * @typedef {{ id: string, expiresAt: Date|null, slot: Slot, raw?: object }} Hold
  * @typedef {{ chargeNowUsd: number|null, requireCard: boolean, seating: string, policyText: string, dashpassExclusive: boolean }} Checkout
- *   chargeNowUsd: null when the price could not be read (money.mjs).
+ *   chargeNowUsd: null when the price could not be read (money.mjs); priceSeen then says what was there, for the log.
  * @typedef {'ok'|'logged_out'|'challenge'|'blocked'|'rate_limited'|'error'} FetchStatus
  *
  * @typedef {object} Adapter

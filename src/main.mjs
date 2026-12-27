@@ -330,6 +330,14 @@ export async function runLoop({ entry, notifier, chromeNotifier = notifier, atta
     try { await a.close(); } catch { /* Chrome trouble: the tabs go with it */ }
     entry.store.appendEvent({ kind: 'tabs_closed', why });
   };
+  // A booking that nobody has heard of yet (tellBooked in machine.mjs). A check tells it, but a restaurant that is off or whose Chrome is
+  // not there makes none.
+  let toldAt = -Infinity;
+  const tellBooked = async () => {
+    if (now() - toldAt < 60_000) return;
+    toldAt = now();
+    try { await entry.machine.tellBooked?.(); } catch { /* disk trouble: tried again in a minute */ }
+  };
   // A switch flipped while the loop runs is logged, so the daily summary counts the restaurant from its
   // switch-on and calls no off hours a gap. The state at the loop's start is no switch.
   let wasOn = null;
@@ -344,11 +352,14 @@ export async function runLoop({ entry, notifier, chromeNotifier = notifier, atta
       await detach('switched off');
       downSince = null;
       try { entry.machine.off?.(); } catch { /* disk trouble: tried again at the next check */ }
+      await tellBooked();
       beat();
       await sleep(OFF_CHECK_MS, removed);
       continue;
     }
     if (!entry.ref.current) {
+      beat();
+      await tellBooked();
       beat();
       try {
         if (fake) {

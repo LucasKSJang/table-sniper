@@ -141,6 +141,7 @@ test('parseCheckout reads charge, card requirement, seating and policy', () => {
 });
 
 test('money understands numbers, strings and money objects', () => {
+  assert.deepEqual(['25', '$25', ' $20.5 ', '1234.50', '$12,345', '1,234,567.89'].map(money), [25, 25, 20.5, 1234.5, 12345, 1234567.89]);
   assert.equal(money(12.5), 12.5);
   assert.equal(money('$1,234.50'), 1234.5);
   assert.equal(money({ display_string: '$20.00' }), 20);
@@ -149,8 +150,13 @@ test('money understands numbers, strings and money objects', () => {
 
 // Nobody knows what such a table costs. It must not read as a free one, which fits under every cap (autoAllowed).
 test('a price that is missing or makes no sense is no price, and never $0', () => {
-  for (const m of [null, undefined, NaN, '', 'Free', '$', '1.234.50', {}, [], { unit_amount: null }, { display_string: 'See the menu' }, true]) assert.equal(money(m), null, JSON.stringify(m));
+  for (const m of [null, undefined, NaN, '', 'Free', '$', '1.234.50', {}, [], { unit_amount: null }, { display_string: 'See the menu' }, true,
+    // Read by its digits alone, each of these came out as another price, and mostly as a lower one.
+    '1.234,50 €', '12,50', '$1,23', '25.00 USD (x4)', 'USD 2 x $150.00', '1e3', '$25 per person', { display_string: '$25/person' }, '-5', -5, { unit_amount: -500 }]) assert.equal(money(m), null, JSON.stringify(m));
   for (const json of [{}, { reservation_payment_details: null }, { reservation_payment_details: { require_credit_card: true } }]) assert.equal(parseCheckout(json).chargeNowUsd, null);
+  // What was there instead goes into the log, with the names of the other fields and nothing of what they hold.
+  const seen = pay => parseCheckout({ reservation_payment_details: pay }).priceSeen;
+  assert.deepEqual([seen({ total: 'Ask us', card: 'x' }), seen(undefined), seen({ total: 0 })], ['{"total":"Ask us","fields":["total","card"]}', '{"total":null,"fields":[]}', undefined]);
 });
 
 test("the page of a restaurant without a table shows a sister venue's, and extractSlots keeps none of them", () => {

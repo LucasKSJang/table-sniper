@@ -951,6 +951,22 @@ test('when Chrome itself is down, one alert for the whole bot asks for Table Sni
   assert.equal(attempts, 40);
 });
 
+// Only a check told of a booking that was left without a message. A restaurant that is switched off, or whose Chrome is not there, makes
+// none: a bot started without its Chrome said for hours only that Chrome is missing, and nothing of the table.
+test('a booking that nobody has heard of is told also while the restaurant is off or Chrome is not there, at most once a minute', async () => {
+  for (const [what, more] of [
+    ['switched off', { enabled: () => false }],
+    ['no Chrome', { chromeUp: async () => false, heal: async () => [], chromeNotifier: { send: async () => {} }, attach: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:9286'); } }],
+  ]) {
+    let t = 0;
+    const tries = [];
+    const entry = { id: 'eightysix', ref: { current: null }, store: { appendEvent: () => {} },
+      machine: { off: () => {}, tick: async () => ({ delayMs: 0 }), tellBooked: async () => { tries.push(t); if (tries.length === 2) throw new Error('disk trouble'); } } };
+    await runLoop({ entry, notifier: { send: async () => {} }, sleep: async ms => { t += ms; }, now: () => t, exists: () => t < 5 * 60_000, ...more });
+    assert.deepEqual(tries, [0, 1, 2, 3, 4].map(minute => minute * 60_000), what);
+  }
+});
+
 import { createHealer } from '../src/main.mjs';
 
 test('restaurants that attach at the same time share one pass over the tabs, and closed tabs are logged once', async () => {

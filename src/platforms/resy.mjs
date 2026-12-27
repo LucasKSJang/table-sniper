@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eveningOf, isDate, isTime } from '../time.mjs';
 import { aboutText } from '../about.mjs';
-import { money } from './money.mjs';
+import { money, priceSeen } from './money.mjs';
 import { pageFetch, parseRetryAfter } from './pagefetch.mjs';
 
 export const RESY_ORIGIN = 'https://resy.com';
@@ -124,6 +124,7 @@ export function parseDetails(json) {
       seating: json?.config?.type ?? '',
       policyText: [...(json?.cancellation?.display?.policy ?? []), ...(json?.payment?.display?.description ?? [])].join(' / '),
       dashpassExclusive: false,
+      ...(chargeNowUsd === null ? { priceSeen: priceSeen(json?.payment?.amounts) } : {}),
     },
     cardCount: Array.isArray(json?.user?.payment_methods) ? json.user.payment_methods.length : null,
   };

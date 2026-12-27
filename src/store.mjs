@@ -32,9 +32,10 @@ export function withRetry(fn, { tries = 6, waitMs = 100 } = {}) {
   }
 }
 
-function writeAtomic(file, text) {
+// flush: on the disk itself before it takes the old file's place, for what a power cut right afterwards must not undo.
+function writeAtomic(file, text, { flush = false } = {}) {
   const tmp = `${file}.${process.pid}.tmp`;
-  withRetry(() => fs.writeFileSync(tmp, text));
+  withRetry(() => fs.writeFileSync(tmp, text, { flush }));
   withRetry(() => fs.renameSync(tmp, file));
 }
 
@@ -139,10 +140,10 @@ export function createStore(dir = dataDir()) {
       return saved;
     },
     // Read and write in one synchronous step: two restaurants' loops never lose each other's fields.
-    writeRestaurantState(id, patch) {
+    writeRestaurantState(id, patch, how) {
       const all = store.readStates();
       const next = { ...structuredClone(DEFAULT_STATE), ...(all.restaurants[id] ?? {}), ...patch };
-      writeAtomic(f('state.json'), JSON.stringify({ ...all, restaurants: { ...all.restaurants, [id]: next } }, null, 2));
+      writeAtomic(f('state.json'), JSON.stringify({ ...all, restaurants: { ...all.restaurants, [id]: next } }, null, 2), how);
       return next;
     },
     // What the bot knows of the login on a platform, for all its restaurants together. seen: it has found one there. told: the
@@ -217,7 +218,7 @@ export function createStore(dir = dataDir()) {
         writeRules(view, source) { return store.writeRules(mergeView(store.readRules(), id, view), source); },
         rulesRev: () => store.rulesRev(),
         readState() { return { ...structuredClone(DEFAULT_STATE), ...(removed.aborted ? {} : store.readStates().restaurants[id]) }; },
-        writeState(patch) { return removed.aborted ? structuredClone(DEFAULT_STATE) : store.writeRestaurantState(id, patch); },
+        writeState(patch, how) { return removed.aborted ? structuredClone(DEFAULT_STATE) : store.writeRestaurantState(id, patch, how); }, // how: see writeAtomic
         readLogin() { return store.readLogin(platform()); }, // on the restaurant's platform
         writeLogin(patch) { if (!removed.aborted) store.writeLogin(platform(), patch); },
         readSentLinks() { return (removed.aborted ? null : store.readSentLinks().restaurants[id]) ?? {}; },
