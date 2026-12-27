@@ -85,6 +85,8 @@ test('a range keeps its two inputs together, and the rules fold below 760px', ()
   assert.match(small, /\.row > \.pair \{[^}]*flex: 1 1 100%/);
   assert.match(small, /#rules tr \{[^}]*display: grid/); // a rule per card, its Delete beside it
   assert.match(small, /#rules-box thead \{[^}]*display: none/);
+  const narrowest = /@media \(max-width: 374px\) \{([^@]*?)\n\}/.exec(html)?.[1] ?? '';
+  assert.match(narrowest, /\.pair \{ flex-wrap: wrap; \}/);
 });
 
 test('the slow interval input follows the platform minimum', () => {
@@ -294,14 +296,16 @@ async function runPage(rules, {
         version += 1;
         return reply({ errors: [msg.rulesChanged(['telegram'])] }, {}, 409);
       }
+      if (init.headers['x-rules-rev'] !== `rev${version}`) return reply({ errors: [msg.rulesChanged(['telegram'])] }, {}, 409); // made from an older copy
       const answer = live.putReply?.(body);
       if (answer) return reply(answer[1], {}, answer[0]);
       if (putStatus >= 400) return reply({ error: 'Could not write rules.json' }, {}, putStatus);
       puts.push({ body: structuredClone(body), rev: init.headers['x-rules-rev'] });
       current = body;
       version += 1;
+      const rev = `rev${version}`;
       if (live.putWaits) await live.putWaits; // the bot has it already, and the page has not heard so yet
-      return reply({ ok: true });
+      return reply({ ok: true }, { 'x-rules-rev': rev });
     }
     if (url === '/api/rules') {
       if (live.rulesHang) return hang(init.signal);
@@ -3696,6 +3700,48 @@ test('Enter in a field of the panel or of Settings presses the button that saves
   page.$('settings-open').onclick();
   page.$('p-from').value = '2026-12-22T10:00';
   assert.deepEqual([await saves('p-from'), page.puts.at(-1).body.pauses.map(p => [p.from, p.to])], [1, [['2026-12-22T10:00', null]]]);
+  page.$('tz').value = 'Asia/Tokyo';
+  assert.deepEqual([await saves('tz'), page.puts.at(-1).body.timeZone], [1, 'Asia/Tokyo']);
+});
+
+// A double click on Save sent the same save twice. The bot refused the second one as made from an older copy, and the page said that
+// the rules had changed meanwhile, which was not so.
+test('a save pressed twice is one save, and nothing is said to have changed meanwhile', async () => {
+  const typed = { 'party-save': ['s-party', '4'], 's-save': ['s-pref', '20:00'], 'tz-save': ['tz', 'Asia/Tokyo'] };
+  for (const [button, [field, value]] of Object.entries(typed)) {
+    for (const slow of [false, true]) { // slow: the bot has not answered the first press yet
+      const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+      if (button === 'tz-save') page.$('settings-open').onclick(); else await openFor(page, 'The Eighty Six');
+      page.$(field).value = value;
+      let answers = () => {};
+      if (slow) page.live.putWaits = new Promise(resolve => { answers = resolve; });
+      const first = page.$(button).onclick();
+      if (slow) await settle();
+      const second = page.$(button).onclick();
+      answers();
+      await Promise.all([first, second]);
+      assert.deepEqual([page.tries.length, page.puts.length, page.alerts, page.$('tz-note').hidden], [1, 1, [], true], `${button}, slow: ${slow}`);
+    }
+  }
+});
+
+// Between the bot's answer to a save and the page's next read of the rules, any other save was refused as well.
+test('a save made before the page has read the rules again is taken', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+  await openFor(page, 'The Eighty Six');
+  let reads;
+  page.live.rulesWait = new Promise(resolve => { reads = resolve; });
+  page.$('s-party').value = '4';
+  const first = page.$('party-save').onclick();
+  await settle();
+  assert.equal(page.puts.length, 1);
+  page.$('s-party').value = '6';
+  const second = page.$('party-save').onclick();
+  await settle();
+  assert.deepEqual([page.tries.length, page.puts.length, page.puts.at(-1).body.restaurants[0].partySizes, page.alerts], [2, 2, [6], []]);
+  reads();
+  await Promise.all([first, second]);
+  assert.deepEqual([page.$('s-party').value, page.alerts], ['6', []]);
 });
 
 // How many people come decides which tables a person hears of, and its Save stood at the end of the panel, far below the field.
@@ -3732,6 +3778,26 @@ const FILL = {
   's-save': [page => { page.$('s-pref').value = '20:00'; }, "Your changes to the settings of The Eighty Six aren't saved yet."],
   'party-save': [page => { page.$('s-party').value = '4'; }, "The party size you entered for The Eighty Six isn't saved yet."],
 };
+test('Save in the question of a closing panel waits for the same save on its way, and the panel closes', async () => {
+  for (const [button, [enter]] of Object.entries(FILL).filter(([b]) => ['s-save', 'party-save'].includes(b))) {
+    const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });
+    await openFor(page, 'The Eighty Six');
+    enter(page);
+    let answers;
+    page.live.putWaits = new Promise(resolve => { answers = resolve; });
+    const pressed = page.$(button).onclick();
+    await settle();
+    await closes(page);
+    page.$('dialog-yes').onclick();
+    await settle();
+    assert.deepEqual([page.tries.length, page.$('panel').hidden], [1, false], button);
+    answers();
+    await pressed;
+    await settle();
+    assert.deepEqual([page.tries.length, page.$('panel').hidden, page.alerts], [1, true, []], button);
+  }
+});
+
 test('a panel in which something was entered and not saved asks before it closes, and saves it on the way out', async () => {
   for (const [button, [enter, what]] of Object.entries(FILL)) {
     const page = await runPage(listOf(EIGHTYSIX), { now: TODAY });

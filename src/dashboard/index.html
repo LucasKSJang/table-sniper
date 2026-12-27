@@ -245,7 +245,7 @@ input[type="checkbox"].switch:disabled { opacity: .5; cursor: default; }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--page); font-weight: 600; }
 .ed .seg + p.muted { margin-bottom: 10px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
-.field { display: grid; align-content: start; gap: 6px; font-size: 13px; color: var(--muted); }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; font-size: 13px; color: var(--muted); }
 .field.wide { grid-column: 1 / -1; }
 .field input { width: 100%; }
 .pair { display: flex; align-items: center; gap: 8px; }
@@ -378,6 +378,11 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
   #rules td:nth-child(-n+2), #rules td:nth-child(5) { grid-column: 1 / 3; }
   #rules td:nth-child(6) { grid-column: 3; grid-row: 1 / span 4; align-self: center; }
   #rules td:empty, #rules tr:not(:has(.danger)) td:nth-child(4) { display: none; }
+}
+/* On the narrowest phones a time or a date beside another one would lose its end, the AM or PM: there the second one goes below. */
+@media (max-width: 374px) {
+  .pair { flex-wrap: wrap; }
+  .pair input:is([type="time"], [type="date"]) { min-width: 140px; }
 }
 /* Where the browser can anchor it, the narrow menu opens under Pause all itself, kept 8px inside the header pill;
    elsewhere it opens at the pill's right edge, as above. */
@@ -530,7 +535,7 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
       <p class="muted">Tables outside these are ignored. With none set, any time is fine. If only certain dates work for you, leave out the others with an Exclude rule below.</p>
       <div class="table-box"><table><tbody id="wants"></tbody></table></div>
       <div class="row mt">
-        <span id="w-days" class="days"></span>
+        <span id="w-days" class="days" role="group" aria-label="Days"></span>
         <span class="pair"><input id="w-tfrom" type="time" step="900" aria-label="From"> to <input id="w-tto" type="time" step="900" aria-label="To"></span>
         <button id="w-add" class="btn small primary">Add</button>
       </div>
@@ -644,7 +649,7 @@ const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const NOTE = {
   doordash: 'The bot checks DoorDash about 5 times a minute, for all its restaurants together, however short the intervals are. Fast watching can be set to at most 40 checks a minute (dates × party sizes × 60 ÷ shortest interval).',
-  resy: 'Resy loads the calendar once per party size on each check. Fast watching can be set to at most 30 checks a minute (party sizes × 60 ÷ shortest interval), and Resy restaurants whose fast watching overlaps share those 30. Slow watching can go down to every minute.',
+  resy: 'Resy loads the calendar once per party size on each check. Fast watching can be set to at most 30 checks a minute (party sizes × 60 ÷ shortest interval), and Resy restaurants whose fast watching overlaps share those 30. Slow watching can go down to every minute, but ten minutes is the better choice: Resy may stop showing times on your network, even on its own page, if it is asked very often.',
 };
 // The shortest slow interval each platform accepts (the server checks it too).
 const SLOW_MIN = { doordash: 1, resy: 1 };
@@ -2102,7 +2107,18 @@ function bookingQuestion(next) {
 // wrote in between, the bot refuses it (409), and the page loads what changed before it says so, so nothing is written
 // over. Once the bot has taken a write, the write stands: the page shows it at once, and a failed read of the rules
 // after it gets its own line, while the next status poll reads them again.
-async function save(next, done = 'Saved', { asked = false, rev = rulesRev, onSaved = () => toast(done), onError = e => alert(`Could not save:\n${refusedWords(e)}`) } = {}) {
+// The same save asked for again while it is on its way (a double click, Enter twice, the question of a closing window) is that one
+// save: sent twice, the second would be refused as made from an older copy.
+let underWay = null; // { text, saved }
+function save(next, ...how) {
+  const text = JSON.stringify(next);
+  if (underWay?.text === text) return underWay.saved;
+  const mine = { text };
+  mine.saved = sendRules(next, ...how).finally(() => { if (underWay === mine) underWay = null; });
+  underWay = mine;
+  return mine.saved;
+}
+async function sendRules(next, done = 'Saved', { asked = false, rev = rulesRev, onSaved = () => toast(done), onError = e => alert(`Could not save:\n${refusedWords(e)}`) } = {}) {
   if (!asked) {
     const question = bookingQuestion(next);
     if (question && !(await ask(question))) return false;
@@ -2513,7 +2529,7 @@ $('s-save').onclick = () => {
 const SETTINGS = ['s-pref', 's-days', 's-name', 's-about', 'w-fast', 'w-off', 'w-min', 'w-max', 'w-sfrom', 'w-sto', 'w-every'];
 
 // Enter in a field presses the button that saves it, as in any form.
-const PRESSES = { 'party-save': ['s-party'], 'n-save': RELEASE, 'w-add': WANT_TIMES, 'r-add': RULE_FIELDS, 's-save': SETTINGS, 'p-add': PAUSE_TIMES };
+const PRESSES = { 'party-save': ['s-party'], 'n-save': RELEASE, 'w-add': WANT_TIMES, 'r-add': RULE_FIELDS, 's-save': SETTINGS, 'p-add': PAUSE_TIMES, 'tz-save': ['tz'] };
 for (const [button, ids] of Object.entries(PRESSES)) {
   for (const id of ids) {
     $(id).onkeydown = e => {

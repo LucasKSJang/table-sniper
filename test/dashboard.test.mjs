@@ -384,6 +384,22 @@ const quillfishLookup = () => fakeLookup((parsed, { storeId }) => (storeId
 const LISTED = { reason: 'listed', errors: ['That restaurant is already on the list.'] };
 const withCarbone = () => ({ ...baseRules(), restaurants: [structuredClone(EIGHTYSIX), structuredClone(PRESETS.carbone)] });
 
+test('a save is answered with the new revision, so the next one needs no read in between', async () => {
+  const { port, dash, store, currentRev } = await start();
+  try {
+    const put = (rev, change) => req(port, { method: 'PUT', path: '/api/rules', body: JSON.stringify(change(store.readRules())),
+      headers: { 'x-dashboard-token': 'tok', 'content-type': 'application/json', 'x-rules-rev': rev } });
+    const before = await currentRev();
+    const saved = await put(before, testModeOff);
+    assert.deepEqual([saved.status, saved.headers['x-rules-rev'] === before, saved.headers['x-rules-rev'] === await currentRev()], [200, false, true]);
+    assert.equal((await put(saved.headers['x-rules-rev'], r => ({ ...r, timeZone: 'Asia/Tokyo' }))).status, 200);
+    const refused = await put(before, r => r);
+    assert.deepEqual([refused.status, refused.headers['x-rules-rev']], [409, undefined]);
+  } finally {
+    await dash.close();
+  }
+});
+
 test('a write with the token and no Origin is accepted; Origin null and a foreign Origin are refused', async () => {
   const { port, dash, store, currentRev } = await start();
   try {

@@ -179,7 +179,8 @@ export function createDashboard({ store, fleet, port = 8686, host = '127.0.0.1',
           return send(409, { errors: [msg.rulesChanged(channels)] });
         }
         const v = store.writeRules(parsed, 'dashboard');
-        return v.ok ? send(200, { ok: true }) : send(400, { errors: v.errors });
+        // With the new revision, or the page's next save would be refused until it has read the rules again.
+        return v.ok ? send(200, { ok: true }, undefined, { 'x-rules-rev': store.rulesRev() }) : send(400, { errors: v.errors });
       }
       // The machine also keeps the booked lock in memory, so the reset goes through it.
       if (req.method === 'POST' && url.pathname === '/api/reset-booked') {
