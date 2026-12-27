@@ -527,6 +527,10 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
       <h3>Alerts</h3>
       <label class="switch-row"><input id="a-again" class="switch" type="checkbox" role="switch"> Alert again for the same table</label>
       <p class="muted">On: a table that comes back, or is still open after an hour without checks, alerts you again. Off: each table alerts you once, until its date has passed.</p>
+      <div id="dashpass-row" class="mt">
+        <label class="switch-row"><input id="a-dashpass" class="switch" type="checkbox" role="switch"> Tables for DashPass members</label>
+        <p class="muted">DoorDash keeps some tables for people who pay for DashPass. On: the bot tells you about those too. Off: it leaves them out, which makes sense if you don't have DashPass.</p>
+      </div>
     </section>
 
     <section class="ed">
@@ -1677,6 +1681,8 @@ function renderPauses() {
 function renderSettings() {
   renderPauses();
   $('a-again').checked = rules.alertSameTableAgain !== false; // on unless the rules switch it off (2026-12-20)
+  $('a-dashpass').checked = rules.alertDashPassTables !== false;
+  $('dashpass-row').hidden = !rules.restaurants.some(x => x.platform === 'doordash');
   // The field shows the saved zone, and keeps what is typed until the saved zone changes.
   const zone = rules.timeZone ?? TIME_ZONE;
   if (zone !== zoneFilled) {
@@ -2105,20 +2111,26 @@ $('r-add').onclick = async e => {
   }
   startRuleForm();
 };
-// One switch for every restaurant, saved at once like a restaurant's switch. It waits while its save is under way, so
-// a double tap is not refused as made from an older copy. A failed save puts the switch back as saved without showing
+// The switches for every restaurant, each saved at once like a restaurant's switch. Both wait while a save is under way, so
+// a second tap is not refused as made from an older copy. A failed save puts the switch back as saved without showing
 // the page again, so nothing typed elsewhere is lost; a 409 shows what changed elsewhere, as for every control.
-$('a-again').onchange = async () => {
-  const box = $('a-again');
-  const on = box.checked;
-  box.disabled = true;
-  try {
-    await save({ ...rules, alertSameTableAgain: on }, `Alert again for the same table: ${on ? 'on' : 'off'}`);
-  } finally {
-    box.disabled = false;
-    box.checked = rules.alertSameTableAgain !== false;
-  }
+const ALERT_SWITCHES = {
+  'a-again': ['alertSameTableAgain', 'Alert again for the same table'],
+  'a-dashpass': ['alertDashPassTables', 'Tables for DashPass members'],
 };
+for (const [id, [key, name]] of Object.entries(ALERT_SWITCHES)) {
+  $(id).onchange = async () => {
+    const on = $(id).checked;
+    const wait = yes => { for (const x of Object.keys(ALERT_SWITCHES)) $(x).disabled = yes; };
+    wait(true);
+    try {
+      await save({ ...rules, [key]: on }, `${name}: ${on ? 'on' : 'off'}`);
+    } finally {
+      wait(false);
+      $(id).checked = rules[key] !== false;
+    }
+  };
+}
 $('p-add').onclick = () => save({ ...rules, pauses: [...rules.pauses,
   { id: newId('p'), from: $('p-from').value, to: $('p-to').value || null, source: 'dashboard' }] });
 // The time zone is saved with the rules and checked by the bot, whose refusal shows as it is under the field.

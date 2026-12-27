@@ -49,7 +49,7 @@ export function validateRules(r) {
   if (!r || typeof r !== 'object') return { ok: false, errors: ['rules must be an object'] };
   const e = [];
   if (r.version !== 2) e.push('version must be 2');
-  if (r.alertSameTableAgain !== undefined && typeof r.alertSameTableAgain !== 'boolean') e.push('alertSameTableAgain must be true or false');
+  for (const key of ['alertSameTableAgain', 'alertDashPassTables']) if (r[key] !== undefined && typeof r[key] !== 'boolean') e.push(`${key} must be true or false`);
   if (r.timeZone !== undefined && !isValidTimeZone(r.timeZone)) e.push(NOT_A_TIME_ZONE);
   const ids = new Set(); // rule and pause ids are unique across the whole file
   const checkId = (x, p, sink) => {
@@ -204,9 +204,10 @@ export function migrateRules(v1) {
 
 // One restaurant's settings in the v1 shape plus the shared pauses. The machine reads only this
 // shape, so it runs unchanged per restaurant. linkOnly: the bot watches and sends links, and the user
-// books there: the bot never holds or books. alertSameTableAgain: the one switch for every restaurant, on
-// unless the file says false (2026-12-20). On, a table that went away and came back, or is still open
-// after a long gap, is linked again; off, each table is linked once until its date has passed.
+// books there: the bot never holds or books. Two switches are for every restaurant, on unless the file says false.
+// alertSameTableAgain (2026-12-20): on, a table that went away and came back, or is still open after a long gap, is
+// linked again; off, each table is linked once until its date has passed. alertDashPassTables (2026-12-27): off, the
+// tables that only DashPass members can book are not told.
 export function restaurantView(v2, id) {
   const x = v2?.restaurants?.find(r => r.id === id);
   if (!x) return null;
@@ -219,7 +220,7 @@ export function restaurantView(v2, id) {
     target: { platform: x.platform, name: x.name, ...x[x.platform] },
     partySize: x.partySize, partySizes: partySizesOf(x), daysAhead: x.daysAhead, preferredTime: x.preferredTime, testMode: x.testMode,
     wants: x.wants, rules: x.rules, pauses: v2.pauses, schedule: x.schedule,
-    alertSameTableAgain: v2.alertSameTableAgain !== false,
+    alertSameTableAgain: v2.alertSameTableAgain !== false, alertDashPassTables: v2.alertDashPassTables !== false,
   };
 }
 

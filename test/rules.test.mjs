@@ -359,6 +359,21 @@ test('a restaurant view merged back keeps the alert-again switch as the file has
   assert.equal(next.alertSameTableAgain, false);
 });
 
+// The other switch for every restaurant, "Tables for DashPass members", on by default as well.
+test('the DashPass setting is on unless the file switches it off, and only true or false is accepted', () => {
+  for (const [value, on] of [[undefined, true], [true, true], [false, false]]) {
+    const r = { ...withCarbone(), ...(value === undefined ? {} : { alertDashPassTables: value }) };
+    assert.equal(validateRules(r).ok, true, String(value));
+    assert.deepEqual(['eightysix', 'carbone'].map(id => restaurantView(r, id).alertDashPassTables), [on, on], String(value));
+    assert.equal(mergeView(r, 'carbone', { ...restaurantView(r, 'carbone'), partySize: 4 }).alertDashPassTables, value, 'a view merged back leaves it');
+  }
+  for (const bad of ['off', 0, null]) {
+    const v = validateRules({ ...withCarbone(), alertDashPassTables: bad });
+    assert.equal(v.ok, false, String(bad));
+    assert.match(v.errors.join('\n'), /alertDashPassTables must be true or false/);
+  }
+});
+
 // One zone for the whole bot, New York unless the file names another.
 test('the time zone is New York unless the file names another, and only an IANA name is accepted', () => {
   const r = base();

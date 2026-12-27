@@ -981,21 +981,23 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // DoorDash counts tables the parser could not read (the page changed): the day's link, once while it
     // lasts, so the user books by hand instead of the bot reading it as "no tables" (2026-11-10).
     // DashPass-only tables (2026-12-02) are understood: their times and a plain alert, no saved answer, and
-    // only if one of those times is wanted. Neither alert goes out for a day the user does not want, and each
-    // has its own link record, so one does not silence the other.
+    // only if one of those times is wanted and the user has not switched them off. Neither alert goes out for a day
+    // the user does not want, and each has its own link record, so one does not silence the other.
     let notRead = null; // what the dashboard says of tables that this check could not read
     const tellUnread = async ({ date, partySize, count, dashpass = 0, times = [], raw }) => {
       const day = { date, time: unreadMark({ count, dashpass }), partySize };
       if (!isNews(day) || !wantsDay(date, rules)) return;
       const link = linkFor({ date, partySize });
       if (day.time === '$') {
+        if (rules.alertDashPassTables === false) return;
         if (times.length && times.every(time => modeFor({ date, time, partySize }, rules).mode === 'skip')) return;
         await alertOnce(day, () => msg.dashpassOnly(date, partySize, times, count, link), ['dashpass_only', { date, partySize, count, dashpass, times, file: null }], link);
         return;
       }
-      notRead = `Could not read ${count} DoorDash ${count === 1 ? 'table' : 'tables'} (${date}, for ${partySize})`;
+      const tables = rules.alertDashPassTables === false ? count - dashpass : count;
+      notRead = `Could not read ${tables} DoorDash ${tables === 1 ? 'table' : 'tables'} (${date}, for ${partySize})`;
       const file = saveAnswer(`unread-${date}-p${partySize}`, raw);
-      await alertOnce(day, () => msg.slotsUnread(date, partySize, count, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link);
+      await alertOnce(day, () => msg.slotsUnread(date, partySize, tables, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link);
     };
     // A check on DoorDash waits for its turns, often for minutes, and what one of its answers brings is told while the rest still
     // waits (2026-12-26): all of up to three new tables, and of more only the best, since the other answers may have better ones.

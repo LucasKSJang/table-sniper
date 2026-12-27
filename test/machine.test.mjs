@@ -771,6 +771,35 @@ test('DashPass-only tables are announced with their times, as DashPass-only', as
   assert.deepEqual([ev?.count, ev?.dashpass, ev?.file], [2, 2, null]);
 });
 
+// The switch "Tables for DashPass members" (2026-12-27): people without DashPass cannot book these.
+test('with DashPass tables switched off only those stay untold, and switched on again the open ones are told', async () => {
+  const c = ticking(NOON.getTime());
+  const { machine, root, store, sent } = setup({ linkOnly: true, clock: c.clock, adapterPlan: { listSlots: { ...found([slot('2026-10-12', '19:00')]),
+    unread: [{ date: '2026-10-12', count: 2, dashpass: 2, times: ['20:45'], raw: '{}' }, { date: '2026-10-13', count: 1, dashpass: 0, times: [], raw: '{}' }] } } });
+  const turn = on => assert.equal(root.writeRules({ ...root.readRules(), alertDashPassTables: on }, 'dashboard').ok, true);
+  const told = () => ['Book it', 'DashPass', 'could not read'].map(words => sent.filter(x => x.text.includes(words)).length);
+  turn(false);
+  for (let i = 0; i < 2; i++) { await machine.tick(); c.step(); }
+  assert.deepEqual(told(), [1, 0, 1]);
+  assert.ok(!store.readEvents(50).some(e => e.kind === 'dashpass_only'));
+  turn(true);
+  for (let i = 0; i < 2; i++) { await machine.tick(); c.step(); }
+  assert.deepEqual(told(), [1, 1, 1]);
+});
+
+test('with DashPass tables switched off, tables that could not be read are counted without them', async () => {
+  for (const [on, tables] of [[true, '3 tables'], [false, '1 table']]) {
+    const { machine, root, store, sent } = setup({ linkOnly: true,
+      adapterPlan: { listSlots: { ...found([]), unread: [{ date: '2026-10-12', count: 3, dashpass: 2, times: [], raw: '{}' }] } } });
+    assert.equal(root.writeRules({ ...root.readRules(), alertDashPassTables: on }, 'dashboard').ok, true);
+    await machine.tick();
+    assert.match(sent.find(x => x.text.includes('could not read'))?.text ?? '', new RegExp(`shows ${tables} for`));
+    assert.match(machine.status().lastError, new RegExp(`^Could not read ${tables.replace(' ', ' DoorDash ')} `));
+    const { count, dashpass } = store.readEvents(50).find(e => e.kind === 'slots_unread');
+    assert.deepEqual([count, dashpass], [3, 2]); // the log keeps what DoorDash said
+  }
+});
+
 test('isBooked says whether this restaurant holds a booking', async () => {
   const { machine } = setup({
     rules: r => ({ ...r, testMode: false, rules: [{ id: 'a1', type: 'auto', dateFrom: '2026-10-20', dateTo: '2026-10-20', timeFrom: null, timeTo: null, maxChargeUsd: null, note: '' }] }),

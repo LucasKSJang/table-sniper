@@ -166,6 +166,8 @@ The bot can't tell that you booked through a link. Once you have your table, swi
 
 If a table disappears and comes back, the bot sends the link again. If that's too much, open "Settings" on the dashboard and switch off "Alert again for the same table".
 
+DoorDash keeps some tables for DashPass members, and the alert says so when it is one of those. If you don't have DashPass, you can switch off "Tables for DashPass members" in the same place, and the bot leaves them out.
+
 The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 10 PM, the bot also sends a summary of its day. If the summary doesn't arrive, the bot has stopped.
 
 ## Let the bot hold or book a table

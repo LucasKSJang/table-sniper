@@ -1186,6 +1186,40 @@ test('flipping the alert-again switch saves it at once through the rules API, le
   assert.deepEqual(page.alerts, []);
 });
 
+// "Tables for DashPass members" works the same way. DashPass is DoorDash's, so without a DoorDash restaurant on the list there is
+// nothing to switch.
+test('the DashPass switch shows what is saved, saves at once, and goes back when the save fails', async () => {
+  for (const [value, on] of [[undefined, true], [true, true], [false, false]]) {
+    const page = await runPage({ ...baseRules(), alertDashPassTables: value });
+    page.$('settings-open').onclick();
+    assert.equal(page.$('a-dashpass').checked, on, String(value));
+  }
+  const page = await runPage(baseRules());
+  page.$('a-dashpass').checked = false;
+  const saving = page.$('a-dashpass').onchange();
+  assert.equal(page.$('a-dashpass').disabled, true);
+  await saving;
+  assert.deepEqual([page.$('a-dashpass').disabled, page.$('a-dashpass').checked], [false, false]);
+  assert.deepEqual([page.puts.length, page.puts[0].rev, page.puts[0].body], [1, 'rev0', { ...baseRules(), alertDashPassTables: false }]);
+  assert.equal(textOf(page.$('toast')), 'Tables for DashPass members: off');
+  const refused = await runPage(baseRules(), { putStatus: 500 });
+  refused.$('a-dashpass').checked = false;
+  await refused.$('a-dashpass').onchange();
+  assert.deepEqual([refused.$('a-dashpass').checked, refused.$('a-dashpass').disabled], [true, false]);
+});
+
+test('the DashPass switch is there while a DoorDash restaurant is on the list, on or off', async () => {
+  assert.match(settingsHtml, /<div id="dashpass-row"[^>]*>[^]*id="a-dashpass"/);
+  const shown = async restaurants => {
+    const page = await runPage({ ...baseRules(), restaurants });
+    page.$('settings-open').onclick();
+    return !page.$('dashpass-row').hidden;
+  };
+  assert.equal(await shown([PRESETS.carbone, { ...EIGHTYSIX, enabled: false }]), true);
+  assert.equal(await shown([PRESETS.carbone]), false);
+  assert.equal(await shown([]), false);
+});
+
 // A failed save showed the whole page again from the rules, so what was typed in a restaurant's settings and not
 // saved yet was lost. The switch alone goes back to what is saved.
 test('a failed save puts the alert-again switch back as saved and leaves the rest of the page as it was', async () => {
