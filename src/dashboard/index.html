@@ -18,6 +18,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; } /* the board keeps its width when a window opens over it and takes the scroll bar away */
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 var(--sys); -webkit-font-smoothing: antialiased; }
 a { color: var(--text); }
@@ -37,7 +38,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .about { color: var(--soft); letter-spacing: -0.1px; overflow-wrap: anywhere; }
 
 /* The pill header */
-.nav { position: relative; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 8px 8px 8px 20px; border: 1px solid var(--line); border-radius: 999px; background: rgba(17,12,10,0.7); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.nav { position: relative; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 8px 8px 8px 20px; border: 1px solid var(--line); border-radius: 999px; }
+.nav::before { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: rgba(17,12,10,0.7); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 .brand { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; }
 .brand-name { font-weight: 700; font-size: 17px; letter-spacing: -0.3px; }
 .live-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
@@ -47,11 +49,15 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .at { white-space: nowrap; } /* a time in a sentence: '9:05 AM' stays on one line */
 .city { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .btn { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 15px; font-weight: 500; }
+/* A press gives at once, and springs back. Its edge still takes the release, or a click there would be lost. */
+:is(.btn, .menu button, .t-main, .t-alt, .t-skip) { position: relative; transition: scale .4s cubic-bezier(.3,1.7,.4,1); }
+:is(.btn, .menu button, .t-main, .t-alt, .t-skip):active { scale: .95; transition-duration: .1s; }
+:is(.btn, .menu button, .t-main, .t-alt, .t-skip):active::after { content: ''; position: absolute; inset: -4%; }
 .btn:hover { border-color: rgba(255,236,220,0.3); }
 .btn.light, .btn.primary { padding: 0 20px; border: 0; background: var(--text); color: var(--page); font-weight: 600; }
 .btn.small { min-height: 36px; padding: 0 14px; font-size: 14px; }
 .pause-wrap { position: relative; }
-.menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; display: grid; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: #1a1310; box-shadow: 0 24px 48px -16px rgba(0,0,0,0.6); }
+.menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; display: grid; min-width: 200px; padding: 6px; border-radius: 18px; --full: .66; }
 .menu button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 15px; text-align: left; }
 .menu button:hover { background: rgba(255,236,220,0.06); }
 .offline { margin: 12px 0 0; padding: 10px 16px; border: 1px solid rgba(255,199,0,0.35); border-radius: 14px; color: var(--amber); font-size: 14px; line-height: 1.45; }
@@ -192,9 +198,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 #week-line { margin: 12px 0 0; max-width: 340px; font-size: 15px; line-height: 1.5; color: var(--muted); }
 
 /* The restaurant panel and Settings: drawers from the right in the sheet's colours, one section per editor */
-.sheet.side { justify-content: flex-end; align-items: stretch; padding: 0; overflow: hidden; }
-.side-card { width: min(640px, 100%); height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 22px 24px 40px; border-left: 1px solid var(--line); background: #1a1310; box-shadow: -30px 0 80px -20px rgba(0,0,0,0.7); animation: slide .3s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes slide { from { opacity: 0; translate: 28px 0; } to { opacity: 1; translate: 0 0; } }
+.sheet.side { justify-content: flex-end; align-items: stretch; padding: 12px; overflow: hidden; }
+.side-card { width: min(640px, 100%); height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,240,226,.25) transparent; padding: 22px 24px 40px; border-radius: 28px; --full: .8; }
 .sheet-head .sub { margin-top: 4px; }
 .side-card .sheet-head { align-items: flex-start; }
 .sheet-head > div { min-width: 0; }
@@ -255,7 +260,7 @@ th { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: u
 
 /* The page's own question: Yes or No, in the middle of the screen */
 .sheet.dialog { z-index: 50; align-items: center; padding: 16px; }
-.dialog-card { width: min(440px, 100%); padding: 22px; border: 1px solid var(--line); border-radius: 24px; background: #1a1310; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.7); }
+.dialog-card { width: min(440px, 100%); padding: 22px; border-radius: 26px; --full: .72; }
 #dialog-text { margin: 0; font-size: 17px; line-height: 1.45; }
 .dialog-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 
@@ -269,9 +274,27 @@ th { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: u
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 22px; padding-bottom: 30px; font-size: 13px; color: var(--muted); }
 
 /* The add sheet and the toast */
-.sheet { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 32px; overflow-y: auto; background: rgba(8,5,4,0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.sheet { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 32px; overflow-y: auto; }
+.scrim { position: fixed; inset: 0; background: rgba(8,5,4,0.5); pointer-events: none; }
+.sheet > .glass:not(.lens) { position: relative; }
+/* The windows and the pause menu are made of glass: what is behind them shows through, blurred, and light catches their edge.
+   --full is how much of its own colour it has, the more the larger it is. */
+.glass { border: 1px solid rgba(255,240,226,.1); background: rgba(33,24,19,var(--full)); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 1px 1px .5px -.5px rgba(255,250,244,.55), inset -1px -1px .5px -.5px rgba(255,250,244,.3), inset 0 14px 28px -20px rgba(255,246,236,.2), inset 0 -10px 22px -18px rgba(255,246,236,.1), 0 30px 90px -16px rgba(0,0,0,.72), 0 6px 24px rgba(0,0,0,.28); }
+/* On its way (glass.mjs) a window's glass is an element of its own, the lens, and the window's card holds only what is in it.
+   The lens is clear at first and frosts as it thickens. A window that closes leaves as a copy, the ghost. */
+.flowing.glass, .flowing > .glass:not(.lens) { transform-origin: 0 0; border-color: transparent; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.lens { position: fixed; pointer-events: none; contain: strict; background: rgba(33,24,19,calc(var(--full) * (.35 + .65 * var(--thick, 1)))); }
+.lens i { position: absolute; inset: 0; border-radius: inherit; }
+.lens .shine { background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgba(255,244,232,.32), transparent 75%); }
+/* Until what is in a window can be seen, a click there presses none of it, and does not go through to what is behind the window. */
+.unseen > * { pointer-events: none; }
+.ghost { display: contents; pointer-events: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass, .lens { background: #211813; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) { .glass, .lens { background: #211813; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .glass { border-color: rgba(255,240,226,.6); } }
 html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays still behind an open sheet, drawer or dialog */
-.sheet-card { width: min(560px, 100%); padding: 22px 22px 26px; border: 1px solid var(--line); border-radius: 24px; background: #1a1310; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.7); }
+.sheet-card { width: min(560px, 100%); padding: 22px 22px 26px; border-radius: 28px; --full: .74; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.4px; }
 .add-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
@@ -283,9 +306,10 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 .cat-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cat-name { font-size: 19px; font-weight: 700; letter-spacing: -0.3px; overflow-wrap: anywhere; }
 .cat-row .about { margin-top: 2px; font-size: 14px; line-height: 1.3; }
-#toast { position: fixed; bottom: 24px; left: 50%; z-index: 60; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 10px 16px; border-radius: 14px; background: var(--text); color: var(--page); font-size: 14px; line-height: 1.4; cursor: pointer; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity .2s; }
+#toast { position: fixed; bottom: 24px; left: 50%; z-index: 60; width: max-content; max-width: min(560px, calc(100% - 32px)); padding: 10px 16px; border-radius: 14px; background: var(--text); color: var(--page); font-size: 14px; line-height: 1.4; cursor: pointer; opacity: 0; pointer-events: none; transform: translateX(-50%); transform-origin: 0 50%; translate: 0 18px; scale: .9; transition: opacity .2s; }
 #toast.show { opacity: 1; }
-#toast.there { pointer-events: auto; } /* it takes the clicks on it, so none reaches what it covers: see closeNote */
+/* It rises like a drop, and stays where it is while it fades. It takes the clicks on it, so none reaches what it covers: see closeNote. */
+#toast.there { pointer-events: auto; translate: 0 0; scale: 1; transition: opacity .2s, translate .5s cubic-bezier(.2,1.5,.4,1), scale .5s cubic-bezier(.2,1.5,.4,1); }
 
 /* With the city under the clock, all of the header still fits on one line. */
 @media (max-width: 1100px) {
@@ -313,7 +337,8 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
   .drops .num { font-size: 18px; }
   .chip { width: 100%; justify-content: space-between; }
   .ticker-box { padding-left: 20px; }
-  .side-card { padding: 20px 20px 32px; }
+  .sheet.side { padding: 8px; }
+  .side-card { padding: 18px 16px 28px; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .row > .pair { flex: 1 1 100%; min-width: 0; }
   .row > .pair input { flex: 1 1 0; }
@@ -336,10 +361,12 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .blink, .live, .ticket.print, .ticker-track, .photo img, .side-card { animation: none; }
+  .blink, .live, .ticket.print, .ticker-track, .photo img { animation: none; }
   .ticker-box { overflow-x: auto; }
   .ticker-track .copy { display: none; }
-  .sw .track, .sw .knob, #toast { transition: none; }
+  .sw .track, .sw .knob, #toast, #toast.there { transition: none; }
+  #toast { translate: 0 0; scale: 1; }
+  :is(.btn, .menu button, .t-main, .t-alt, .t-skip):active { scale: 1; }
 }
 </style>
 </head>
@@ -358,7 +385,7 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
       </div>
       <div class="pause-wrap">
         <button id="pause-all" class="btn" aria-haspopup="true" aria-expanded="false" aria-controls="pause-menu">Pause all</button>
-        <div id="pause-menu" class="menu" hidden>
+        <div id="pause-menu" class="menu glass" hidden>
           <button id="pause-1h">1 hour</button>
           <button id="pause-7am">Until 7 AM</button>
           <button id="pause-inf">Until I resume</button>
@@ -407,7 +434,8 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 </div>
 
 <div id="add-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
-  <div class="sheet-card">
+  <i class="scrim"></i>
+  <div class="sheet-card glass">
     <div class="sheet-head"><h2 id="add-title">Add a restaurant</h2><button id="add-close" class="btn small">Close</button></div>
     <div class="add-row">
       <input id="add-link" placeholder="Paste a Resy or DoorDash link" aria-label="Resy or DoorDash link">
@@ -421,7 +449,8 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 </div>
 
 <div id="panel" class="sheet side" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
-  <div class="side-card">
+  <i class="scrim"></i>
+  <div class="side-card glass">
     <div class="sheet-head">
       <div><h2 id="panel-title" translate="no">Restaurant</h2><div id="panel-about" class="about" hidden></div><div id="panel-sub" class="sub"></div></div>
       <button id="panel-close" class="btn small">Close</button>
@@ -519,7 +548,8 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 </div>
 
 <div id="settings" class="sheet side" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
-  <div class="side-card">
+  <i class="scrim"></i>
+  <div class="side-card glass">
     <div class="sheet-head"><h2 id="settings-title">Settings</h2><button id="settings-close" class="btn small">Close</button></div>
     <p class="muted">These settings apply to every restaurant. All times are __ZONE_CITY__ time.</p>
 
@@ -557,7 +587,8 @@ html:has(body > .sheet:not([hidden])) { overflow: hidden; } /* the board stays s
 </div>
 
 <div id="dialog" class="sheet dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-text" hidden>
-  <div class="dialog-card">
+  <i class="scrim"></i>
+  <div class="dialog-card glass">
     <p id="dialog-text"></p>
     <div class="dialog-row"><button id="dialog-no" class="btn">No</button><button id="dialog-yes" class="btn primary">Yes</button></div>
   </div>
@@ -800,16 +831,34 @@ function syncInert() {
   for (const id of ['page', 'ticker', 'footer']) $(id).inert = layers.length > 0;
   layers.forEach((l, i) => { l.box.inert = i < layers.length - 1; });
 }
-function openLayer(box, focus, back = document.activeElement) {
-  if (!isOpen(box)) layers.push({ box, back });
+// How they come and go: as a drop of glass that grows out of what was pressed, which from() gives, and flows back into it.
+// glass.mjs only draws that. Where it can't load, they open and close at once.
+let glass = null;
+// The clicks of a double click belong together. Once one of them has opened or closed a window, or the pause menu, something
+// else is under the pointer, and the rest of them press nothing there.
+let spent = false;
+document.addEventListener('click', e => {
+  if (!(e.detail > 1)) spent = false;
+  else if (spent) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+import('/glass.mjs').then(m => { glass = m.createGlass(globalThis); }).catch(() => {});
+function openLayer(box, focus, back, from) {
+  const anew = !isOpen(box);
+  if (anew) layers.push({ box, back, from });
   box.hidden = false;
   syncInert();
-  focus?.focus?.();
+  focus?.focus?.(); // before the window moves: the browser scrolls to what has the focus, wherever that is by then
+  if (anew) {
+    spent = true;
+    glass?.open(box, from);
+  }
 }
 function closeLayer(box) {
   const i = layers.findIndex(l => l.box === box);
   if (i < 0) return;
-  const [{ back }] = layers.splice(i, 1);
+  const [{ back, from }] = layers.splice(i, 1);
+  spent = true;
+  glass?.close(box, from);
   box.hidden = true;
   box.inert = false;
   syncInert();
@@ -834,7 +883,8 @@ function ask(text) {
       closeLayer($('dialog'));
       resolve(yes);
     };
-    openLayer($('dialog'), $('dialog-no'));
+    const by = glass?.pressed();
+    openLayer($('dialog'), $('dialog-no'), document.activeElement, () => by);
   });
 }
 $('dialog-yes').onclick = () => asking?.(true);
@@ -853,7 +903,7 @@ function openPanel(id) {
   select(id);
   // Focus goes back to the restaurant's name when the panel closes, or to Add a restaurant once it is off the list.
   const back = () => (rules?.restaurants.some(x => x.id === id) ? rowEls.get(id)?.name ?? chipEls.get(id)?.name : null) ?? $('add-open');
-  openLayer($('panel'), $('panel-close'), back);
+  openLayer($('panel'), $('panel-close'), back, () => rowEls.get(id)?.row ?? chipEls.get(id)?.chip ?? null);
   markSelected();
 }
 function closePanel() {
@@ -869,7 +919,7 @@ function openSettings() {
   zoneFilled = null;
   fillZones();
   if (rules) renderSettings();
-  openLayer($('settings'), $('settings-close'), $('settings-open'));
+  openLayer($('settings'), $('settings-close'), $('settings-open'), () => $('settings-open'));
 }
 function closeSettings() { closeLayer($('settings')); }
 $('settings-open').onclick = openSettings;
@@ -1482,14 +1532,21 @@ function renderPauseButton() {
   renderDrop(); // the first line says whether the bot checks at the next drop
 }
 function closeMenu() {
-  $('pause-menu').hidden = true;
+  const menu = $('pause-menu');
+  if (menu.hidden) return;
+  spent = true;
+  glass?.close(menu, () => $('pause-all'));
+  menu.hidden = true;
   $('pause-all').setAttribute('aria-expanded', 'false');
 }
 $('pause-all').onclick = () => {
   if (resumes) return pauseOrResume('/api/resume', {}); // a click does what the button says, not what may have changed since
   const menu = $('pause-menu');
-  menu.hidden = !menu.hidden;
-  $('pause-all').setAttribute('aria-expanded', String(!menu.hidden));
+  if (!menu.hidden) return closeMenu();
+  menu.hidden = false;
+  spent = true;
+  glass?.open(menu, () => $('pause-all'));
+  $('pause-all').setAttribute('aria-expanded', 'true');
   return undefined;
 };
 async function pauseOrResume(path, body) {
@@ -1517,7 +1574,7 @@ async function refreshRules() {
 // Add a restaurant: the header's button opens a sheet with a field for a link and the New York list.
 function openSheet() {
   if (addedSaid) addNote('');
-  openLayer($('add-sheet'), $('add-link'), $('add-open'));
+  openLayer($('add-sheet'), $('add-link'), $('add-open'), () => $('add-open'));
   return loadCatalog();
 }
 function closeSheet() { closeLayer($('add-sheet')); }

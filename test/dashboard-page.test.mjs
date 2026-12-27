@@ -14,9 +14,10 @@ test('the dashboard script compiles', () => {
 });
 
 // The board is the home view. Its logic lives in board.mjs, which the one classic script loads once; runPage below swaps
-// that one import for the module this test imported.
-test('the page loads board.mjs once', () => {
+// that one import for the module this test imported. glass.mjs draws how the windows come and go.
+test('the page loads board.mjs once, and glass.mjs', () => {
   assert.equal(script.split("import('/board.mjs')").length - 1, 1);
+  assert.equal(script.split("import('/glass.mjs')").length - 1, 1);
   assert.equal((html.match(/<script\b/g) ?? []).length, 1);
 });
 
@@ -165,6 +166,7 @@ async function runPage(rules, {
   start = {}, // what `live` holds from the start: a board that is late or fails, a refused read
   translated = false, // the browser translates the page
   printing = false, // a new ticket's print animation runs until endPrints(); else nothing animates, as under reduced motion
+  glass = null, // what glass.mjs gives; null: the browser can't load it
 } = {}) {
   const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]));
   const tags = new Map([...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\sid="([^"]+)"/g)].map(m => [m[2], m[1]]));
@@ -384,7 +386,9 @@ async function runPage(rules, {
     addEventListener: (type, fn) => { if (type === 'change' && media === NARROW) mediaListeners.push(fn); },
     removeEventListener() {},
   });
+  const first = []; // who hears of a click before what was clicked
   Object.assign(doc, {
+    addEventListener: (type, fn, capture) => { assert.deepEqual([type, capture], ['click', true]); first.push(fn); },
     getElementById: id => els.get(id) ?? null,
     createElement: make,
     createTextNode: text => ({ text }),
@@ -401,10 +405,11 @@ async function runPage(rules, {
     alert: m => { alerts.push(m); log.push(`ALERT ${m}`); },
     confirm: () => { throw new Error('the page asks in its own dialog, never with window.confirm'); },
     console, AbortController, matchMedia, MutationObserver, ResizeObserver,
-    __board: boardModule, __now: () => live.now,
+    __board: boardModule, __glass: glass, __now: () => live.now,
   });
   if (now !== null) new vm.Script('Date.now = () => __now();').runInContext(ctx);
-  const js = script.replaceAll('__TIME_ZONE__', zone).replaceAll('__ZONE_CITY__', city).replace("import('/board.mjs')", 'Promise.resolve(__board)');
+  const js = script.replaceAll('__TIME_ZONE__', zone).replaceAll('__ZONE_CITY__', city).replace("import('/board.mjs')", 'Promise.resolve(__board)')
+    .replace("import('/glass.mjs')", "(__glass ? Promise.resolve(__glass) : Promise.reject(new TypeError('Failed to fetch')))");
   new vm.Script(js).runInContext(ctx);
   wrote(); // the translator finds the page as it was served
   await new Promise(r => setImmediate(r));
@@ -416,6 +421,13 @@ async function runPage(rules, {
       live.narrow = on;
       for (const fn of mediaListeners) fn({ matches: on, media: NARROW });
       await settle();
+    },
+    // A click as the browser tells it: to who listens first, then to its target and up through the given ancestors, until one stops
+    // it. nth: 2 for the second click of a double click, 0 for a press with a key.
+    click: (nth, target, ...up) => {
+      const e = { target, detail: nth, stopped: false, stopPropagation() { e.stopped = true; }, stopImmediatePropagation() { e.stopped = true; }, preventDefault() { e.prevented = true; } };
+      for (const fn of [...first, ...[target, ...up].map(n => n.onclick)]) if (!e.stopped) fn?.(e);
+      return e;
     },
     endPrints: async () => {
       for (const end of prints) end();
@@ -2871,8 +2883,8 @@ test('the panel, Settings and the dialog are modal: focus moves in and back, and
   page.$('dialog').onclick({ target: page.$('dialog-text') });
   assert.equal(page.$('dialog').hidden, false);
   page.$('dialog').onclick({ target: page.$('dialog') });
-  await again;
   assert.equal(page.$('dialog').hidden, true);
+  await again;
   assert.deepEqual(page.tries, []);
   // Escape closes the panel, and focus goes back to the restaurant's name.
   page.doc.onkeydown({ key: 'Escape' });
@@ -2895,6 +2907,188 @@ test('the panel, Settings and the dialog are modal: focus moves in and back, and
   await openFor(page, 'The Eighty Six');
   page.$('panel').onclick({ target: page.$('panel') });
   assert.equal(page.$('panel').hidden, true);
+});
+
+// What glass.mjs draws is in test/glass.test.mjs. This stand-in writes down what the page asks it for.
+function drawn() {
+  const told = [];
+  const g = { told, last: null, createGlass: () => ({
+    open: (box, from) => { told.push({ what: 'open', box, from, shows: !box.hidden, focus: g.page?.doc.activeElement }); },
+    close: (box, from) => { told.push({ what: 'close', box, from, shows: !box.hidden }); },
+    pressed: () => g.last,
+  }) };
+  return g;
+}
+
+test('each window grows out of what was pressed, and goes back into it', async () => {
+  const glass = drawn();
+  const page = await runPage(listOf(EIGHTYSIX, { ...PRESETS.oresh, enabled: false }), { glass });
+  // It is drawn while the window shows: after it has opened, and before it closes.
+  const goes = (box, from, open, close) => {
+    open();
+    close();
+    assert.deepEqual(glass.told.map(t => [t.what, t.box === page.$(box), t.shows]), [['open', true, true], ['close', true, true]], box);
+    for (const t of glass.told) assert.ok(t.from() === from(), `${box}, ${t.what}`);
+    assert.equal(page.$(box).hidden, true);
+    glass.told.length = 0;
+  };
+  goes('settings', () => page.$('settings-open'), () => page.$('settings-open').onclick(), () => page.$('settings-close').onclick());
+  goes('add-sheet', () => page.$('add-open'), () => page.$('add-open').onclick(), () => page.$('add-close').onclick());
+  goes('pause-menu', () => page.$('pause-all'), () => page.$('pause-all').onclick(), () => page.$('pause-all').onclick());
+  goes('pause-menu', () => page.$('pause-all'), () => page.$('pause-all').onclick(), () => page.doc.onkeydown({ key: 'Escape' }));
+  // A restaurant's panel comes from its row, or its chip while it is off.
+  goes('panel', () => rowsOf(page)[0], () => byClass(rowsOf(page)[0], 'name').onclick(), () => page.$('panel-close').onclick());
+  goes('panel', () => chipsOf(page)[0], () => byClass(chipsOf(page)[0], 'name').onclick(), () => page.$('panel-close').onclick());
+  // The page's question comes from whatever asked it.
+  await openFor(page, 'The Eighty Six');
+  glass.told.length = 0;
+  glass.last = page.$('s-test');
+  page.$('s-test').checked = false;
+  const run = page.$('s-test').onchange();
+  await settle();
+  glass.last = page.$('dialog-no'); // pressed meanwhile
+  page.$('dialog-no').onclick();
+  await run;
+  assert.deepEqual(glass.told.map(t => [t.what, t.box === page.$('dialog'), t.from() === page.$('s-test')]), [['open', true, true], ['close', true, true]]);
+});
+
+test('a panel goes back into its row where that is by then, and into nothing once the restaurant is off the list', async () => {
+  const glass = drawn();
+  const page = await runPage(listOf({ ...PRESETS.oresh, enabled: false }), { glass });
+  byClass(chipsOf(page)[0], 'name').onclick();
+  const [{ from }] = glass.told;
+  assert.ok(from() === chipsOf(page)[0]);
+  page.live.mutate = rules => { rules.restaurants[0].enabled = true; }; // the chat switches it on
+  await page.$('pause-1h').onclick(); // and the page reads the rules again
+  assert.equal(rowsOf(page).length, 1);
+  assert.ok(from() === rowsOf(page)[0]);
+  page.live.mutate = rules => { rules.restaurants = []; };
+  await page.$('pause-1h').onclick();
+  assert.equal(from(), null);
+});
+
+// The browser scrolls to what gets the focus. On its way a window can still stand below the screen, and would be scrolled out of its place.
+test('a window has the focus before it moves', async () => {
+  const glass = drawn();
+  const page = await runPage(listOf(EIGHTYSIX), { glass });
+  glass.page = page;
+  page.$('settings-open').onclick();
+  page.$('settings-close').onclick();
+  page.$('add-open').onclick();
+  page.$('add-close').onclick();
+  byClass(rowsOf(page)[0], 'name').onclick();
+  const opened = glass.told.filter(t => t.what === 'open');
+  [['settings', 'settings-close'], ['add-sheet', 'add-link'], ['panel', 'panel-close']].forEach(([box, focus], i) => {
+    assert.deepEqual([opened[i].box === page.$(box), opened[i].focus === page.$(focus)], [true, true], box);
+  });
+});
+
+test('a window that is open already is not drawn again', async () => {
+  const glass = drawn();
+  const page = await runPage(listOf(EIGHTYSIX), { glass });
+  page.$('settings-open').onclick();
+  page.$('settings-open').onclick();
+  assert.equal(glass.told.length, 1);
+  page.$('settings-close').onclick();
+  page.$('settings-close').onclick();
+  page.doc.onkeydown({ key: 'Escape' }); // nor is the pause menu, which was not open
+  assert.equal(glass.told.length, 2);
+});
+
+test('where glass.mjs cannot load, or fails to start, windows open and close at once', async () => {
+  for (const glass of [null, { createGlass() { throw new Error('too old'); } }]) {
+    const page = await runPage(listOf(EIGHTYSIX), { glass });
+    for (const [box, open, close] of [['settings', 'settings-open', 'settings-close'], ['add-sheet', 'add-open', 'add-close'], ['pause-menu', 'pause-all', 'pause-all']]) {
+      page.$(open).onclick();
+      assert.equal(page.$(box).hidden, false, box);
+      page.$(close).onclick();
+      assert.equal(page.$(box).hidden, true, box);
+    }
+  }
+});
+
+// A window opens under the pointer. The second click of a double click on Pause all pressed 1 hour in the menu that it opened, and
+// one on a restaurant's name closed its panel again.
+test('of a double click that opens or closes a window, the second click presses nothing', async () => {
+  const page = await runPage(listOf(EIGHTYSIX), { status: [held()] });
+  await awake(page);
+  const holds = () => ['settings', 'add-sheet', 'panel', 'pause-menu'].filter(id => !page.$(id).hidden);
+  const second = (...on) => {
+    const before = [holds(), page.posts.length];
+    const e = page.click(2, ...on);
+    assert.deepEqual([e.stopped, e.prevented, holds(), page.posts.length], [true, true, ...before]);
+  };
+  // On what opens a window, it meets the window: something in it, or the shade beside it.
+  page.click(1, page.$('pause-all'));
+  second(page.$('pause-1h'));
+  second(page.$('pause-all'));
+  page.click(1, page.$('pause-all'));
+  assert.deepEqual(holds(), []);
+  second(page.$('pause-all')); // and where one closed, what was under it
+  page.click(1, page.$('settings-open'));
+  second(page.$('settings'));
+  second(page.$('settings-close'));
+  page.click(1, page.$('settings'));
+  assert.deepEqual(holds(), []);
+  second(buttonsIn(ticketsOf(page)[0])[0]); // Book it for me
+  page.click(1, byClass(rowsOf(page)[0], 'name'));
+  second(page.$('panel'));
+  // The next click is one of its own, and so is a press with a key.
+  page.click(1, page.$('panel-close'));
+  page.click(1, page.$('pause-all'));
+  page.click(0, page.$('pause-1h'));
+  await settle();
+  assert.deepEqual(page.posts.map(p => p.path), ['/api/pause']);
+});
+
+test('a double click that opens nothing is two clicks', async () => {
+  const page = await runPage(listOf(EIGHTYSIX));
+  const pressed = [];
+  const button = { onclick: e => pressed.push(e.detail) };
+  page.click(1, page.$('settings-open'));
+  for (const nth of [1, 2, 3]) page.click(nth, button);
+  assert.deepEqual(pressed, [1, 2, 3]);
+});
+
+test('what a window is made of: glass that moves on its own, or none where the browser or the person wants none', () => {
+  const css = html.slice(0, html.indexOf('</style>'));
+  for (const id of ['add-sheet', 'panel', 'settings', 'dialog']) {
+    assert.match(html, new RegExp(`<div id="${id}"[^>]*>\\s*<i class="scrim"></i>\\s*<div class="[a-z-]+-card glass">`), id);
+  }
+  assert.match(html, /<div id="pause-menu" class="menu glass" hidden>/);
+  // Only what has no filter, blur or shade of its own around it can show the page through its glass.
+  for (const plain of [/\n\.sheet \{([^}]*)\}/, /\n\.nav \{([^}]*)\}/]) assert.doesNotMatch(plain.exec(css)[1], /filter|opacity|background/);
+  assert.match(css, /\n\.flowing\.glass, \.flowing > \.glass:not\(\.lens\) \{[^}]*transform-origin: 0 0;[^}]*background: none;[^}]*backdrop-filter: none/);
+  assert.match(css, /\n\.sheet > \.glass:not\(\.lens\) \{ position: relative; \}/); // the lens stays where glass.mjs puts it
+  assert.match(css, /\n\.lens \{ position: fixed; pointer-events: none;/);
+  // The lens has the blur of the glass it becomes, and glass.mjs takes a share of it while the lens is thin. Some Safaris draw no
+  // blur at all if there is a variable in it (WebKit bugs 289800 and 297620).
+  assert.match(css, /\n\.glass \{[^}]*; -webkit-backdrop-filter: (blur\(\d+px\) saturate\(\d+%\)); backdrop-filter: \1;/);
+  assert.doesNotMatch(/\n\.lens \{[^}]*\}/.exec(css)[0], /backdrop-filter/);
+  assert.doesNotMatch(css, /backdrop-filter:[^;}]*var\(/);
+  assert.match(css, /\n\.unseen > \* \{ pointer-events: none; \}/); // what is in the card, not the card: that takes the click
+  assert.match(css, /\n\.ghost \{ display: contents; pointer-events: none; \}/);
+  const solid = '\\.glass, \\.lens \\{ background: #211813;';
+  assert.match(css, new RegExp(`@supports not \\(\\(backdrop-filter: blur\\(1px\\)\\) or \\(-webkit-backdrop-filter: blur\\(1px\\)\\)\\) \\{ ${solid}`));
+  assert.match(css, new RegExp(`@media \\(prefers-reduced-transparency: reduce\\), \\(prefers-contrast: more\\), \\(forced-colors: active\\) \\{ ${solid}[^}]*backdrop-filter: none`));
+  assert.match(css, /@media \(prefers-contrast: more\) \{ \.glass \{ border-color:/);
+});
+
+test('the board does not move under a window, and nothing springs under reduced motion', () => {
+  assert.match(html, /\nhtml \{ scrollbar-gutter: stable; \}/);
+  const calm = /@media \(prefers-reduced-motion: reduce\) \{([^@]*?)\n\}/.exec(html)[1];
+  assert.match(calm, /#toast, #toast\.there \{ transition: none; \}/);
+  assert.match(calm, /#toast \{ translate: 0 0; scale: 1; \}/);
+  assert.match(calm, /:is\(\.btn, [^{]*\):active \{ scale: 1; \}/);
+});
+
+// A button that shrinks under the pointer leaves its edge: a press there would be let go beside it, and be no click.
+test('a pressed button gives a little, and its edge still takes the release', () => {
+  const buttons = ':is\\(\\.btn, \\.menu button, \\.t-main, \\.t-alt, \\.t-skip\\)';
+  const [, scale] = new RegExp(`\\n${buttons}:active \\{ scale: ([\\d.]+);`).exec(html);
+  const [, wider] = new RegExp(`\\n${buttons}:active::after \\{ content: ''; position: absolute; inset: -(\\d+)%; \\}`).exec(html);
+  assert.match(html, new RegExp(`\\n${buttons} \\{ position: relative; `));
+  assert.ok(Number(scale) * (1 + (2 * Number(wider)) / 100) >= 1, `${scale} and ${wider}%`);
 });
 
 test('every question is asked in the page\'s own dialog, never with window.confirm', () => {
@@ -4107,8 +4301,9 @@ test('a note takes the width of its words, up to the window less a margin', () =
 // Clicks would go through it: in a narrow window, one on "Paused until you resume." over a ticket would have pressed Book it for me.
 test('a note takes the clicks on it until it has faded', async () => {
   const rule = name => new RegExp(`\\n${name} \\{([^}]*)\\}`).exec(html)[1];
-  assert.match(rule('#toast'), /cursor: pointer; opacity: 0; pointer-events: none;.*transition: opacity \.2s;/);
-  assert.deepEqual([rule('#toast\\.show').trim(), rule('#toast\\.there').trim()], ['opacity: 1;', 'pointer-events: auto;']);
+  assert.match(rule('#toast'), /cursor: pointer; opacity: 0; pointer-events: none;.*translate: 0 18px; scale: \.9; transition: opacity \.2s;/);
+  assert.equal(rule('#toast\\.show').trim(), 'opacity: 1;'); // all that ends when its time is over: it fades where it stands
+  assert.match(rule('#toast\\.there'), /^ pointer-events: auto; translate: 0 0; scale: 1; transition: opacity \.2s, /);
   const page = await runPage(listOf(EIGHTYSIX));
   const note = page.$('toast');
   const says = async () => { page.$('a-again').checked = !page.$('a-again').checked; await page.$('a-again').onchange(); await settle(); };

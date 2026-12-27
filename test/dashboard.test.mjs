@@ -915,7 +915,8 @@ test('serves the listed assets with their types', async () => {
   try {
     const want = [['/assets/doto.woff2', 'font/woff2', 'max-age=86400'], ['/assets/OFL.txt', 'text/plain; charset=utf-8', 'max-age=86400'],
       ['/assets/plate-1.jpg', 'image/jpeg', 'max-age=86400'], ['/assets/plate-2.jpg', 'image/jpeg', 'max-age=86400'],
-      ['/assets/plate-3.jpg', 'image/jpeg', 'max-age=86400'], ['/board.mjs', 'text/javascript; charset=utf-8', 'no-cache']];
+      ['/assets/plate-3.jpg', 'image/jpeg', 'max-age=86400'], ['/board.mjs', 'text/javascript; charset=utf-8', 'no-cache'],
+      ['/glass.mjs', 'text/javascript; charset=utf-8', 'no-cache']];
     for (const [p, type, cache] of want) {
       const r = await req(port, { path: p }); // no token: they are not the API
       assert.equal(r.status, 200, p);

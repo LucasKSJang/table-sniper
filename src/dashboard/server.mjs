@@ -18,6 +18,7 @@ const RESTAURANT_ROUTES = new Set(['/api/catalog', '/api/restaurants', '/api/loo
 // The only files served besides the page: the board's code, the font with its license and the three plates. Anything else is a 404.
 const FILES = new Map([
   ['/board.mjs', { file: 'board.mjs', type: 'text/javascript; charset=utf-8', cache: 'no-cache' }],
+  ['/glass.mjs', { file: 'glass.mjs', type: 'text/javascript; charset=utf-8', cache: 'no-cache' }],
   ['/assets/doto.woff2', { file: 'assets/doto.woff2', type: 'font/woff2', cache: 'max-age=86400' }],
   ['/assets/OFL.txt', { file: 'assets/OFL.txt', type: 'text/plain; charset=utf-8', cache: 'max-age=86400' }],
   ['/assets/plate-1.jpg', { file: 'assets/plate-1.jpg', type: 'image/jpeg', cache: 'max-age=86400' }],
