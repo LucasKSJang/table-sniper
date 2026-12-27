@@ -44,9 +44,10 @@ export const LIMITS = {
   // shorter than this sends no table again, and a longer one sends each still open once. The dashboard's help line for
   // "Alert again for the same table" calls this an hour.
   linkStaleMs: 60 * 60_000,
-  // A Resy day whose times could not be read is linked once they stayed unknown for this many checks in a row,
-  // since the next check often reads them. One message names all its party sizes, and one date is linked so at
-  // most once per dayLinkGapMs (2026-12-12).
+  // A Resy day that Resy answered without times is linked once they stayed unknown for this many checks in a row: often its
+  // last table has just gone, and the calendar has yet to say so. One message names all its party sizes, and outside a release
+  // window one date is linked so at most once per dayLinkGapMs (2026-12-12). A day that Resy gave no answer about does not wait: on a
+  // network where Resy answers none, the next check does no better, and at first it comes only ten minutes later (2026-12-27).
   dayLinkChecks: 3,
   dayLinkGapMs: 60 * 60_000,
   // A Resy day can also wait for its turn, since each check reads the times of a few days only. A pass over today and the most
@@ -762,25 +763,29 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
   }
 
-  // The calendar says open but the times are unknown: a link for the day, once while it lasts, after
-  // LIMITS.dayLinkChecks checks in a row, or once it was without them for more than LIMITS.dayLinkWaits, every party size
-  // due in one message (its link for the smallest), and one date at most once per LIMITS.dayLinkGapMs (2026-12-12). A day
-  // link counts as given once a chat app took it. unread: the days without their times.
-  async function sendDayLinks(unread) {
+  // The calendar says open but the times are unknown: a link for the day, once while it lasts. It goes out at once if the site gave no
+  // answer about the day, otherwise after LIMITS.dayLinkChecks checks in a row, or once it was without its times for more than
+  // LIMITS.dayLinkWaits. Every party size due goes in one message (its link for the smallest), and one date at most once per
+  // LIMITS.dayLinkGapMs (2026-12-12), but for a release window (fast), where one that was gone and is back is news. A day
+  // link counts as given once a chat app took it. res: what the check answered. room: how many links it has left; the nearest days
+  // come first, and the others at the next check.
+  async function sendDayLinks(res, { fast, room }) {
+    const noAnswer = new Set(res.unanswered.map(d => `${d.date} ${d.partySize}`));
     const due = new Map(); // date -> party sizes due a day link
-    for (const { date, partySize } of unread) {
+    for (const { date, partySize } of [...res.openDays, ...res.waiting]) {
       const { checks = 0, unknown = 0 } = unreadFor.get(`${date} ${partySize}`) ?? {};
-      if (unknown < LIMITS.dayLinkChecks && checks <= LIMITS.dayLinkWaits) continue;
+      if (!noAnswer.has(`${date} ${partySize}`) && unknown < LIMITS.dayLinkChecks && checks <= LIMITS.dayLinkWaits) continue;
       if (announced.has(slotKey({ date, time: '*', partySize }))) continue;
       due.set(date, [...(due.get(date) ?? []), partySize]);
     }
-    for (const [date, sizes] of due) {
-      const last = dayLinkedAt.get(date);
-      if (last !== undefined && now().getTime() - last < LIMITS.dayLinkGapMs) continue;
-      sizes.sort((a, b) => a - b);
+    const last = date => dayLinkedAt.get(date) ?? -Infinity;
+    const dates = [...due.keys()].filter(d => fast || now().getTime() - last(d) >= LIMITS.dayLinkGapMs).sort();
+    for (const date of dates.slice(0, room)) {
+      const sizes = due.get(date).sort((a, b) => a - b);
       event('day_open', { date, partySizes: sizes });
       const dayLink = linkFor({ date, partySize: sizes[0] });
-      if (!await notifier.send('slotAlert', msg.dayOpen(date, sizes, dayLink), { link: dayLink })) continue;
+      const text = msg.dayOpen(date, sizes, dayLink, { unanswered: sizes.some(p => noAnswer.has(`${date} ${p}`)) });
+      if (!await notifier.send('slotAlert', text, { link: dayLink })) continue;
       for (const partySize of sizes) markLinked({ date, time: '*', partySize });
       dayLinkedAt.set(date, now().getTime());
     }
@@ -817,7 +822,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
         if (stop.signal.aborted) break;
       }
     }
-    const out = { status: 'ok', httpStatus: 200, slots: [], openDays: [], waiting: [], ms: 0, horizon: null, retryAfterSec: null, unread: [], counted: null,
+    const out = { status: 'ok', httpStatus: 200, slots: [], openDays: [], unanswered: [], waiting: [], ms: 0, horizon: null, retryAfterSec: null, unread: [], counted: null,
       fresh: [], answered: [], unasked: [] };
     for (const [i, r] of answers.entries()) {
       const partySize = sizes[i];
@@ -827,6 +832,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       for (const u of r.unread ?? []) out.unread.push({ ...u, partySize });
       if (r.counted != null) out.counted = (out.counted ?? 0) + r.counted;
       for (const date of r.openDays ?? []) out.openDays.push({ date, partySize });
+      for (const date of r.unanswered ?? []) out.unanswered.push({ date, partySize });
       for (const date of r.waiting ?? []) out.waiting.push({ date, partySize });
       for (const date of r.unasked ?? []) out.unasked.push({ date, partySize });
       // The dates read afresh; an adapter that reads every date at every call need not say.
@@ -1171,7 +1177,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     for (const u of res.unread) await tellUnread(u);
     if (notRead) setError(notRead);
     countUnread(res, dates);
-    await sendDayLinks([...res.openDays, ...res.waiting]);
+    await sendDayLinks(res, { fast: plan.mode === 'fast', room: Math.max(0, LIMITS.maxCandidates - linksSent) });
     // A hold attempt may have hit a login wall or a challenge; then no wake-up is "expected", so the
     // missed-window check must not fire when the backoff ends. A login wall the session check has yet to
     // look at is looked at within a minute, also at the end of a slow sweep.

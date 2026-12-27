@@ -136,10 +136,11 @@ export const msg = {
   orItsPage: url => `If that link does not open the table, you can pick it on the restaurant's page: ${url}`,
   // The calendar says the date is open, but the times could not be read. partySizes: one or several, all in one message
   // for the day.
-  dayOpen: (date, partySizes, url) => {
+  dayOpen: (date, partySizes, url, { unanswered = false } = {}) => {
     const sizes = [].concat(partySizes);
     const forWhom = sizes.length > 1 ? `${sizes.slice(0, -1).join(', ')} or ${sizes.at(-1)}` : `${sizes[0]}`;
-    return `🍽 A table for ${forWhom} opened up on ${fmtDate(date)}. The times could not be read.\nCheck it: ${url}`;
+    return `🍽 A table for ${forWhom} is open on ${fmtDate(date)}. The bot couldn't read the times, so pick one on the page.\nCheck it: ${url}${
+      unanswered ? '\nIf no times show up there, turn off Wi-Fi on your phone and open the link again.' : ''}`;
   },
   dashpassOnly: (date, partySize, times, count, url) =>
     `🍽 Table open: ${fmtDate(date)}${times.length ? ` ${times.map(t => clock12(t)).join(', ')}` : ''} · for ${partySize} (${plural(count, 'table', 'tables')}, DashPass members only). If you have DashPass, book it in the app now.\nCheck it: ${url}`,

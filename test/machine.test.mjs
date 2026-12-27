@@ -2397,7 +2397,7 @@ test('a date with unknown times becomes one link alert, and the calendar horizon
   await machine.tick();
   await machine.tick();
   assert.deepEqual(kinds(sent), ['slotAlert']);
-  assert.match(sent[0].text, /A table for 4 opened up on Wed 10\/21/);
+  assert.match(sent[0].text, /A table for 4 is open on Wed 10\/21/);
   const o = store.readObservations().at(-1);
   assert.deepEqual([o.horizon, o.openDays], ['2026-11-11', ['2026-10-21']]);
   const q = adapter.calls.find(c => c[0] === 'listSlots')[1];
@@ -2799,7 +2799,48 @@ test('a day whose times are unknown is linked on the third check in a row, not b
   assert.deepEqual(kinds(sent), []);
   await machine.tick();
   assert.deepEqual(kinds(sent), ['slotAlert']);
-  assert.match(sent[0].text, /A table for 4 opened up on Wed 10\/21\. The times could not be read\./);
+  assert.equal(sent[0].text, msg.dayOpen('2026-10-21', [4], sent[0].link));
+});
+
+// Resy gives no times to some networks, and then the next check, ten minutes later at first, does no better than this one.
+test('a day whose times the site gives no answer about is linked at the first check', async () => {
+  const c = ticking();
+  const { machine, sent, store } = setupCarbone({ clock: c.clock, adapterPlan: { listSlots: { ...unknownDay, unanswered: ['2026-10-21'] } } });
+  await machine.tick();
+  assert.deepEqual(kinds(sent), ['slotAlert']);
+  for (let i = 0; i < 3; i++) { c.step(60_000); await machine.tick(); } // and once while it lasts
+  assert.deepEqual(sent.map(x => [x.kind, x.text]), [['slotAlert', msg.dayOpen('2026-10-21', [4], sent[0].link, { unanswered: true })]]);
+  assert.deepEqual(store.readEvents().filter(e => e.kind === 'day_open').map(e => [e.date, e.partySizes]), [['2026-10-21', [4]]]);
+});
+
+test('a check links at most three days without their times, the tables it told included, and the rest follow', async () => {
+  const c = ticking();
+  const days = ['2026-10-24', '2026-10-21', '2026-10-23', '2026-10-22', '2026-10-25'];
+  const answer = slots => ({ ...unknownDay, slots, openDays: days, unanswered: days });
+  const { machine, sent } = setupCarbone({ over: linkOnly, clock: c.clock,
+    adapterPlan: { listSlots: [answer([cslot('2026-10-28', '19:00')]), answer([])] } });
+  const at = [];
+  for (let i = 0; i < 4; i++) {
+    const before = sent.length;
+    await machine.tick();
+    at.push(sent.slice(before).map(x => x.text.match(/10\/\d\d/)[0]));
+    c.step(60_000);
+  }
+  assert.deepEqual(at, [['10/28', '10/21', '10/22'], ['10/23', '10/24', '10/25'], [], []]);
+});
+
+// A chat app that is down for a moment must not cost the person the day.
+test('a day whose link no chat app took is linked at the next check', async () => {
+  const c = ticking();
+  let taken = 0;
+  const { machine, sent } = setupCarbone({ clock: c.clock, notify: () => (++taken > 1 ? {} : null),
+    adapterPlan: { listSlots: { ...unknownDay, unanswered: ['2026-10-21'] } } });
+  await machine.tick();
+  c.step(60_000);
+  await machine.tick();
+  assert.deepEqual(kinds(sent), ['slotAlert', 'slotAlert']);
+  for (let i = 0; i < 2; i++) { c.step(60_000); await machine.tick(); }
+  assert.equal(sent.length, 2);
 });
 
 test('a day whose times are read in between starts its count of unknown checks again', async () => {
@@ -2832,7 +2873,7 @@ test('a day that waits for its turn is not told until it waited longer than a pa
   };
   assert.deepEqual((await toldAt(W(16))).at, []);
   const long = await toldAt(W(30)); // told once, as long as it lasts
-  assert.deepEqual([long.at, long.sent.map(x => x.text.split('\n')[0])], [[17], ['🍽 A table for 4 opened up on Wed 10/21. The times could not be read.']]);
+  assert.deepEqual([long.at, long.sent.map(x => x.text.split('\n')[0])], [[17], [msg.dayOpen('2026-10-21', [4], '').split('\n')[0]]]);
   assert.deepEqual((await toldAt([...W(16), ...R(1), ...W(16)])).at, []); // read in between
   // Two checks that could not read it neither tell it nor let it wait from the start again.
   assert.deepEqual((await toldAt([...W(9), ...U(2), ...W(5)])).at, []);
@@ -2842,7 +2883,7 @@ test('a day that waits for its turn is not told until it waited longer than a pa
   // Each party size waits by itself.
   const both = { partySize: 2, partySizes: [2, 4], schedule: { ...PRESETS.carbone.schedule, fastIntervalSec: { min: 25, max: 30 } } };
   const one = await toldAt(({ partySize }) => (partySize === 4 ? waitingDay : read), both);
-  assert.deepEqual([one.at, /A table for 4 opened up/.test(one.sent[0]?.text)], [[17], true]);
+  assert.deepEqual([one.at, /A table for 4 is open/.test(one.sent[0]?.text)], [[17], true]);
 });
 
 test('a day whose times are unknown for both party sizes is one message', async () => {
@@ -2852,7 +2893,7 @@ test('a day whose times are unknown for both party sizes is one message', async 
   for (let i = 0; i < 4; i++) { await machine.tick(); c.step(60_000); }
   assert.deepEqual(adapter.calls.filter(x => x[0] === 'listSlots').map(x => x[1].partySize), [2, 4, 2, 4, 2, 4, 2, 4]);
   assert.deepEqual(kinds(sent), ['slotAlert']);
-  assert.match(sent[0].text, /A table for 2 or 4 opened up on Wed 10\/21/);
+  assert.match(sent[0].text, /A table for 2 or 4 is open on Wed 10\/21/);
 });
 
 test('a date is linked for unknown times at most once an hour, also when it comes back sooner', async () => {
@@ -2865,6 +2906,29 @@ test('a date is linked for unknown times at most once an hour, also when it come
   c.step(55 * 60_000); // 14:04
   await machine.tick();
   assert.equal(kinds(sent).length, 2);
+});
+
+// During a release every table that comes back counts, and the person is at their phone.
+test('in a release window a day without its times is linked again as soon as it was gone and is back', async () => {
+  const over = { schedule: { ...PRESETS.carbone.schedule, fastWindows: [{ start: '09:58', end: '10:05' }] } };
+  const toldAt = async (start, again = true) => {
+    const c = ticking(Date.parse(start));
+    const refused = { ...unknownDay, unanswered: ['2026-10-21'] };
+    const { start: begin, sent } = restartable({ over, again, clock: c.clock,
+      listSlots: [refused, refused, found([]), found([]), found([]), refused, found([]), refused] });
+    const machine = begin();
+    const at = [];
+    for (let i = 1; i <= 8; i++) {
+      const before = sent.length;
+      await machine.tick();
+      if (sent.length > before) at.push(i);
+      c.step(31_000);
+    }
+    return at;
+  };
+  assert.deepEqual(await toldAt('2026-10-14T13:58:30Z'), [1, 6]); // 09:58:30 in New York; one check without it is a flicker
+  assert.deepEqual(await toldAt('2026-10-14T17:00:00Z'), [1]); // no release then: at most once an hour
+  assert.deepEqual(await toldAt('2026-10-14T13:58:30Z', false), [1]); // with "Alert again for the same table" off
 });
 
 test('a restaurant switched off and on again links a day of unknown times again, after three checks', async () => {
@@ -3047,7 +3111,7 @@ test('nothing of such a day is told: neither its link when the times cannot be r
   const resy = setupCarbone({ over: { rules: [excludeDay()] }, clock: c.clock,
     adapterPlan: { listSlots: ({ wantDay }) => ({ ...unknownDay, openDays: ['2026-10-21', '2026-10-22'].filter(wantDay) }) } });
   for (let i = 0; i < 4; i++) { await resy.machine.tick(); c.step(60_000); }
-  assert.deepEqual(resy.sent.map(x => /opened up on (.*?)\./.exec(x.text)[1]), ['Thu 10/22']);
+  assert.deepEqual(resy.sent.map(x => /is open on (.*?)\./.exec(x.text)[1]), ['Thu 10/22']);
   // As DoorDash's does: it reads every date it is given.
   const unread = [{ date: '2026-10-12', count: 2, raw: '{}' }, { date: '2026-10-12', count: 1, dashpass: 1 }, { date: '2026-10-13', count: 2, raw: '{}' }];
   const doordash = setup({ rules: r => ({ ...r, rules: [excludeDay({ dateFrom: '2026-10-12', dateTo: '2026-10-12' })] }),

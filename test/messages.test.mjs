@@ -237,13 +237,17 @@ test('statusText gives the last error its time, and says when checks went fine a
 
 // A Resy date whose times could not be read still gets a link.
 test('a day-level alert says the times are unknown and carries the link', () => {
-  assert.match(msgs.dayOpen('2026-10-21', 2, 'https://resy.com/x'), /A table for 2 opened up on Wed 10\/21\. The times could not be read\.[\s\S]*https:\/\/resy\.com\/x/);
+  assert.equal(msgs.dayOpen('2026-10-21', 2, 'https://resy.com/x'),
+    "🍽 A table for 2 is open on Wed 10/21. The bot couldn't read the times, so pick one on the page.\nCheck it: https://resy.com/x");
+  // Resy's own page shows no times on such a network either.
+  assert.equal(msgs.dayOpen('2026-10-21', 2, 'https://resy.com/x', { unanswered: true }),
+    "🍽 A table for 2 is open on Wed 10/21. The bot couldn't read the times, so pick one on the page.\nCheck it: https://resy.com/x\nIf no times show up there, turn off Wi-Fi on your phone and open the link again.");
 });
 
 // One message names every party size whose times are unknown that day.
 test('a day-level alert for two party sizes names both', () => {
   assert.equal(msgs.dayOpen('2026-10-21', [2, 4], 'https://resy.com/x'),
-    '🍽 A table for 2 or 4 opened up on Wed 10/21. The times could not be read.\nCheck it: https://resy.com/x');
+    "🍽 A table for 2 or 4 is open on Wed 10/21. The bot couldn't read the times, so pick one on the page.\nCheck it: https://resy.com/x");
 });
 
 // Resy opens a booking window but holds nothing, so the wording says so.

@@ -303,8 +303,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
         const got = await readDay(date, partySize).catch(() => ({ unreadable: true, noAnswer: true }));
         if (got.stop) return { ...got.stop, ms: r.ms };
         // A find Resy answered waits a minute for its next try, and keeps the last times read when it had none. One
-        // it did not answer leaves the date as it was, for the next check to read: the machine links a day of unknown
-        // times only after three checks in a row (2026-12-12).
+        // it did not answer leaves the date as it was, for the next check to read.
         if (!got.refused && !got.noAnswer) {
           answered = true;
           timesRead.set(key(date), { at: t, slots: got.slots ?? timesRead.get(key(date))?.slots ?? null });
@@ -337,10 +336,12 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
         else if (answered && !c && !tried.has(date)) waiting.push(date);
         else openDays.push(date);
       }
+      // Of the open days, those that Resy has given no answer about since they opened. On some networks it answers no find for days (2026-12-27).
+      const unanswered = openDays.filter(d => !timesRead.has(key(d)));
       // Read now: the calendar's closed days and the days whose times this call read. The machine counts a linked
       // table as gone only from these, not from a reading it has already counted.
       const fresh = dates.filter(d => !cal.open.includes(d) || readNow.has(d));
-      return { status: 'ok', httpStatus: 200, slots, openDays, waiting, fresh, horizon: cal.horizon, ms: r.ms, retryAfterSec: null };
+      return { status: 'ok', httpStatus: 200, slots, openDays, unanswered, waiting, fresh, horizon: cal.horizon, ms: r.ms, retryAfterSec: null };
     },
 
     // "Holding" a Resy slot means opening its booking window in the logged-in tab: the window's
