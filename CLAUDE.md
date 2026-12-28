@@ -48,6 +48,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `src/setup.mjs`, `src/setup-channels.mjs` | The setup, which `npm run setup` starts too. |
 | `scripts/` | The small programs behind the start files and the `npm run` commands. `app.mjs` makes the Table Sniper app, and `open-dashboard.mjs` is what the app asks first. |
 | `extension/` | The extension for Claude Desktop, which uses the dashboard's API. |
+| `docs/index.html` | The project's page on the web. It repeats the README's lines to paste, its restaurants and its questions, so a change to one of them belongs in both. `test/docs.test.mjs` says where they differ. |
 
 ## Tests
 
