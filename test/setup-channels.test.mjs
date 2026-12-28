@@ -240,6 +240,18 @@ test('whoever has written to the bot is named, and gets the alerts only after a 
   assert.deepEqual(stranger.tests.map(([, settings]) => settings.TELEGRAM_CHAT_ID), ['123'], 'no test message goes to the stranger');
 });
 
+// Some people give themselves a name that nobody sees, and "a message from ." sounds as if it could be anyone's.
+test('someone without a name to be seen is called that, with what they wrote', async () => {
+  const filler = String.fromCodePoint(0x3164); // a letter without a shape, which people use for this
+  for (const name of ['', '\u200b\u2063', filler, '\u2800 \u2800']) {
+    const one = await steps(['', TOKEN, 'no', '', 'yes'], { telegramChatIds: async () => [{ id: '9', name, text: 'hello' }] });
+    assert.match(one.screen, /^Your bot has a message from someone without a name, last message: "hello"\.\nIs that you\?/m);
+    const two = await steps(['', TOKEN, '2'], { telegramChatIds: async () => [{ id: '9', name, text: 'hello' }, JANE] });
+    assert.match(two.said, /^1\. someone without a name, last message: "hello"$/m);
+    assert.equal(two.updates.TELEGRAM_CHAT_ID, '123');
+  }
+});
+
 // The running bot has read the message before setup asks for it, so none is left for setup.
 test('someone whose bot may be running hears to close it when no message comes', async () => {
   for (const [token, want] of [[SET.telegram.TELEGRAM_BOT_TOKEN, true], [TOKEN, false]]) {

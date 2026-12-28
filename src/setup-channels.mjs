@@ -1,6 +1,6 @@
 // The setup wizard's part about the alert apps (runSetup in setup.mjs calls channelSteps). It leads with Telegram, the one app
-// in which everything works from the phone, and lists Discord and ntfy for those who ask. Each app is set up step by step and
-// proves itself with a test message. No token is ever shown: not in a question, a suggestion or an error.
+// in which everything works from the phone, names ntfy for people with Android, and lists all three for those who ask. Each app is
+// set up step by step and proves itself with a test message. No token is ever shown: not in a question, a suggestion or an error.
 import { randomInt } from 'node:crypto';
 import { discordInviteUrl } from './channels/discord.mjs';
 import { CHANNEL_ENV_KEYS, DISCORD_TEST_S, channelConfig, sendTest } from './channels/index.mjs';
@@ -158,6 +158,10 @@ function lastMessage({ text }, token) {
   return signs.length ? `, last message: "${signs.slice(0, 30).join('')}${signs.length > 30 ? '…' : ''}"` : ', last message without text';
 }
 
+// A name of signs that nobody sees is none: spaces, signs that only control others, letters without a shape, and an empty braille cell.
+const NAMELESS = /^[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+const nameOf = ({ name }) => (NAMELESS.test(name) ? 'someone without a name' : oneLine(name));
+
 // The chat that the alerts go to: that of the person at the prompt, and never that of a stranger who wrote to the bot first. So Enter
 // alone takes nobody's. A group, which has a negative ID, will not do: the bot takes taps only in its owner's own chat (toUpdate in
 // telegram.mjs).
@@ -185,15 +189,15 @@ async function askChat(io, given, { env, api, host }) {
       await askToWrite(!running ? ['No message from you has arrived yet.']
         : ['No message has arrived. If table-sniper is still running, it has taken it.', `Close its ${host.window} first.`]);
     } else if (chats.length === 1) {
-      const [{ id, name }] = chats;
-      io.say(`\nYour bot has a message from ${oneLine(name)}.`);
-      if (await askYesNo(io, 'Is that you?')) return id;
+      const [chat] = chats;
+      io.say(`\nYour bot has a message from ${nameOf(chat)}${NAMELESS.test(chat.name) ? lastMessage(chat, given.token) : ''}.`);
+      if (await askYesNo(io, 'Is that you?')) return chat.id;
       await askToWrite(['Then someone else has written to your bot. It needs a message from you too.']);
     } else {
       const names = chats.map(chat => oneLine(chat.name).toLowerCase());
       const called = name => chats.filter((_, i) => names[i] === name.toLowerCase());
       io.say(['', 'Your bot has messages from more than one person:',
-        ...chats.map((chat, i) => `${i + 1}. ${oneLine(chat.name)}${lastMessage(chat, given.token)}`),
+        ...chats.map((chat, i) => `${i + 1}. ${nameOf(chat)}${lastMessage(chat, given.token)}`),
         'If you are not among them, write to your bot and press Enter.',
         'If two of them could be you, write something new to your bot and press Enter.'].join('\n'));
       // A name counts only when one chat has it. "me" is nobody's: a stranger can call themselves that too.

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/catalog.mjs';
 import { dropTime } from '../src/dashboard/board.mjs';
 import { DIGEST_AT } from '../src/digest.mjs';
+import { isNtfyTopic } from '../src/channels/ntfy.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -145,4 +146,13 @@ test('the key for telling search engines about the web page stands in the file t
   assert.deepEqual(others, []);
   assert.match(name, /^[0-9a-f]{32}\.txt$/);
   assert.equal(read(`docs/${name}`), name.replace('.txt', ''));
+});
+
+// Whoever takes over the code from the guide or from its picture would share it with everyone who does the same.
+test('the ntfy topic that the guides show as an example is none that the bot takes', () => {
+  for (const file of ['docs/SETUP.md', 'docs/index.html']) {
+    const shown = read(file).match(/\b[a-z]{4}(?:-[a-z]{4}){3}\b/g);
+    assert.ok(shown?.length, file);
+    for (const topic of shown) assert.equal(isNtfyTopic(topic), false, `${file}: ${topic}`);
+  }
 });

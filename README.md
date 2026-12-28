@@ -26,7 +26,7 @@ You need three things.
 
 - **A Mac or a Windows PC.** The bot only watches while the computer is on and awake, so leave a laptop open and plugged in. If you can't do that all day, have it open around the time your restaurant [releases its tables](#restaurants-and-release-times).
 - **[Google Chrome](https://www.google.com/chrome/)** on that computer, even if you normally use another browser.
-- **A free alert app on your phone.** The setup suggests Telegram and shows you how to create a chat where you'll get your links. This step takes the longest, and you can do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
+- **A free alert app on your phone.** The setup suggests Telegram, which you join with your phone number, and shows you how to create a chat for your links. This step takes the longest, and you can do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
 
 To install the bot, you paste one line into a terminal, a window where you type commands. If you'd like to know [what the line does](#what-the-line-does) first, read the explanation below. Copy the line with the button in the right corner of its box. The box shows only part of it.
 
@@ -75,7 +75,7 @@ To set the bot up, type `npm run setup`. You can then start it with the Table Sn
 
 ## Restaurants and release times
 
-These 15 New York restaurants come with the bot. The list shows when each restaurant releases new tables online and roughly how far in advance. The bot checks most often in the minutes around those times. If the tables for your day are already out, the bot can still find one that someone gives up. It looks for those about every ten minutes from 7 AM to 1 AM.
+These 15 New York restaurants come with the bot. The list shows when each restaurant releases new tables online and roughly how far in advance. Count back from your date to find the day its tables come out. At Carbone, for example, tables for February 13 come out around January 13. The bot checks most often in the minutes around those times. If the tables for your day are already out, the bot can still find one that someone gives up. It looks for those about every ten minutes from 7 AM to 1 AM.
 
 | Restaurant | When new tables come out | You book on | What it is |
 |---|---|---|---|
@@ -145,7 +145,7 @@ Yes, if you turn it on for a restaurant and log in to Resy or DoorDash in the bo
 
 ### Can I look for a table on one certain date, such as a birthday?
 
-Yes. You tell the bot which days to leave out before and after that date. For a table on February 13, for example, add two "Exclude" rules in the restaurant's panel. One covers today through February 12, and the other covers February 14 through June 30. The bot then looks only for that date at this restaurant. The [setup guide](docs/SETUP.md#5-say-which-tables-you-want) shows you where.
+Yes. You tell the bot which days to leave out before and after that date. For a table on February 13, for example, add two "Exclude" rules in the restaurant's panel. One covers today through February 12, and the other covers February 14 through June 30. The bot then looks only for that date at this restaurant. For more than one date, also leave out the days between them. The [setup guide](docs/SETUP.md#5-say-which-tables-you-want) shows you where.
 
 ### What happens when I tap a link?
 

@@ -92,7 +92,7 @@ ntfy shows plain notifications on your phone, and you don't need an account.
 
 1. The setup asks which server to use for the alerts. Press Return for `https://ntfy.sh` unless you run your own server.
 2. Install the ntfy app from the App Store or Google Play and allow it to send notifications.
-3. The setup shows you a topic, which is a code of 16 lowercase letters like `kmtr-qxdw-hvpn-brgc`. Press + in the app, type the code with the hyphens and subscribe. Keep it to yourself, because anyone who knows it can read your alerts.
+3. The setup shows you a topic, which is a code of 16 lowercase letters like `kmtr-qxdw-hupn-brgc`. Press + in the app, type the code with the hyphens and subscribe. Keep it to yourself, because anyone who knows it can read your alerts.
 4. On an Android phone, turn on "Instant delivery" for this topic. Without it, alerts can come late.
 5. The setup sends a test message and asks whether it arrived.
 
@@ -134,6 +134,7 @@ The bot will also tell you about Fridays in the weeks to come. If only certain d
 
 - **For this week only**, leave out the days from next Monday to a day some months ahead.
 - **For one date, such as a birthday**, add two of these rules. The first goes from today to the day before your date, and the second from the day after it to a day some months ahead. With both rules, the bot looks only for that date at this restaurant, so you won't get links for other dates there.
+- **For more than one date**, also leave out the days between them. For January 22 and February 13, you'd add three rules. The first runs from today to January 21, the second from January 23 to February 12, and the third from February 14 to a day some months ahead.
 
 To hear about those days again, delete the rule.
 
@@ -160,7 +161,7 @@ Book it: https://resy.com/cities/new-york-ny/venues/carbone?date=2027-01-15&seat
 
 The alert names the restaurant, the day, the time and the number of people. Open the link and book the table as usual.
 
-The bot can't tell that you booked through a link. Once you have your table, switch the restaurant off on the dashboard or you'll get more links.
+The bot can't tell when you've booked through a link. Once you have your table, turn off that restaurant on the dashboard so the links stop coming. If you still want another day there, keep it on and [leave out the days](#5-say-which-tables-you-want) you no longer want.
 
 If a table disappears and comes back, the bot sends the link again. If that's too much, open "Settings" on the dashboard and switch off "Alert again for the same table".
 
