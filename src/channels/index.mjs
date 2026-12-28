@@ -1,6 +1,6 @@
 import { createTelegramChannel } from './telegram.mjs';
 import { createDiscordChannel } from './discord.mjs';
-import { createNtfyChannel } from './ntfy.mjs';
+import { createNtfyChannel, isNtfyTopic } from './ntfy.mjs';
 import { bounded } from '../bounded.mjs';
 import { createNotifier } from '../notifier.mjs';
 import { msg, CHANNEL_LABELS } from '../messages.mjs';
@@ -12,7 +12,6 @@ export const CHANNEL_ENV_KEYS = [
 ];
 
 const ID = /^\d{17,20}$/;
-const TOPIC = /^[A-Za-z0-9_-]{32,64}$/;
 
 const missing = keys => `${keys.join(' and ')} ${keys.length === 1 ? 'is' : 'are'} missing in .env.`;
 
@@ -43,7 +42,7 @@ export function channelConfig(env = {}) {
   const server = get('NTFY_SERVER');
   if (!topic && !server) { /* not set up, no line */ }
   else if (!topic) problems.push('ntfy is off: NTFY_TOPIC is missing in .env.');
-  else if (!TOPIC.test(topic)) problems.push('ntfy is off: NTFY_TOPIC must be 32 to 64 letters, digits, - or _, so that nobody can guess it.');
+  else if (!isNtfyTopic(topic)) problems.push('ntfy is off: NTFY_TOPIC must be one that the setup made, or 32 to 64 letters, digits, - or _, so that nobody can guess it.');
   else if (server && !/^https?:\/\//.test(server)) problems.push('ntfy is off: NTFY_SERVER must start with https:// or http://.');
   else out.ntfy = { topic, server: server || 'https://ntfy.sh' };
 

@@ -1144,7 +1144,7 @@ test('npm run setup works with piped answers', LIMIT, async t => {
     answers: ['', '1,2', '', '', 'o', '3', '', '', 'yes', ' yes '] }).ended;
   assert.equal(run.code, 0, run.out + run.err);
   const settings = loadEnv(at.envFile);
-  assert.match(settings.NTFY_TOPIC, /^[\w-]{32}$/);
+  assert.match(settings.NTFY_TOPIC, /^[a-z-]{19}$/);
   assert.deepEqual(settings, { NTFY_TOPIC: settings.NTFY_TOPIC, NTFY_SERVER: ntfy.address });
   assert.deepEqual(ntfy.posts.map(post => [post.method, post.url, post.topic]), [['POST', '/', settings.NTFY_TOPIC]]);
   assert.equal(validateRules(rulesIn(at)).ok, true);
@@ -1190,7 +1190,7 @@ test("without --env-file the settings are those of the bot's own .env", LIMIT, a
 });
 
 // A copy of the bot in a folder of its own, because the app is made for the bot's own settings only, not with --env-file.
-test('npm run setup makes the app for the folder it is in, and not when it writes another file', { ...LIMIT, skip: !['darwin', 'win32'].includes(process.platform) && 'there is none here' }, async t => {
+test('npm run setup makes the app for the folder it is in, and not when it writes another file', { timeout: 60_000, skip: !['darwin', 'win32'].includes(process.platform) && 'there is none here' }, async t => {
   const at = files(t);
   const copy = path.join(at.dir, 'table-sniper');
   for (const name of ['src', 'scripts', 'package.json']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
@@ -1207,9 +1207,19 @@ test('npm run setup makes the app for the folder it is in, and not when it write
   const text = process.platform === 'win32' ? fs.readFileSync(made, 'utf16le') + fs.readFileSync(made).subarray(1).toString('utf16le')
     : fs.readFileSync(path.join(made, 'Contents', 'MacOS', 'Table Sniper'), 'utf8');
   assert.ok(text.includes(fs.realpathSync(copy)), 'it starts the bot in this folder');
-  for (const saved of ['.env', 'data']) fs.rmSync(path.join(copy, saved), { recursive: true, force: true }); // a first setup again, with the app still there
-  const next = await command(t, at, { answers, root: copy, args: [], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } }).ended;
-  assert.match(next.out, /\nIt replaces the Table Sniper app you have now\.\n/);
+  const onceMore = async () => { // a first setup again, with what is in the folder of the apps now
+    for (const saved of ['.env', 'data']) fs.rmSync(path.join(copy, saved), { recursive: true, force: true });
+    const { code, out, err } = await command(t, at, { answers, root: copy, args: [], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } }).ended;
+    assert.equal(code, 0, out + err);
+    return out;
+  };
+  assert.match(await onceMore(), /\nIt replaces the Table Sniper app you have now\.\n/);
+  fs.rmSync(made, { recursive: true });
+  fs.writeFileSync(made, 'an app of somebody else with the same name');
+  const beside = await onceMore();
+  assert.doesNotMatch(beside, /It replaces/);
+  assert.match(beside, /There is another (app|shortcut) called Table Sniper already/);
+  assert.equal(fs.readFileSync(made, 'utf8'), 'an app of somebody else with the same name');
 });
 
 // What install.sh and install.ps1 start at their end, in a folder of its own.

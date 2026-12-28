@@ -49,7 +49,7 @@ test('channelConfig turns off a half-set channel with one plain line', () => {
     [{ ...DISCORD, DISCORD_CHANNEL_ID: 'general' }, 'discord', "Discord is off: DISCORD_CHANNEL_ID must be the channel's id, 17 to 20 digits (Copy Channel ID, with Developer Mode on)."],
     [{ ...DISCORD, DISCORD_OWNER_ID: 'jane' }, 'discord', 'Discord is off: DISCORD_OWNER_ID must be your user id, 17 to 20 digits (Copy User ID, with Developer Mode on).'],
     [{ NTFY_SERVER: 'https://ntfy.sh' }, 'ntfy', 'ntfy is off: NTFY_TOPIC is missing in .env.'],
-    [{ NTFY_TOPIC: 'short' }, 'ntfy', 'ntfy is off: NTFY_TOPIC must be 32 to 64 letters, digits, - or _, so that nobody can guess it.'],
+    [{ NTFY_TOPIC: 'table-sniper-alerts' }, 'ntfy', 'ntfy is off: NTFY_TOPIC must be one that the setup made, or 32 to 64 letters, digits, - or _, so that nobody can guess it.'],
     [{ ...NTFY, NTFY_SERVER: 'ntfy.example.com' }, 'ntfy', 'ntfy is off: NTFY_SERVER must start with https:// or http://.'],
   ];
   for (const [part, off, line] of cases) {
@@ -64,6 +64,7 @@ test('channelConfig turns off a half-set channel with one plain line', () => {
   // Spaces count as nothing, and a server alone does not turn ntfy on.
   assert.deepEqual(channelConfig({ ...TELEGRAM, DISCORD_BOT_TOKEN: '  ', NTFY_TOPIC: ' ' }).problems, []);
   assert.deepEqual(channelConfig({ NTFY_TOPIC: ` ${TOPIC} ` }).ntfy, { topic: TOPIC, server: 'https://ntfy.sh' });
+  assert.deepEqual(channelConfig({ NTFY_TOPIC: 'kmtr-qxdw-hvpn-brgc' }), { telegram: null, discord: null, ntfy: { topic: 'kmtr-qxdw-hvpn-brgc', server: 'https://ntfy.sh' }, problems: [] });
 });
 
 test('all three set up build in order, and nothing connects', () => {

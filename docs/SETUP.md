@@ -58,15 +58,16 @@ To see what the line does before you run it, read [install.sh](../install.sh), o
 When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. None of your answers are saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
 
 1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time. For restaurants in another city, enter that city's time zone. Your list then starts out empty, and you [add the restaurants](#add-another-restaurant) once the bot is running.
-2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`. Then enter the party sizes you want the bot to look for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list. That's also where you choose the days and times.
+2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`. Then enter your group size, such as `4`. You can also enter more than one number, such as `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list. That's also where you choose the days and times.
 3. **Set up Telegram.** You'll get your alerts in a chat of your own, and you set it up here. The account that sends them is free. Telegram calls it a bot because a program runs it. The setup shows you each step on the screen. If you'd rather do this later, type `s`.
    - Install Telegram on your phone and sign up there. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste. Either one shows a code and tells you how to scan it with Telegram on your phone.
    - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name first, and you can choose any name. The username it asks for next has to end in `bot`, and nobody else can have it yet. The setup suggests one you can copy.
-   - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can read and send your bot's messages.
-   - The setup shows you a link to your new chat and tells you how to open it. Press "Start Bot" on the page that opens, and then "Start" in Telegram. That page needs the Telegram app. If you use Telegram in your browser, search for your bot's username there and press "Start". Then go back to the terminal and press Return. The setup tells you that you're connected, and a test message arrives on your phone.
+   - It replies with a link to your new chat and a token made up of a number, a colon and a long string of letters and digits. Copy the token. Keep it to yourself, because anyone who has it can read and send your bot's messages.
+   - In the same reply, click the link that starts with `t.me` and press "Start" in the chat that opens. Your alerts will arrive there.
+   - Go back to the terminal and paste the token. The setup shows you who pressed "Start" and asks if that's you. Type `yes`, and you'll get a test message on your phone.
 4. **Answer the last questions.** The setup shows you what it will save and where. Type `yes`. It also puts an app called Table Sniper on your computer and offers to open it. Press Return to open it.
 
-To use an app other than Telegram, or more than one app, type `o` when the setup offers Telegram. Then type the numbers of the apps you want, such as `2` or `1,3`.
+On an Android phone, you can type `ntfy` when the setup suggests Telegram. It's quicker to set up and doesn't need an account. To see all the apps or use more than one, type `o` instead. Then type the numbers of the apps you want, such as `2` or `1,3`.
 
 <details>
 <summary>Discord, step by step</summary>
@@ -91,7 +92,7 @@ ntfy shows plain notifications on your phone, and you don't need an account.
 
 1. The setup asks which server to use for the alerts. Press Return for `https://ntfy.sh` unless you run your own server.
 2. Install the ntfy app from the App Store or Google Play and allow it to send notifications.
-3. The setup shows you a topic, which is a long string of letters and numbers that can also contain - and _. Press + in the app and subscribe to that exact topic. Uppercase and lowercase letters count as different letters. Keep the topic to yourself, because anyone who knows it can read your alerts.
+3. The setup shows you a topic, which is a code of 16 lowercase letters like `kmtr-qxdw-hvpn-brgc`. Press + in the app, type the code with the hyphens and subscribe. Keep it to yourself, because anyone who knows it can read your alerts.
 4. On an Android phone, turn on "Instant delivery" for this topic. Without it, alerts can come late.
 5. The setup sends a test message and asks whether it arrived.
 
@@ -132,7 +133,7 @@ Right below that, under "Wanted days and times", check the boxes for the days yo
 The bot will also tell you about Fridays in the weeks to come. If only certain dates work for you, tell it which days to leave out. Further down in the panel, under "Rules", choose "Exclude". Enter the first and the last day you don't want, leave the times empty and press "Add".
 
 - **For this week only**, leave out the days from next Monday to a day some months ahead.
-- **For one date, such as a birthday**, add two of these rules. The first goes from today to the day before your date, and the second from the day after it to a day some months ahead.
+- **For one date, such as a birthday**, add two of these rules. The first goes from today to the day before your date, and the second from the day after it to a day some months ahead. With both rules, the bot looks only for that date at this restaurant, so you won't get links for other dates there.
 
 To hear about those days again, delete the rule.
 
@@ -233,7 +234,7 @@ The bot can only watch for tables while it's running and the computer is awake.
 
 **The bot keeps your computer from going to sleep on its own**, though the screen may go dark. You can also lock the screen. The bot can't do anything about a closed lid, a power button or an empty battery. Plug the computer in and leave the lid open. If the computer still sleeps through a release, the bot tells you when it wakes up.
 
-**The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose Table Sniper in your Applications folder. The dashboard then opens each time too. If you don't want that, choose `start.command` in the `table-sniper` folder instead.
+**The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose Table Sniper in your Applications folder, or in the one inside your home folder if it isn't there. The dashboard then opens each time too. If you don't want that, choose `start.command` in the `table-sniper` folder instead.
 
 <details>
 <summary>On Windows</summary>

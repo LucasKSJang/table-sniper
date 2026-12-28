@@ -86,15 +86,12 @@ export async function telegramBotName(token, options) {
 }
 
 // The chats that have messaged the bot, once each, in update order, with the last text of each. Used to fill in
-// TELEGRAM_CHAT_ID. code: what followed /start in a chat that was opened with https://t.me/<the bot>?start=<code>.
+// TELEGRAM_CHAT_ID.
 export async function telegramChatIds(token, options) {
   const chats = new Map();
   for (const u of await askOnce(token, 'getUpdates', options)) {
     const c = u.message?.chat;
-    if (!c) continue;
-    const text = u.message.text ?? '';
-    const code = text.match(/^\/start (\S+)$/)?.[1] ?? chats.get(String(c.id))?.code;
-    chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', ...(c.first_name && { firstName: c.first_name }), text, ...(code && { code }) });
+    if (c) chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', text: u.message.text ?? '' });
   }
   return [...chats].map(([id, chat]) => ({ id, ...chat }));
 }

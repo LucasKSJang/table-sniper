@@ -70,10 +70,19 @@ const inTerminal = root => `#!/bin/bash
 exec ${word(path.join(root, 'start.command'))} --open
 `;
 
+// Whether the app at file is one that this has made. A Mac's says so by its name for the system, and a shortcut by the icon it names.
+export function isOurs({ platform = process.platform, file }) {
+  try {
+    return platform === 'darwin' ? fs.readFileSync(path.join(file, 'Contents', 'Info.plist'), 'utf8').includes(`>${BUNDLE_ID}<`)
+      : fs.readFileSync(file).includes(Buffer.from('table-sniper.ico', 'utf16le'));
+  } catch {
+    return false;
+  }
+}
+
 // Made next to its place and then moved there whole, so that nobody finds half an app.
 function makeMacApp({ file, root, node }) {
-  const isOurs = () => { try { return fs.readFileSync(path.join(file, 'Contents', 'Info.plist'), 'utf8').includes(`>${BUNDLE_ID}<`); } catch { return false; } };
-  if (fs.existsSync(file) && !isOurs()) throw new Error(`There is another app called Table Sniper already: ${file}`);
+  if (fs.existsSync(file) && !isOurs({ platform: 'darwin', file })) throw new Error(`There is another app called Table Sniper already: ${file}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const dir = fs.mkdtempSync(path.join(path.dirname(file), '.table-sniper-'));
   try {
@@ -91,12 +100,9 @@ function makeMacApp({ file, root, node }) {
   }
 }
 
-// A shortcut names its icon, and that tells ours from any other.
 function makeShortcut({ file, root }) {
   const icon = path.join(root, ICONS, 'table-sniper.ico');
-  if (fs.existsSync(file) && !fs.readFileSync(file).includes(Buffer.from(path.basename(icon), 'utf16le'))) {
-    throw new Error(`There is another shortcut called Table Sniper already: ${file}`);
-  }
+  if (fs.existsSync(file) && !isOurs({ platform: 'win32', file })) throw new Error(`There is another shortcut called Table Sniper already: ${file}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const { status, stderr, error } = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'shortcut.ps1'),
     '-Shortcut', file, '-Folder', root, '-Icon', icon], { encoding: 'utf8', windowsHide: true });

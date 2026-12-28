@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT } from '../src/env.mjs';
-import { appPlace, makeApp, openApp } from '../scripts/app.mjs';
+import { appPlace, isOurs, makeApp, openApp } from '../scripts/app.mjs';
 
 test('the app goes to the Applications folder of the Mac, or to that of the user where only an administrator may write there', () => {
   const at = mayWrite => appPlace({ platform: 'darwin', env: {}, home: '/Users/jane', mayWrite: dir => dir === '/Applications' && mayWrite });
@@ -120,8 +120,10 @@ test('made again, the app opens the new folder, and an app of the same name that
   assert.equal(fs.existsSync(path.join(app.file, 'Contents', 'old.txt')), false);
   assert.deepEqual(fs.readdirSync(app.dir).filter(name => name.includes('Table Sniper')), ['Table Sniper.app'], 'nothing is left next to it');
 
+  assert.equal(isOurs({ platform: 'darwin', file: app.file }), true);
   const plist = path.join(app.file, 'Contents', 'Info.plist');
   fs.writeFileSync(plist, fs.readFileSync(plist, 'utf8').replace('io.github.lucasksjang.table-sniper', 'com.example.snooker'));
+  assert.equal(isOurs({ platform: 'darwin', file: app.file }), false);
   assert.throws(() => makeApp({ platform: 'darwin', file: app.file, root: moved, node: process.execPath }), /another app called Table Sniper/i);
   assert.match(fs.readFileSync(plist, 'utf8'), /com\.example\.snooker/);
 });
@@ -140,6 +142,7 @@ test('the setup opens the app as a click does, and says whether the Mac took it'
 test('the app is made in a folder that is not there yet', MAC, t => {
   const { dir, root } = botFolder(t);
   const file = path.join(dir, 'Applications', 'Table Sniper.app');
+  assert.equal(isOurs({ platform: 'darwin', file }), false);
   makeApp({ platform: 'darwin', file, root, node: process.execPath });
   assert.ok(fs.existsSync(path.join(file, 'Contents', 'Info.plist')));
 });
@@ -150,7 +153,9 @@ test('the shortcut starts start.bat in its folder, with --open and an icon of it
   const { dir, root } = botFolder(t);
   const file = path.join(dir, 'Start メニュー', 'Table Sniper.lnk');
   fs.writeFileSync(path.join(root, 'start.bat'), '@echo %*> "%~dp0given.txt"\r\n');
+  assert.equal(isOurs({ platform: 'win32', file }), false);
   makeApp({ platform: 'win32', file, root });
+  assert.equal(isOurs({ platform: 'win32', file }), true);
   const given = path.join(root, 'given.txt');
   const click = async () => {
     fs.rmSync(given, { force: true });
@@ -165,6 +170,7 @@ test('the shortcut starts start.bat in its folder, with --open and an icon of it
   makeApp({ platform: 'win32', file, root }); // the setup can run more than once
   assert.equal(await click(), '--open');
   fs.writeFileSync(file, 'the shortcut of another program');
+  assert.equal(isOurs({ platform: 'win32', file }), false);
   assert.throws(() => makeApp({ platform: 'win32', file, root }), /another shortcut called Table Sniper/i);
   assert.equal(fs.readFileSync(file, 'utf8'), 'the shortcut of another program');
 });

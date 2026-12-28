@@ -357,8 +357,8 @@ function makeApp(app, say) {
 
 // envFile and dataDir have no default, so a call that forgets one cannot reach the files of a running bot. channelSteps
 // asks about the alert apps and returns their .env keys. environment: the process environment, which the bot puts over .env
-// (loadSettings). app: the Table Sniper app, as { file, isThere, make, open } with its place, whether one is there already, what makes it
-// and what opens it, or null for none.
+// (loadSettings). app: the Table Sniper app, as { file, isThere, make, open } with its place, whether one that the setup made is there already,
+// what makes it and what opens it, or null for none.
 // Answers { wrote, canOpen }: whether everything was written, and whether opening the app now starts a bot with these settings.
 export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null, hasChrome = true,
   systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform, home = os.homedir() }) {

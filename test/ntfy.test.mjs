@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNtfyChannel, newNtfyTopic } from '../src/channels/ntfy.mjs';
+import { createNtfyChannel, isNtfyTopic, newNtfyTopic } from '../src/channels/ntfy.mjs';
 import { msg } from '../src/messages.mjs';
 
 const TOPIC = 'tAbLeSnIpEr-InVeNtEd_tOpIc_0123456';
@@ -77,8 +77,17 @@ test('a refused publish throws at once; a dropped connection is tried again', as
   assert.equal(n, 3);
 });
 
-test('newNtfyTopic gives 32 random url-safe characters', () => {
-  const a = newNtfyTopic();
-  assert.match(a, /^[A-Za-z0-9_-]{32}$/);
-  assert.notEqual(a, newNtfyTopic());
+// People type it on their phone, and it is all that keeps strangers out: 16 of 20 letters are 69 bits.
+test('newNtfyTopic gives four groups of four random letters, without those that make words or look like a digit', () => {
+  const topics = Array.from({ length: 200 }, newNtfyTopic);
+  for (const topic of topics) assert.match(topic, /^[bcdfghjkmnpqrstvwxyz]{4}(-[bcdfghjkmnpqrstvwxyz]{4}){3}$/);
+  assert.equal(new Set(topics).size, topics.length);
+  assert.equal(new Set(topics.join('').replaceAll('-', '')).size, 20, 'each of these letters comes up');
+});
+
+test('a topic will do when the setup made it, today or earlier, or when it is as long as a password', () => {
+  const [ours, earlier] = [newNtfyTopic(), 'kT3_vQ9-xW2mZ7bN4pL8cR5dF6gH1jS0'];
+  for (const topic of [ours, earlier, 'a'.repeat(64)]) assert.equal(isNtfyTopic(topic), true, topic);
+  for (const topic of ['', 'short', 'table-sniper-alerts', 'my-restaurant-bot-2026', ours.slice(0, -1), `${ours}x`, ours.toUpperCase(), ours.replaceAll('-', ''),
+    'love-food-bots-here', 'a'.repeat(31), 'a'.repeat(65), `${earlier}!`, `${ours}\n`]) assert.equal(isNtfyTopic(topic), false, topic);
 });

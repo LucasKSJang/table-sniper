@@ -1,7 +1,7 @@
 // The setup wizard's part about the alert apps (runSetup in setup.mjs calls channelSteps). It leads with Telegram, the one app
 // in which everything works from the phone, and lists Discord and ntfy for those who ask. Each app is set up step by step and
 // proves itself with a test message. No token is ever shown: not in a question, a suggestion or an error.
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { discordInviteUrl } from './channels/discord.mjs';
 import { CHANNEL_ENV_KEYS, DISCORD_TEST_S, channelConfig, sendTest } from './channels/index.mjs';
 import { newNtfyTopic } from './channels/ntfy.mjs';
@@ -21,23 +21,15 @@ const TELEGRAM_FIRST = [
   "text messages can't be used.",
 ].join('\n');
 
-const QUESTION = [
-  'Press Enter to set up Telegram. Type o to choose other apps, such as Discord or',
-  "ntfy, which doesn't need an account, or s to do this later.",
-].join('\n');
-
 // ntfy is no advice for an iPhone (NTFY_SH_ONLY).
-const WHATSAPP = [
-  "WhatsApp only lets businesses send messages through a program, so the bot can't",
-  'use it. If you have an iPhone, type telegram. On Android, you can also type',
-  "ntfy. It's quicker to set up because it doesn't need an account.",
+const QUESTION = [
+  'Press Enter to set up Telegram. On an Android phone, you can also type ntfy.',
+  "It's quicker to set up and doesn't need an account.",
+  'Type o to see all the apps, or s to do this later.',
 ].join('\n');
 
-const TEXTS = [
-  "The bot can't send iMessages, text messages or emails. If you have an iPhone,",
-  "type telegram. On Android, you can also type ntfy. It's quicker to set up",
-  "because it doesn't need an account.",
-].join('\n');
+const WHATSAPP = "WhatsApp only lets businesses send messages through a program, so the bot can't\nuse it.";
+const TEXTS = "The bot can't send iMessages, text messages or emails.";
 
 const LIST = [
   '1. Telegram: alerts with buttons, free.',
@@ -159,20 +151,6 @@ async function askId(io, question, had, others) {
 // look alike, since some people type it.
 const freeUsername = () => `tables_${Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('')}_bot`;
 
-// What the link to the bot carries, and only the person at this prompt can see.
-const newStartCode = () => randomBytes(12).toString('hex');
-
-// The person's chat has to be open before the bot may write to them. code: the "Start" behind this link sends it to the bot. In a browser
-// the link shows a page of Telegram whose one button opens the app (seen on 2026-12-27). So it leads nowhere for someone who has Telegram
-// in the browser only, and they look for the bot there.
-const linkLines = ({ username, code }, host) => [
-  `   https://t.me/${username}?start=${code}`,
-  `   ${host.openLink}`,
-  '   Press "Start Bot" on the page that opens, and then "Start" in Telegram.',
-  '   That page needs the Telegram app. If you use Telegram in your browser, search',
-  `   for @${username} there instead.`,
-];
-
 // What tells the chats apart, because two different names can look the same: the last thing each of them wrote, cut so that it
 // stays on its line. That can be the token, sent to the bot instead of pasted here.
 function lastMessage({ text }, token) {
@@ -180,12 +158,20 @@ function lastMessage({ text }, token) {
   return signs.length ? `, last message: "${signs.slice(0, 30).join('')}${signs.length > 30 ? '…' : ''}"` : ', last message without text';
 }
 
-// The chat that the alerts go to: that of the person at the prompt, and never that of a stranger who wrote to the bot first.
-// Whoever pressed "Start" behind the link is that person. Someone can also have found the bot without it, and then Enter alone
-// takes nobody's chat. A group, which has a negative ID, will not do: the bot takes taps only in its owner's own chat (toUpdate in
+// The chat that the alerts go to: that of the person at the prompt, and never that of a stranger who wrote to the bot first. So Enter
+// alone takes nobody's. A group, which has a negative ID, will not do: the bot takes taps only in its owner's own chat (toUpdate in
 // telegram.mjs).
 async function askChat(io, given, { env, api, host }) {
-  await askText(io, 'Press Enter once you have pressed "Start".');
+  // The link in @BotFather's reply opens the chat in Telegram itself, also in a browser. One on this screen would open a page of
+  // Telegram's that needs the app.
+  const askToWrite = async why => {
+    io.say(['', ...why, "Open the chat with your bot. The link to it is in @BotFather's reply:", `   t.me/${given.username}`,
+      `If you can't find it, search Telegram for @${given.username}.`].join('\n'));
+    await askText(io, 'Press "Start" there or send any message. Then press Enter here.');
+  };
+  // A running bot reads each message at once, and then Telegram has none left for setup.
+  const running = given.token === env.TELEGRAM_BOT_TOKEN;
+  if (running) await askToWrite([`If table-sniper is running, close its ${host.window} first. It would take your`, 'message.']);
   for (;;) {
     let chats = [];
     await attempt(io, async () => {
@@ -195,24 +181,14 @@ async function askChat(io, given, { env, api, host }) {
         return inWords('telegram', given, err.message, host);
       }
     });
-    const mine = given.code && chats.find(chat => chat.code === given.code);
-    if (mine) {
-      const name = oneLine(mine.firstName ?? '') || oneLine(mine.name);
-      io.say(`You're connected${name && `, ${name}`}.`);
-      return mine.id;
-    }
     if (!chats.length) {
-      if (given.token === env.TELEGRAM_BOT_TOKEN) {
-        io.say(['If table-sniper is running with this bot, it has taken your message already.',
-          `Then close the bot first (its ${host.window}), and send the message again.`].join('\n'));
-      }
-      await askText(io, 'No message has arrived yet. Press "Start" in the new chat, or write anything\nthere, then press Enter.');
+      await askToWrite(!running ? ['No message from you has arrived yet.']
+        : ['No message has arrived. If table-sniper is still running, it has taken it.', `Close its ${host.window} first.`]);
     } else if (chats.length === 1) {
       const [{ id, name }] = chats;
-      io.say(`Your bot has a message from ${oneLine(name)}.`);
+      io.say(`\nYour bot has a message from ${oneLine(name)}.`);
       if (await askYesNo(io, 'Is that you?')) return id;
-      io.say('Then someone else has written to your bot. It needs a message from you too, so\nthat the alerts come to you.');
-      await askText(io, 'Write to your bot yourself, then press Enter.');
+      await askToWrite(['Then someone else has written to your bot. It needs a message from you too.']);
     } else {
       const names = chats.map(chat => oneLine(chat.name).toLowerCase());
       const called = name => chats.filter((_, i) => names[i] === name.toLowerCase());
@@ -255,7 +231,7 @@ const APPS = {
     async ask(io, given, services) {
       const again = Boolean(given.token);
       io.say([...opening('Telegram', again), ...(again ? [
-        "The token is in @BotFather's answer.",
+        "The token is in @BotFather's reply.",
         'If your bot is gone, send @BotFather /newbot to make a new one.',
       ] : [
         "You'll get your alerts in a chat of your own, and you set it up now, in five",
@@ -272,31 +248,26 @@ const APPS = {
         '   may have it yet, so you can take this one:',
         `   ${freeUsername()}`,
         `   To copy it, ${services.host.copy}.`,
-        '4. It answers with a token: a number, a colon and a long mix of letters and',
-        "   digits. Copy it. Whoever has it can read and send your bot's messages, so",
-        '   keep it to yourself.',
+        '4. It replies with a token made up of a number, a colon and a long string of',
+        '   letters and digits. Copy it. Keep it to yourself, because anyone who has it',
+        "   can read and send your bot's messages.",
+        '5. In the same reply, click the link that starts with t.me and press "Start" in',
+        "   the chat that opens. Your alerts will arrive there. The bot can't message you",
+        '   until you do this. Then come back here.',
       ])].join('\n'));
       given.token = await askToken(io, given.token, telegramToken, [
-        "That isn't a token. A token is a number, a colon and a long mix of letters and",
-        "digits, all in one piece. It is in @BotFather's answer.",
+        "That isn't a token. A token is a number, a colon and a long string of letters",
+        "and digits, all in one piece. It is in @BotFather's reply.",
       ].join('\n'));
       await attempt(io, async () => {
         try { given.username = await services.api.telegramBotName(given.token); } catch (err) { return inWords('telegram', given, err.message, services.host); }
       });
-      given.code = services.api.newStartCode();
-      // A running bot reads each message at once, and then Telegram has none left for setup.
-      const running = given.token === services.env.TELEGRAM_BOT_TOKEN;
-      if (running) io.say(`\nIf table-sniper is running, close its ${services.host.window} first. It would take your\nmessage.`);
-      io.say(['', ...(again ? ['Open the chat with your bot through this link:'] : [
-        '5. A bot may write only to people who have written to it first. So open the new',
-        '   chat through this link:',
-      ]), ...linkLines(given, services.host)].join('\n'));
       given.chatId = await askChat(io, given, services);
     },
     keys: ({ token, chatId }) => ({ TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chatId }),
     explain(said, given, host) {
       if (/unauthorized|^not found$/i.test(said)) {
-        return ["Telegram refused the token. Copy it again from @BotFather's answer, all of it,",
+        return ["Telegram refused the token. Copy it again from @BotFather's reply, all of it,",
           'then type r and paste it.'];
       }
       if (/conflict/i.test(said)) {
@@ -404,18 +375,13 @@ const APPS = {
       given.topic = api.newNtfyTopic();
       io.say([
         '',
-        ...(again ? [
-          'Press + in the ntfy app and subscribe to this new topic. Capitals and small',
-          'letters are not the same:',
-        ] : [
+        ...(again ? ['Press + in the ntfy app and subscribe to this new topic, all in lowercase:'] : [
           '1. Install the ntfy app on your phone, from the App Store or Google Play, and',
           '   let it show notifications.',
-          '2. Press + in the app and subscribe to this topic. Capitals and small letters',
-          '   are not the same:',
+          '2. Press + in the app and subscribe to this topic. All letters are lowercase:',
         ]),
         ...topicLines(given),
-        `   To save typing, copy it (${host.copy}) and send`,
-        '   it to your phone, in an email to yourself for example.',
+        `   To copy it, ${host.copy}.`,
         ...(serverIn(given.server) === NTFY_SH ? NTFY_SH_ONLY : []),
         'Keep the topic to yourself: whoever knows it can read your alerts.',
         `${hostOf(given.server)} sees the text of every alert too.`,
@@ -522,7 +488,7 @@ async function askApps(io, again) {
 // the settings that are in .env already. installed: as noApp takes it.
 export async function channelSteps({ ask, say, env = {}, installed = true, platform = process.platform, api = {} }) {
   const io = { ask, say };
-  const services = { env, host: hostFor(platform), api: { sendTest, telegramBotName, telegramChatIds, newStartCode, newNtfyTopic, discordInviteUrl, ...api } };
+  const services = { env, host: hostFor(platform), api: { sendTest, telegramBotName, telegramChatIds, newNtfyTopic, discordInviteUrl, ...api } };
   const before = appsOn(env);
   if (before.length) {
     say(`\nYour alerts go to ${labels(before)}.`);

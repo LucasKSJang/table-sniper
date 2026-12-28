@@ -26,7 +26,7 @@ You need three things.
 
 - **A Mac or a Windows PC.** The bot only watches while the computer is on and awake, so leave a laptop open and plugged in. If you can't do that all day, have it open around the time your restaurant [releases its tables](#restaurants-and-release-times).
 - **[Google Chrome](https://www.google.com/chrome/)** on that computer, even if you normally use another browser.
-- **Telegram on your phone.** It's a free messaging app. The setup shows you how to create a chat where you'll get your links. That takes the longest, and you can also do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
+- **A free alert app on your phone.** The setup suggests Telegram and shows you how to create a chat where you'll get your links. This step takes the longest, and you can do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
 
 To install the bot, you paste one line into a terminal, a window where you type commands. If you'd like to know [what the line does](#what-the-line-does) first, read the explanation below. Copy the line with the button in the right corner of its box. The box shows only part of it.
 
@@ -54,7 +54,7 @@ To update the bot later, close the window it runs in, open a new terminal and pa
 
 ### What the line does
 
-The line creates a folder called `table-sniper` in your home folder and downloads the bot into it, along with a copy of [Node](https://nodejs.org), the program that runs the bot. The setup also adds a small app called Table Sniper that starts the bot. You'll find it in your Applications folder on a Mac or in the Start menu on Windows. Nothing else on your computer changes, and nothing asks for an administrator's password or permission. To [remove the bot](docs/SETUP.md#remove-the-bot), you delete the `table-sniper` folder and the app.
+The line creates a folder called `table-sniper` in your home folder and downloads the bot into it, along with a copy of [Node](https://nodejs.org), the program that runs the bot. The setup also adds a small app called Table Sniper that starts the bot. On a Mac, it's in the Applications folder. If you aren't an administrator, it's in the Applications folder inside your home folder. On Windows, it's in the Start menu. Nothing else on your computer changes, and nothing asks for an administrator's password or permission. To [remove the bot](docs/SETUP.md#remove-the-bot), you delete the `table-sniper` folder and the app.
 
 Be careful with lines like this. Scammers use them too, often on pages that ask you to prove you're not a robot. Only paste a line if you know where it comes from. This line gets its script from raw.githubusercontent.com, where GitHub stores the files of its projects. The `LucasKSJang/table-sniper` part of the address stands for this project. [Lucas Jang](https://github.com/LucasKSJang) made the bot. Before you run the script, you or someone who programs can read it in [install.sh](install.sh) for a Mac or [install.ps1](install.ps1) for Windows. Use your own computer and not one from work. If your antivirus program stops the line, leave that program on and [open an issue](https://github.com/LucasKSJang/table-sniper/issues).
 
@@ -75,24 +75,24 @@ To set the bot up, type `npm run setup`. You can then start it with the Table Sn
 
 ## Restaurants and release times
 
-These 15 New York restaurants come with the bot. The list shows when each one releases new tables online and about how many weeks ahead that is. The bot checks most often in the minutes around those times. If the tables for your day are already out, the bot can still find one that someone gives up. It looks for those about every ten minutes from 7 AM to 1 AM.
+These 15 New York restaurants come with the bot. The list shows when each restaurant releases new tables online and roughly how far in advance. The bot checks most often in the minutes around those times. If the tables for your day are already out, the bot can still find one that someone gives up. It looks for those about every ten minutes from 7 AM to 1 AM.
 
 | Restaurant | When new tables come out | You book on | What it is |
 |---|---|---|---|
 | The Eighty Six | 9 AM, 5 PM and midnight, 2 weeks ahead | DoorDash | Steakhouse, West Village |
 | Or'esh | 10 AM, 1 week ahead | DoorDash | Mediterranean, SoHo |
 | The Corner Store | no fixed time, 2 weeks ahead | DoorDash | American, SoHo |
-| Straker's | midnight, 4 weeks ahead | Resy | Mediterranean, SoHo |
-| Torrisi | 10 AM, 4 weeks ahead | Resy | Italian, Nolita |
-| 4 Charles Prime Rib | 9 AM, 4 weeks ahead | Resy | Steakhouse, West Village |
-| Carbone | 10 AM, 4 weeks ahead | Resy | Italian, Greenwich Village |
+| Straker's | midnight, 30 days ahead | Resy | Mediterranean, SoHo |
+| Torrisi | 10 AM, 31 days ahead | Resy | Italian, Nolita |
+| 4 Charles Prime Rib | 9 AM, 30 days ahead | Resy | Steakhouse, West Village |
+| Carbone | 10 AM, 31 days ahead | Resy | Italian, Greenwich Village |
 | Tatiana | noon, 4 weeks ahead | Resy | Afro-Caribbean, Lincoln Center |
-| HUMM | noon, 4 weeks ahead | Resy | New American, West Village |
+| HUMM | noon, 31 days ahead | Resy | New American, West Village |
 | Monkey Bar | 9 AM, 3 weeks ahead | Resy | American, Midtown East |
 | Bungalow | 11 AM, 3 weeks ahead | Resy | Indian, East Village |
-| Ramen By Ra | 9 AM, 6 weeks ahead | Resy | Japanese, East Village |
-| Ambassadors Clubhouse | midnight, 6 weeks ahead | Resy | North Indian, NoMad |
-| The Four Horsemen | 7 AM, 4 weeks ahead | Resy | New American, Williamsburg |
+| Ramen By Ra | 9 AM, 45 days ahead | Resy | Japanese, East Village |
+| Ambassadors Clubhouse | midnight, 45 days ahead | Resy | North Indian, NoMad |
+| The Four Horsemen | 7 AM, 30 days ahead | Resy | New American, Williamsburg |
 | Lilia | 10 AM, 4 weeks ahead | Resy | Italian, Williamsburg |
 
 The bot starts with these times, all in New York time. Restaurants sometimes change when they release new tables, so if one of the times is no longer right, you can change it on the dashboard. To watch a restaurant that isn't on the list, in New York or anywhere else, paste the link to its page on Resy or DoorDash into the dashboard.
@@ -145,7 +145,7 @@ Yes, if you turn it on for a restaurant and log in to Resy or DoorDash in the bo
 
 ### Can I look for a table on one certain date, such as a birthday?
 
-Yes. You tell the bot which days to leave out before and after that date. For a table on February 13, for example, add two "Exclude" rules in the restaurant's panel. One covers today through February 12, and the other covers February 14 through June 30. The [setup guide](docs/SETUP.md#5-say-which-tables-you-want) shows you where.
+Yes. You tell the bot which days to leave out before and after that date. For a table on February 13, for example, add two "Exclude" rules in the restaurant's panel. One covers today through February 12, and the other covers February 14 through June 30. The bot then looks only for that date at this restaurant. The [setup guide](docs/SETUP.md#5-say-which-tables-you-want) shows you where.
 
 ### What happens when I tap a link?
 
@@ -153,7 +153,7 @@ It opens the restaurant's page on Resy or DoorDash for that day and party size. 
 
 ### How long does it take to get a table?
 
-There's no way to know, and the bot can't guarantee you a table. At a popular restaurant, it can take days for one to open up. As long as your computer is on, the bot keeps looking.
+There's no way to know, and the bot can't guarantee you a table. At a popular restaurant, it can take days for one to open up. As long as the bot is running and your computer is awake, it keeps looking.
 
 ### How is it different from Resy's Notify?
 
@@ -173,7 +173,7 @@ Yes. The bot works in its own Chrome, separate from yours. You can minimize its 
 
 ### What happens when I close my laptop or restart my computer?
 
-The bot stops watching when you close the laptop and starts watching again when you open it. It keeps an open laptop from falling asleep, but it can't do anything about a closed lid. If you take your laptop with you, open it a few minutes before your restaurant [releases its tables](#restaurants-and-release-times), because that's when the bot checks most often. Between 1 AM and 7 AM, it only checks restaurants that release their tables then. After a restart, open the Table Sniper app again, or [have it open by itself](docs/SETUP.md#keep-it-running) when you log in to the computer.
+The bot stops watching when you close your laptop and starts again when you open it. While it's closed, you miss any tables other people give up. The bot keeps an open laptop from falling asleep, but it can't do anything about a closed lid. If you take your laptop with you, open it a few minutes before your restaurant [releases its tables](#restaurants-and-release-times), because that's when the bot checks most often. Between 1 AM and 7 AM, it only checks restaurants that release their tables then. After a restart, open the Table Sniper app again, or [have it open by itself](docs/SETUP.md#keep-it-running) when you log in to the computer.
 
 ### Does it work on Windows?
 
