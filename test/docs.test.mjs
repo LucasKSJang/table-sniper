@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/catalog.mjs';
 import { dropTime } from '../src/dashboard/board.mjs';
+import { DIGEST_AT } from '../src/digest.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -17,7 +18,7 @@ const spoken = time => ({ '00:00': 'midnight', '12:00': 'noon' }[time]
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }); // without a comma before "and"
 const RESTAURANTS = CATALOG.map(e => {
   const times = e.schedule.fastWindows.map(dropTime).map(spoken);
-  return [e.name, e.about.replace(' \u00b7 ', ', '), e.platform === 'resy' ? 'Resy' : 'DoorDash', times.length ? list.format(times) : 'no fixed time'];
+  return [e.name, times.length ? list.format(times) : 'no fixed time', e.platform === 'resy' ? 'Resy' : 'DoorDash', e.about.replace(' \u00b7 ', ', ')];
 });
 
 test('the README lists each restaurant that comes with the bot, where to book it and when its new tables come out', () => {
@@ -49,6 +50,31 @@ test('each link and picture in the guides leads to a file, and to a heading in i
     }
   }
   assert.ok(checked > 50, `${checked} links`);
+});
+
+// All that the bot, its scripts and the setup can say, on one line. BLANK stands where they put a value in.
+const BLANK = '\u0000';
+const said = [...['src', 'scripts'].flatMap(dir => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(name => path.join(dir, name))), ...fs.readdirSync(ROOT)]
+  .filter(name => /\.(mjs|html|sh|ps1|bat|command)$/.test(name)).map(read).join('\n')
+  .replace(/['"`],\s*['"`]/g, ' ').replaceAll("\\'", "'").replaceAll('&quot;', '"').replace(/\$\{[^}]*\}|\$\w+/g, BLANK).replace(/\s+/g, ' ');
+const isSaid = words => new RegExp(words.replace(/\.$/, '').split(' ').map(word => `(?:${word.replace(/[^\w\s]/g, '\\$&')}|\\S*${BLANK}\\S*)`).join(' ')).test(said);
+
+// Someone who sees a message looks for its words in the guide.
+test('the setup guide explains messages that the bot can show, by the words it has for them', () => {
+  const others = ['Possible malware, Paste blocked', 'Sorry, this username is already taken.', 'Press any key to continue . . .',
+    'npm.ps1 cannot be loaded because running scripts is disabled on this system.',
+    'This script contains malicious content and has been blocked by your antivirus software.']; // of the Mac, Telegram and Windows
+  const rows = read('docs/SETUP.md').split('\n## When something does not work\n')[1].split('\n## ')[0].split('\n').filter(line => line.startsWith('| "'));
+  const messages = rows.flatMap(row => [...row.split(' | ')[0].matchAll(/"([^"]+)"/g)].map(m => m[1])).filter(words => !others.includes(words));
+  assert.ok(messages.length > 20, `${messages.length} messages`);
+  assert.deepEqual(messages.filter(words => !isSaid(words)), []);
+  assert.equal(isSaid('The bot has won a table.'), false);
+});
+
+test("every text that names the hour of the evening's summary has the right one", () => {
+  const hours = [...PAGES, 'docs/index.html', 'src/setup.mjs', 'src/digest.mjs'].flatMap(file => [...read(file).matchAll(/(?:every evening at|around) (\d+ [AP]M)/gi)].map(m => m[1]));
+  assert.ok(hours.length > 4, `${hours.length} times`);
+  assert.deepEqual([...new Set(hours)], [spoken(DIGEST_AT)]);
 });
 
 // test/install.test.mjs compares the README's lines with the scripts and the setup guide.
@@ -84,9 +110,11 @@ test('what the web page tells a search engine about itself is what it says', () 
   assert.deepEqual([app['@type'], app.name, app.offers.price], ['SoftwareApplication', 'table-sniper', '0']);
   assert.equal(faq['@type'], 'FAQPage');
   assert.deepEqual(faq.mainEntity.map(q => [q.name, q.acceptedAnswer.text]), questionsOf(read('README.md')));
-  const description = page().match(/<meta name="description" content="([^"]+)">/)[1];
-  assert.ok(description.length <= 160, `${description.length} characters`);
-  assert.match(page(), /<title>[^<]*Resy and DoorDash reservation bot[^<]*<\/title>/);
+  const meta = name => page().match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]+)">`))[1];
+  const title = each(page(), 'title')[0];
+  assert.match(title, /Resy and DoorDash reservation bot/);
+  assert.ok(title.length <= 60 && meta('description').length <= 160, `${title.length} and ${meta('description').length} characters, and a search engine shows no more`);
+  assert.deepEqual([meta('og:title'), meta('og:description')], [title, meta('description')]);
 });
 
 test('each link on the web page leads to something that is there', () => {
@@ -94,14 +122,24 @@ test('each link on the web page leads to something that is there', () => {
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
   let checked = 0;
   for (const [, name, link] of html.matchAll(/ (href|src|content)="([^"]+)"/g)) {
-    const own = link.match(/^https:\/\/github\.com\/LucasKSJang\/table-sniper\/blob\/main\/([^#]+)(?:#(.+))?$/);
+    const own = link.match(/^https:\/\/github\.com\/LucasKSJang\/table-sniper(?:\/blob\/main\/([^#]+))?(?:#(.+))?$/);
     if (own) {
+      own[1] ??= 'README.md'; // which GitHub shows on the first page
       assert.ok(fs.existsSync(path.join(ROOT, own[1])), link);
       if (own[2]) assert.ok(anchorsOf(read(own[1])).includes(own[2]), link);
     } else if (name === 'href' && link.startsWith('#')) assert.ok(ids.includes(link.slice(1)), link);
     else if (link.startsWith('https://lucasksjang.github.io/table-sniper/')) assert.ok(fs.existsSync(path.join(ROOT, 'docs', new URL(link).pathname.slice('/table-sniper/'.length) || 'index.html')), link);
+    else if (name !== 'content' && !/^[a-z]+:/.test(link)) assert.ok(fs.existsSync(path.join(ROOT, 'docs', link)), link);
     else continue;
     checked++;
   }
   assert.ok(checked > 10, `${checked} links`);
+});
+
+// Whoever tells a search engine about a change to the page (indexnow.org) names this file, and the search engine looks whether the key is there.
+test('the key for telling search engines about the web page stands in the file that is named after it', () => {
+  const [name, ...others] = fs.readdirSync(path.join(ROOT, 'docs')).filter(file => file.endsWith('.txt'));
+  assert.deepEqual(others, []);
+  assert.match(name, /^[0-9a-f]{32}\.txt$/);
+  assert.equal(read(`docs/${name}`), name.replace('.txt', ''));
 });

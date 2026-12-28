@@ -49,6 +49,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 | `scripts/` | The small programs behind the start files and the `npm run` commands. `app.mjs` makes the Table Sniper app, and `open-dashboard.mjs` is what the app asks first. |
 | `extension/` | The extension for Claude Desktop, which uses the dashboard's API. |
 | `docs/index.html` | The project's page on the web. It repeats the README's lines to paste, its restaurants and its questions, so a change to one of them belongs in both. `test/docs.test.mjs` says where they differ. |
+| `docs/81d66058514fe6a8059e9eebfbaec539.txt` | A key that lets Bing and other search engines check, when they are told about a change to the page, that its owner told them ([IndexNow](https://www.indexnow.org)). It is no secret. The name of the file and what stands in it are the same. |
 
 ## Tests
 

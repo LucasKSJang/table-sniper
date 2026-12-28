@@ -2,7 +2,7 @@
 
 This page shows how the bot works, how you set it up and what to do when a link arrives. The [setup guide](SETUP.md) explains the same steps in more detail.
 
-In step 1, you paste one line into a terminal. You can't copy it out of the picture, so here it is. This one is for a Mac.
+In step 1, you paste one line into a terminal. You can't copy it out of the picture, so here it is. Use the button in the right corner of its box to copy it. This one is for a Mac.
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.sh)"
