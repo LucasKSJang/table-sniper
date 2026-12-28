@@ -71,15 +71,30 @@ export function createTelegram({ token, chatId, fetchImpl = globalThis.fetch, ap
   };
 }
 
-// The chats that have messaged the bot, once each, in update order, with the last text of each. Used to fill in
-// TELEGRAM_CHAT_ID. One try, with a short wait, because someone is waiting for the answer.
-export async function telegramChatIds(token, { fetchImpl = globalThis.fetch, apiBase = 'https://api.telegram.org', timeoutMs = 10_000 } = {}) {
-  const json = await (await fetchImpl(`${apiBase}/bot${token}/getUpdates`, { signal: AbortSignal.timeout(timeoutMs) })).json();
+// What the setup asks Telegram. One try, with a short wait, because someone is waiting for the answer.
+async function askOnce(token, method, { fetchImpl = globalThis.fetch, apiBase = 'https://api.telegram.org', timeoutMs = 10_000 } = {}) {
+  const json = await (await fetchImpl(`${apiBase}/bot${token}/${method}`, { signal: AbortSignal.timeout(timeoutMs) })).json();
   if (!json.ok) throw new Error(json.description);
+  return json.result;
+}
+
+// The bot's own username. Its link is https://t.me/ and that. The answer also shows that Telegram takes the token.
+export async function telegramBotName(token, options) {
+  const { username } = await askOnce(token, 'getMe', options);
+  if (!/^\w+$/.test(username ?? '')) throw new Error('no username in the answer');
+  return username;
+}
+
+// The chats that have messaged the bot, once each, in update order, with the last text of each. Used to fill in
+// TELEGRAM_CHAT_ID. code: what followed /start in a chat that was opened with https://t.me/<the bot>?start=<code>.
+export async function telegramChatIds(token, options) {
   const chats = new Map();
-  for (const u of json.result) {
+  for (const u of await askOnce(token, 'getUpdates', options)) {
     const c = u.message?.chat;
-    if (c) chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', text: u.message.text ?? '' });
+    if (!c) continue;
+    const text = u.message.text ?? '';
+    const code = text.match(/^\/start (\S+)$/)?.[1] ?? chats.get(String(c.id))?.code;
+    chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', text, ...(code && { code }) });
   }
   return [...chats].map(([id, chat]) => ({ id, ...chat }));
 }

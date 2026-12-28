@@ -1,35 +1,44 @@
 // The setup wizard's part about the alert apps (runSetup in setup.mjs calls channelSteps). It leads with Telegram, the one app
 // in which everything works from the phone, and lists Discord and ntfy for those who ask. Each app is set up step by step and
 // proves itself with a test message. No token is ever shown: not in a question, a suggestion or an error.
+import { randomBytes, randomInt } from 'node:crypto';
 import { discordInviteUrl } from './channels/discord.mjs';
 import { CHANNEL_ENV_KEYS, DISCORD_TEST_S, channelConfig, sendTest } from './channels/index.mjs';
 import { newNtfyTopic } from './channels/ntfy.mjs';
-import { telegramChatIds } from './channels/telegram.mjs';
+import { telegramBotName, telegramChatIds } from './channels/telegram.mjs';
 import { CHANNEL_LABELS, HOST } from './messages.mjs';
 import { askText, askYesNo, numbersIn } from './setup.mjs';
 
 const NAMES = Object.keys(CHANNEL_LABELS); // in the order of LIST
 const NTFY_SH = 'https://ntfy.sh';
 
+// Many people look for WhatsApp first. Meta gives its way in to businesses only, and the "Agents" that let a person connect a program of
+// their own from September 2026 on took no new ones by the middle of December (https://faq.whatsapp.com/1050934623978152).
 const QUESTION = [
   "Alerts go to your phone through Telegram. It's free, it works on iPhone and",
-  'Android, and its buttons let you approve a held table with one tap.',
-  'Press Enter to set it up, or type o to choose other apps, such as Discord or',
-  "ntfy, which doesn't need an account.",
+  'Android, and you can answer the bot there with one tap. WhatsApp and text',
+  "messages can't be used.",
+  'Press Enter to set up Telegram. Type o to choose other apps, such as Discord or',
+  "ntfy, which doesn't need an account, or s to do this later.",
+].join('\n');
+
+const WHATSAPP = [
+  "WhatsApp lets only businesses send messages with a program, so it can't be used.",
+  'Press Enter for Telegram, or type o for other apps or s to do this later.',
 ].join('\n');
 
 const LIST = [
   '1. Telegram: alerts with buttons, free.',
   '2. Discord: alerts with buttons, for people who already use Discord.',
-  '3. ntfy: alerts only, with no account. Approvals happen at the computer.',
+  "3. ntfy: alerts without buttons. It's the quickest to set up and needs no",
+  '   account, but on an iPhone an alert can come late.',
 ].join('\n');
 
 const PUSH_ONLY = [
   '',
-  "With ntfy alone, approvals happen at the computer: they need the bot's",
-  'dashboard, a page that your phone cannot reach. So keep your restaurants on',
-  '"Links only", the mode they start in. The bot then sends you a link, and you',
-  'book the table yourself.',
+  'ntfy has no buttons. You tap an alert and book the table yourself, which is how',
+  'every restaurant starts ("Links only"). If you let the bot hold a table for you',
+  'one day, you answer it on the dashboard, at this computer.',
 ].join('\n');
 
 // With no app the bot prints its alerts, and it lets go of a hold that it can ask nobody about (machine.mjs, approval_unsent).
@@ -37,7 +46,8 @@ const NO_APP = [
   '',
   'You have no alert app now. The bot then shows its alerts only in its own window',
   'and lets go of any table it holds. So keep your restaurants on "Links only", the',
-  'mode they start in, until you add an app. To add one, start the setup again.',
+  'mode they start in, until you add an app. To add one, paste the line that',
+  'installed the bot again, and type yes when it offers you the setup questions.',
 ].join('\n');
 
 const allOf = new Intl.ListFormat('en-GB', { type: 'conjunction' });
@@ -130,6 +140,16 @@ async function askId(io, question, had, others) {
   return discordId(answer);
 }
 
+// A username for the new bot that nobody is likely to have: Telegram refuses one that is taken. Without the letters and digits that
+// look alike, since some people type it.
+const freeUsername = () => `tables_${Array.from({ length: 6 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('')}_bot`;
+
+// What the link to the bot carries, and only the person at this prompt can see.
+const newStartCode = () => randomBytes(12).toString('hex');
+
+// The person's chat has to be open before the bot may write to them. code: the "Start" behind this link sends it to the bot.
+const linkLines = ({ username, code }) => [`   https://t.me/${username}?start=${code}`, `   ${HOST.openLink} Or search for`, `   @${username} in Telegram.`];
+
 // What tells the chats apart, because two different names can look the same: the last thing each of them wrote, cut so that it
 // stays on its line. That can be the token, sent to the bot instead of pasted here.
 function lastMessage({ text }, token) {
@@ -138,10 +158,11 @@ function lastMessage({ text }, token) {
 }
 
 // The chat that the alerts go to: that of the person at the prompt, and never that of a stranger who wrote to the bot first.
-// So Enter alone takes nobody's. A group, which has a negative ID, will not do: the bot takes taps only in its owner's own
-// chat (toUpdate in telegram.mjs).
+// Whoever pressed "Start" behind the link is that person. Someone can also have found the bot without it, and then Enter alone
+// takes nobody's chat. A group, which has a negative ID, will not do: the bot takes taps only in its owner's own chat (toUpdate in
+// telegram.mjs).
 async function askChat(io, given, { env, api }) {
-  await askText(io, 'Send any message to your new bot, then press Enter.');
+  await askText(io, 'Press Enter once you have pressed "Start".');
   for (;;) {
     let chats = [];
     await attempt(io, async () => {
@@ -151,13 +172,19 @@ async function askChat(io, given, { env, api }) {
         return inWords('telegram', given, err.message);
       }
     });
+    const mine = chats.find(chat => chat.code === given.code);
+    if (mine) {
+      const name = oneLine(mine.name);
+      io.say(`You're connected${name && `, ${name}`}.`);
+      return mine.id;
+    }
     if (!chats.length) {
       // A running bot reads each message at once, and then Telegram has none left for setup.
       if (given.token === env.TELEGRAM_BOT_TOKEN) {
         io.say(['If table-sniper is running with this bot, it has taken your message already.',
           `Then close the bot first (its ${HOST.window}), and send the message again.`].join('\n'));
       }
-      await askText(io, 'No message has reached the bot yet. Send it one, then press Enter.');
+      await askText(io, 'Nothing has reached the bot yet. Press "Start" in the chat with it, or write\nanything there, then press Enter.');
     } else if (chats.length === 1) {
       const [{ id, name }] = chats;
       io.say(`Your bot has a message from ${oneLine(name)}.`);
@@ -185,6 +212,14 @@ async function askChat(io, given, { env, api }) {
 const topicLines = ({ topic, server }) => [`   ${topic}`,
   ...(serverIn(server) === NTFY_SH ? [] : [`   Turn on "Use another server" there, and enter ${serverIn(server)}`])];
 
+// A phone gets the messages of ntfy.sh through Google's service, which has let many of them go around the full hour since November 2026
+// (https://github.com/binwiederhier/ntfy/issues/2249). With "Instant delivery" an Android phone has a line of its own to the server.
+const NTFY_SH_ONLY = [
+  'On Android, turn on "Instant delivery" for this topic too, or alerts can come',
+  'late. On an iPhone, alerts through ntfy.sh can be late or missing around the',
+  'full hour, when many restaurants release their tables. Telegram is safer there.',
+];
+
 // The first lines of an app's steps. again: something is there from before that Enter keeps, and the steps are short.
 const opening = (label, again) => (again
   ? ['', `Setting up ${label} again. Enter keeps what is there from before, and s leaves`, `${label} out.`]
@@ -202,13 +237,16 @@ const APPS = {
       ] : [
         'Your alerts will come from a bot of your own: a free account in Telegram that a',
         'program uses instead of a person.',
-        "1. Install Telegram on your phone if you don't have it yet. Then open it on",
-        '   this computer too, so that you can copy and paste: the app, or',
-        '   https://web.telegram.org in your browser.',
+        "1. Install Telegram on your phone and sign up there, if you haven't yet. Then",
+        '   open it on this computer too, so that you can copy and paste: in the app, or',
+        '   at https://web.telegram.org. Either one shows a code, which you scan with',
+        '   Telegram on your phone.',
         '2. Search for @BotFather, open the chat and press "Start". It is Telegram\'s own',
         '   account for making bots, and it has a blue check mark.',
-        '3. Send it /newbot and answer its two questions: any name for your bot, such as',
-        '   Table alerts, and a username that ends in bot, such as jane_tables_bot.',
+        '3. Send it /newbot. It asks for a name, which can be anything, such as Table',
+        '   alerts. Then it asks for a username. That has to end in bot, and nobody else',
+        '   may have it yet, so you can take this one:',
+        `   ${freeUsername()}`,
         '4. It answers with the token of your bot: a number, a colon and a long mix of',
         '   letters and digits. Copy it. Whoever has it can use your bot, so keep it to',
         '   yourself.',
@@ -217,11 +255,14 @@ const APPS = {
         "That isn't a token. A token is a number, a colon and a long mix of letters and",
         "digits, all in one piece. It is in @BotFather's answer.",
       ].join('\n'));
-      io.say(['', ...(again ? ['The bot needs a message from you. Write to your bot itself, not to @BotFather.'] : [
+      await attempt(io, async () => {
+        try { given.username = await services.api.telegramBotName(given.token); } catch (err) { return inWords('telegram', given, err.message); }
+      });
+      given.code = services.api.newStartCode();
+      io.say(['', ...(again ? ['Open the chat with your bot through this link, and press "Start" there:'] : [
         '5. A bot may write only to people who have written to it first. So open the chat',
-        "   with your new bot, not the one with @BotFather. Its link is in @BotFather's",
-        '   answer and starts with t.me. Press "Start" there.',
-      ])].join('\n'));
+        '   with your new bot through this link, and press "Start" there:',
+      ]), ...linkLines(given)].join('\n'));
       given.chatId = await askChat(io, given, services);
     },
     keys: ({ token, chatId }) => ({ TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chatId }),
@@ -345,8 +386,9 @@ const APPS = {
           '   are not the same:',
         ]),
         ...topicLines(given),
-        '   To save typing, send the topic to your phone, in an email to yourself for',
-        '   example.',
+        `   To save typing, copy it (${HOST.copy}) and send`,
+        '   it to your phone, in an email to yourself for example.',
+        ...(serverIn(given.server) === NTFY_SH ? NTFY_SH_ONLY : []),
         'Keep the topic to yourself: whoever knows it can read your alerts.',
         `${hostOf(given.server)} sees the text of every alert too.`,
       ].join('\n'));
@@ -399,6 +441,8 @@ async function getWorking(io, name, had, services) {
         }
       });
       io.say(`The test message has arrived, so ${label} works.`);
+      // Both also take a message for a phone that then shows nothing. With ntfy the person has just seen it there.
+      if (name !== 'ntfy') io.say(`Let ${label} show notifications on your phone, so that you notice every link.`);
       return keys;
     } catch (err) {
       if (err !== RESTART) throw err;
@@ -419,13 +463,15 @@ async function setUp(io, name, services) {
   }
 }
 
-// The apps to set up: Telegram alone, or those the person picks from the list. A zero will do for the o it looks like.
+// The apps to set up: Telegram alone, those the person picks from the list, or none for now. A zero will do for the o it looks like.
 async function askApps(io) {
   io.say('');
-  const other = await askText(io, QUESTION, {
-    check: a => (/^[o0]?$/i.test(a) ? null : 'Please press Enter for Telegram, or type o for other apps.'),
-  });
-  if (!other) return ['telegram'];
+  const answer = await askText(io, QUESTION, { check: a => {
+    if (/^[os0]?$/i.test(a)) return null;
+    return /whats\s*app/i.test(a) ? WHATSAPP : 'Please press Enter for Telegram, or type o for other apps or s to do this later.';
+  } });
+  if (!answer) return ['telegram'];
+  if (/^s$/i.test(answer)) return [];
   io.say(`\n${LIST}`);
   const numbers = await askText(io, 'Which apps should alerts go to? (numbers, separated by commas)', {
     check: a => (numbersIn(a)?.every(n => n >= 1 && n <= NAMES.length) ? null
@@ -437,9 +483,9 @@ async function askApps(io) {
 // Asks about the alert apps and answers with the .env keys to change: those of each app that passed its test and, emptied,
 // those of an app that was on and is not among the ones chosen now. An app that is left out halfway changes nothing. env:
 // the settings that are in .env already.
-export async function channelSteps({ ask, say, env = {}, api = { sendTest, telegramChatIds, newNtfyTopic, discordInviteUrl } }) {
+export async function channelSteps({ ask, say, env = {}, api = {} }) {
   const io = { ask, say };
-  const services = { env, api };
+  const services = { env, api: { sendTest, telegramBotName, telegramChatIds, newStartCode, newNtfyTopic, discordInviteUrl, ...api } };
   const before = appsOn(env);
   if (before.length) {
     say(`\nYour alerts go to ${labels(before)}.`);
@@ -449,6 +495,7 @@ export async function channelSteps({ ask, say, env = {}, api = { sendTest, teleg
   for (const again of [false, true]) {
     if (again) say('\nYou have left out every app you chose. You can choose once more.');
     const chosen = await askApps(io);
+    if (!chosen.length) break;
     const updates = {};
     for (const name of chosen) Object.assign(updates, await setUp(io, name, services));
     if (!Object.keys(updates).length) continue;

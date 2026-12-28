@@ -246,7 +246,7 @@ test('every menu label still reaches its command', async () => {
 });
 
 test('/start and menu, in any letter case, bring the menu', async () => {
-  for (const text of ['/start', '/START', 'menu', 'Menu']) {
+  for (const text of ['/start', '/START', '/start x7k2m9', 'menu', 'Menu']) { // the link of the setup sends a code with it
     const { out, onUpdate } = setup();
     await onUpdate({ type: 'message', text });
     assert.equal(out[0].text, 'table-sniper menu.', text);

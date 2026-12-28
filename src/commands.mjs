@@ -57,7 +57,8 @@ export function createCommands({ store, fleet, now = () => new Date() }) {
   return async function onUpdate(u) {
     const source = u.channel === 'discord' ? 'discord' : 'telegram';
     if (u.type === 'message') {
-      switch (WORDS[String(u.text ?? '').toLowerCase()]) {
+      // The link that the setup shows sends a code after /start, and the bot reads that message once it runs.
+      switch (WORDS[String(u.text ?? '').toLowerCase().replace(/^\/start .*$/, '/start')]) {
         case 'menu':
           return { message: { text: 'table-sniper menu.', menu: true } };
         case 'status': {

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pauseButtons, approvalMessage, handoffButtons } from '../src/messages.mjs';
-import { createTelegramChannel, createTelegram, telegramChatIds, toUpdate, telegramMarkup, relayUpdate } from '../src/channels/telegram.mjs';
+import { createTelegramChannel, createTelegram, telegramBotName, telegramChatIds, toUpdate, telegramMarkup, relayUpdate } from '../src/channels/telegram.mjs';
 
 function fakeFetch(results) {
   const calls = [];
@@ -125,15 +125,34 @@ test('telegramChatIds lists each chat that wrote to the bot once, with what it w
   assert.equal(f.calls[0].url, 'https://api.telegram.org/botT/getUpdates');
 });
 
-test('telegramChatIds throws what Telegram said', async () => {
+// The setup shows a link to the bot that ends in ?start= and a code. "Start" then sends "/start", a space and the code, so the chat
+// that sent it is that of the person who sees the link.
+test('telegramChatIds tells the code that a chat was started with, whatever it wrote after that', async () => {
+  const from = (id, text) => ({ update_id: 1, message: { chat: { id, first_name: 'Sam' }, text } });
+  const f = fakeFetch([{ ok: true, result: [from(1, '/start first'), from(1, '/start x7k2m9'), from(1, 'hi'), from(2, '/start'), from(3, 'I did /start x7k2m9')] }]);
+  assert.deepEqual(await telegramChatIds('T', { fetchImpl: f }), [{ id: '1', name: 'Sam', text: 'hi', code: 'x7k2m9' },
+    { id: '2', name: 'Sam', text: '/start' }, { id: '3', name: 'Sam', text: 'I did /start x7k2m9' }]);
+});
+
+test("telegramBotName asks for the bot's own username, which its link is made of", async () => {
+  const f = fakeFetch([{ ok: true, result: { id: 7, is_bot: true, first_name: 'Table alerts', username: 'jane_tables_bot' } }]);
+  assert.equal(await telegramBotName('T', { fetchImpl: f }), 'jane_tables_bot');
+  assert.equal(f.calls[0].url, 'https://api.telegram.org/botT/getMe');
+  // A terminal shows it, so nothing else than a username will do.
+  for (const username of [undefined, '', 'jane\u001b[2J_bot', 'jane tables']) {
+    await assert.rejects(() => telegramBotName('T', { fetchImpl: fakeFetch([{ ok: true, result: { username } }]) }), /no username/);
+  }
+});
+
+test('what Telegram said is thrown', async () => {
   const f = fakeFetch([{ ok: false, description: 'Unauthorized' }]);
-  await assert.rejects(() => telegramChatIds('T', { fetchImpl: f }), /Unauthorized/);
+  for (const ask of [telegramChatIds, telegramBotName]) await assert.rejects(() => ask('T', { fetchImpl: f }), /Unauthorized/);
 });
 
 // Someone waits at the prompt for it, and fetch alone waits five minutes.
-test('telegramChatIds gives up when Telegram does not answer', { timeout: 5000 }, async () => {
+test('the setup does not wait for a Telegram that does not answer', { timeout: 5000 }, async () => {
   const fetchImpl = (url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal.reason)));
-  await assert.rejects(() => telegramChatIds('T', { fetchImpl, timeoutMs: 20 }), { name: 'TimeoutError' });
+  for (const ask of [telegramChatIds, telegramBotName]) await assert.rejects(() => ask('T', { fetchImpl, timeoutMs: 20 }), { name: 'TimeoutError' });
 });
 
 test('with retryMs [] a send is tried once', async () => {
