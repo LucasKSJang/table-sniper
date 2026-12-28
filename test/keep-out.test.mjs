@@ -1,10 +1,11 @@
 import './keep-out.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import childProcess, { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 const GUARD = path.join(import.meta.dirname, 'keep-out.mjs');
 
@@ -61,6 +62,22 @@ test("a test cannot open the checkout's own data folder or .env, and can open wh
   assert.deepEqual(through, ['read .env.example: opened', 'make a folder called database: opened', 'write the word data to a file: opened']);
   for (const [name, text] of Object.entries(files)) assert.equal(fs.readFileSync(path.join(root, name), 'utf8'), text, name);
   assert.deepEqual(fs.readdirSync(path.join(root, 'data')), ['rules.json']);
+});
+
+// The live bot can be on this very computer, and its app would start it. What the test asks for is not there, so nothing opens even where
+// the guard is missing.
+test('a test cannot open an app or a page on a Mac, unless it brings an open of its own', { skip: process.platform !== 'darwin' && 'it is for a Mac' }, async () => {
+  const args = ['/nowhere/Table Sniper.app'];
+  const refused = { message: 'a test must not open /nowhere/Table Sniper.app' };
+  for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync']) {
+    for (const file of ['open', '/usr/bin/open']) assert.throws(() => childProcess[name](file, args, { stdio: 'ignore' }), refused, name);
+  }
+  assert.throws(() => execFile('open', args, () => {}), refused);
+  await assert.rejects(async () => promisify(execFile)('open', args), refused);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-open-'));
+  fs.writeFileSync(path.join(dir, 'open'), '#!/bin/sh\necho "mine: $@"\n', { mode: 0o755 });
+  assert.equal(spawnSync('open', args, { env: { PATH: `${dir}:/usr/bin:/bin` }, encoding: 'utf8' }).stdout, 'mine: /nowhere/Table Sniper.app\n');
+  assert.equal(spawnSync('/bin/echo', ['open']).status, 0);
 });
 
 // It only asks whether the folder is there, so nothing is opened even where the guard is missing.

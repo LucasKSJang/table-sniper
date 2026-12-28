@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT } from '../src/env.mjs';
-import { appPlace, makeApp } from '../scripts/app.mjs';
+import { appPlace, makeApp, openApp } from '../scripts/app.mjs';
 
 test('the app goes to the Applications folder of the Mac, or to that of the user where only an administrator may write there', () => {
   const at = mayWrite => appPlace({ platform: 'darwin', env: {}, home: '/Users/jane', mayWrite: dir => dir === '/Applications' && mayWrite });
@@ -126,6 +126,17 @@ test('made again, the app opens the new folder, and an app of the same name that
   assert.match(fs.readFileSync(plist, 'utf8'), /com\.example\.snooker/);
 });
 
+// Opening one for real would start a bot on this computer (keep-out.mjs does not let a test do it).
+test('the setup opens the app as a click does, and says whether the Mac took it', () => {
+  const file = '/Applications/Table Sniper.app';
+  for (const [answer, took] of [[{ status: 0 }, true], [{ status: 1 }, false], [{ status: null, error: new Error('spawn open ENOENT') }, false]]) {
+    const calls = [];
+    assert.equal(openApp({ platform: 'darwin', file, run: (...args) => { calls.push(args.slice(0, 2)); return answer; } }), took);
+    assert.deepEqual(calls, [['open', [file]]]);
+  }
+  if (process.platform === 'darwin') assert.throws(() => openApp({ file }), /a test must not open/);
+});
+
 test('the app is made in a folder that is not there yet', MAC, t => {
   const { dir, root } = botFolder(t);
   const file = path.join(dir, 'Applications', 'Table Sniper.app');
@@ -143,7 +154,7 @@ test('the shortcut starts start.bat in its folder, with --open and an icon of it
   const given = path.join(root, 'given.txt');
   const click = async () => {
     fs.rmSync(given, { force: true });
-    spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `"start "" "${file}""`], { windowsVerbatimArguments: true });
+    assert.equal(openApp({ platform: 'win32', file }), true);
     for (const end = Date.now() + 15_000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 100))) {
       try { const text = fs.readFileSync(given, 'utf8'); if (text) return text.trim(); } catch { /* not yet */ }
     }

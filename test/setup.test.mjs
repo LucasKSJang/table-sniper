@@ -13,7 +13,8 @@ import { newRestaurant } from '../src/adding.mjs';
 import { CATALOG, catalogEntry, fromCatalog, startingRules } from '../src/catalog.mjs';
 import { ROOT, loadEnv } from '../src/env.mjs';
 import { validateRules } from '../src/rules.mjs';
-import { askText, askYesNo, mergeEnv, numbersIn, runSetup, setupAfterInstall, writePrivate } from '../src/setup.mjs';
+import { hasChrome } from '../scripts/start-chrome.mjs';
+import { askText, askYesNo, mergeEnv, numbersIn, offerToOpen, runSetup, setupAfterInstall, writePrivate } from '../src/setup.mjs';
 import { createStore } from '../src/store.mjs';
 
 // Invented values: no real bot or chat.
@@ -98,9 +99,9 @@ async function setup(at, answers, { channelSteps = async () => TELEGRAM, systemZ
   environment, app, hasChrome, wizard = runSetup } = {}) {
   const p = person(answers);
   try {
-    const { wrote, upToDate } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app, hasChrome });
+    const { wrote, upToDate, canOpen } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app, hasChrome });
     assert.deepEqual(p.left, [], 'every answer was asked for');
-    return { wrote, upToDate, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
+    return { wrote, upToDate, canOpen, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
   } finally {
     everyQuestion.push(...p.asked);
   }
@@ -715,11 +716,11 @@ test("the next steps name this computer's scripts, and where the dashboard is", 
   const windows = await setup(files(t), answers, { platform: 'win32' });
   for (const [mine, theirs, name] of [[mac, windows, 'start.command'], [windows, mac, 'start.bat']]) {
     assert.deepEqual([mine.end.includes(name), theirs.end.includes(name)], [true, false], name);
-    for (const text of ['Resy', 'DoorDash', 'regular window', 'already running', 'http://127.0.0.1:8686']) assert.ok(mine.end.includes(text), text);
-    // The start comes first, since it opens the two windows of which one is for a login, and links need none.
-    const [start, login, more] = mine.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
-    assert.match(start, /^ 1\. Start the bot: double-click start\.\w+ in the table-sniper folder\. It opens the bot's own Chrome too\. If the bot is already running, close its /);
-    assert.match(login, /^ 2\. For links you don't have to log in anywhere\. If you want the bot to hold or book tables, log in to Resy and DoorDash in that Chrome: type resy\.com into the address bar of its regular window, not the incognito one, and log in, then do the same with doordash\.com\. You type your passwords only there\. The bot never asks for them\. While the bot runs/);
+    assert.ok(mine.end.includes('http://127.0.0.1:8686'));
+    const [start, choose, more] = mine.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
+    assert.match(start, /^ 1\. Start the bot: double-click start\.\w+ in the table-sniper folder\. It opens the bot's own Chrome too\.$/);
+    assert.match(choose, /^ 2\. On the dashboard, switch on a restaurant/);
+    assert.match(choose, / You don't have to log in anywhere to get links\. If you want the bot to hold or book tables, the setup guide shows where to log in\. The bot never asks for your passwords\./);
     assert.equal(more, undefined);
     assert.deepEqual(mine.end.split('\n').filter(line => line.length > 80), []);
   }
@@ -730,6 +731,40 @@ test("the next steps name this computer's scripts, and where the dashboard is", 
     const moved = await setup(files(t, { env }), answers, { environment });
     assert.ok(moved.end.includes(`http://127.0.0.1:${port} `), `${port}`);
   }
+});
+
+// The bot looks at its settings only when it starts, and the first time none can be running.
+test('someone who sets the bot up again hears to close it first', async t => {
+  for (const [there, answers, again] of [[{}, ['', '7', '', 'yes'], false], [{ env: 'FOO=1\n' }, ['', '7', '', 'yes'], true], [{ rules: OWN }, ['', '', 'yes'], true]]) {
+    const { end } = await setup(files(t, there), answers);
+    assert.equal(end.replace(/\s+/g, ' ').includes('If the bot is already running, close its Terminal window first: it reads the new settings only when it starts.'), again);
+  }
+});
+
+// Until they have chosen days and times they get links for every day, and nobody who has just answered all these questions knows that.
+test('the next steps lead to what is still to be chosen on the dashboard', async t => {
+  const steps = async (there, answers, how) => (await setup(files(t, there), answers, how)).end.replace(/\s+/g, ' ');
+  const chosen = await steps({}, ['', '7', '', 'yes']);
+  assert.match(chosen, / 2\. On the dashboard, choose the days and times you want\. Until then you get links for any day and any time\. /);
+  assert.match(await steps({}, ['', '', 'yes']), / 2\. On the dashboard, switch on a restaurant, or add one with its link from Resy or DoorDash\. Then choose the days and times you want\. /);
+  assert.match(await steps({}, ['Europe/London', 'yes']), / 2\. On the dashboard, switch on a restaurant, or add one /);
+  assert.doesNotMatch(await steps({ rules: OWN }, ['', '', 'yes']), / 2\. /, 'they have chosen already');
+  const undecided = { ...OWN, restaurants: OWN.restaurants.map(x => ({ ...x, wants: [] })) };
+  assert.match(await steps({ rules: undecided }, ['', '', 'yes']), / 2\. On the dashboard, choose the days and times you want\. /);
+});
+
+// A stranger's bot can be silent for days, and looks broken then.
+test('the next steps say how someone knows that the bot is watching', async t => {
+  const { end } = await setup(files(t), ['', '7', '', 'yes']);
+  assert.match(end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. Every evening at 10 PM you get a summary, so you know that the bot is watching\./);
+  const printed = await setup(files(t), ['', '7', '', 'yes'], { channelSteps: nothing });
+  assert.match(printed.end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. "Last check" on the dashboard shows you that the bot is watching\./);
+  assert.doesNotMatch(printed.end, /summary/, 'nothing brings it');
+});
+
+test('someone who has just chosen restaurants hears where the days and times are chosen', async t => {
+  const { before } = await setup(files(t), ['', '7', '', 'yes']);
+  assert.match(before['How many people for Carbone?'], /You choose the days and times later, on the dashboard\.$/);
 });
 
 // The Table Sniper app (scripts/app.mjs), as the wizard gets it: where it goes, and what makes it.
@@ -745,11 +780,10 @@ test('the app is named in the summary, made after the yes, and the first way to 
   assert.match(mac.summary, /\n  \/Applications\/Table Sniper\.app\n    /);
   const windows = await setup(files(t), answers, { platform: 'win32', app });
   for (const [run, keys, file] of [[mac, 'Press Command and the space bar, type table sniper and press Return.', 'start.command'], [windows, 'Press the Windows key, type table sniper and press Enter.', 'start.bat']]) {
-    const [start, login] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
+    const [start, choose] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
     assert.ok(start.startsWith(` 1. Open the Table Sniper app. ${keys} It starts the bot and the bot's own Chrome, and opens the dashboard. `), start);
     assert.ok(start.includes(`double-click ${file} in the table-sniper folder`), start);
-    assert.match(start, /If the bot is already running, close its /);
-    assert.match(login, /^ 2\. For links you don't have to log in anywhere\./);
+    assert.match(choose, /^ 2\. On the dashboard, /);
     assert.deepEqual(run.end.split('\n').filter(line => line.length > 80), []);
   }
 });
@@ -768,11 +802,39 @@ test('an app that cannot be made is no reason to do the setup again: the start f
 test('without Google Chrome the next steps begin with getting it', async t => {
   for (const app of [{ file: '/Applications/Table Sniper.app', make: () => {} }, undefined]) {
     const run = await setup(files(t), ['', '', 'yes'], { app, hasChrome: false });
-    const [chrome, start, login, more] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
+    const [chrome, start, choose, more] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
     assert.equal(chrome, ' 1. Get Google Chrome from google.com/chrome. The bot needs it, and it is not on this computer yet.');
     assert.match(start, app ? /^ 2\. Open the Table Sniper app\./ : /^ 2\. Start the bot: /);
-    assert.match(login, /^ 3\. For links you don't have to log in anywhere\./);
+    assert.match(choose, /^ 3\. On the dashboard, /);
     assert.equal(more, undefined);
+  }
+});
+
+// At the very first setup no bot can be running, so the app can do the first of the steps at once.
+test('the app can be opened at the end of the first setup, and only where that starts the bot with these settings', async t => {
+  const app = { file: '/Applications/Table Sniper.app', make: () => {}, open: () => true };
+  const offered = async (there, answers, how) => Boolean((await setup(files(t, there), answers, { app, ...how })).canOpen);
+  assert.equal(await offered({}, ['', '', 'yes']), true);
+  assert.equal(await offered({}, ['', '', 'yes'], { wizard: setupAfterInstall }), true);
+  assert.equal(await offered({}, ['', '', 'no']), false);
+  assert.equal(await offered({}, ['', '', 'yes'], { hasChrome: false }), false, 'without Chrome it would only say that');
+  assert.equal(await offered({}, ['', '', 'yes'], { app: undefined }), false);
+  assert.equal(await offered({}, ['', '', 'yes'], { app: { ...app, make: () => { throw new Error('no room'); } } }), false);
+  assert.equal(await offered({ env: 'FOO=1\n' }, ['', '', 'yes']), false, 'a bot can be running with the settings of before');
+  assert.equal(await offered({ rules: OWN }, ['', '', 'yes']), false);
+});
+
+test('a yes or Enter opens the app and says which window to keep, a no leaves it, and one that does not open is no riddle', async () => {
+  const KEEP = /^A new window opens in a moment, and the bot runs in it\. Leave that one open\./;
+  const YOURSELF = /^The app did not open\. Please open it yourself, as step 1 says\./;
+  for (const [answer, does, opened, says] of [['', () => true, 1, KEEP], ['yes', () => true, 1, KEEP], ['no', () => true, 0, /^You can close this window\.$/],
+    ['yes', () => false, 1, YOURSELF], ['yes', () => { throw new Error('spawn open ENOENT'); }, 1, YOURSELF]]) {
+    const p = person([answer]);
+    let times = 0;
+    await offerToOpen({ ask: p.ask, say: p.say, app: { open: () => { times += 1; return does(); } } });
+    assert.deepEqual([p.asked, times], [['Open the Table Sniper app now?'], opened], answer);
+    assert.match(p.said.join('\n').trim().replace(/\s+/g, ' '), says);
+    assert.deepEqual(p.said.join('\n').split('\n').filter(line => line.length > 80), []);
   }
 });
 
@@ -1021,7 +1083,8 @@ async function ntfyServer(t, { silent = false } = {}) {
 
 const LIMIT = { timeout: 20_000 };
 const NOTHING = 'Nothing was written.';
-const LAST_WORDS = 'There you switch restaurants on and off, add more, and set your days and times.\n';
+const LAST_WORDS = 'While the bot runs, its dashboard is at http://127.0.0.1:8686 in your browser.\n';
+const OPEN_NOW = '\nOpen the Table Sniper app now? (yes/no) [yes] ';
 const NO_APPS = ['', 's', '', 's']; // Telegram, left out both times the wizard asks
 
 // What a Discord that never says goodbye does (30 seconds of it): the process does not end by itself.
@@ -1105,7 +1168,8 @@ test('--installed sets up a new bot, and leaves one that is set up as it is', { 
   assert.ok(refused.out.endsWith(`${NOTHING}\n\n${LATER}\n`), refused.out.slice(-300));
   const first = await command(t, at, { ...how, answers: ['', '', ...NO_APPS, 'yes'] }).ended;
   assert.equal(first.code, 0, first.out + first.err);
-  assert.ok(first.out.endsWith(LAST_WORDS), first.out.slice(-300));
+  const asks = hasChrome() ? OPEN_NOW : ''; // and the end of the input is no yes
+  assert.ok(first.out.endsWith(`${LAST_WORDS}${asks}${asks && '\n'}`), first.out.slice(-300));
   const rules = path.join(copy, 'data', 'rules.json');
   const [name] = fs.readdirSync(apps);
   const [list] = [read(rules), fs.rmSync(path.join(apps, name), { recursive: true })];
@@ -1117,6 +1181,46 @@ test('--installed sets up a new bot, and leaves one that is set up as it is', { 
 // Under npm a Ctrl+C arrives twice: from the terminal, and from npm, which passes on its own.
 const ctrlC = async run => { run.child.kill('SIGINT'); await sleep(20); run.child.kill('SIGINT'); };
 const endInput = run => run.child.stdin.end();
+
+// A first setup in a folder of its own, up to the question after the last one, with the command that opens an app caught: opened()
+// gives what it was called with.
+const HERE = { ...LIMIT, skip: !(['darwin', 'win32'].includes(process.platform) && hasChrome()) && 'it needs Google Chrome, and a system with the app' };
+function firstSetup(t, answers = [], how = {}) {
+  const at = files(t);
+  const copy = path.join(at.dir, 'table-sniper');
+  for (const name of ['src', 'scripts', 'package.json']) fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+  const [apps, log] = [path.join(at.dir, 'apps'), path.join(at.dir, 'opened.txt')];
+  const first = `const [cp, fs, module] = ['child_process', 'fs', 'module'].map(name => process.getBuiltinModule(name));
+    const { spawnSync } = cp;
+    cp.spawnSync = (file, args, ...rest) => {
+      if (file !== 'open' && file !== process.env.ComSpec) return spawnSync(file, args, ...rest);
+      fs.appendFileSync(${JSON.stringify(log)}, args.join(' '));
+      return { status: 0 };
+    };
+    module.syncBuiltinESMExports();`;
+  const run = command(t, at, { root: copy, args: ['--installed'], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined }, first, answers: ['', '', 's', 'yes', ...answers], ...how });
+  return { run, opened: () => (fs.existsSync(log) ? read(log) : null), app: () => path.join(apps, fs.readdirSync(apps)[0]) };
+}
+
+test('after the first setup a yes opens the app', HERE, async t => {
+  const { run, opened, app } = firstSetup(t, ['yes']);
+  const { code, out, err } = await run.ended;
+  assert.deepEqual([code, err], [0, ''], out);
+  assert.ok(opened().includes(app()), opened());
+  assert.match(out, /Leave that one open/);
+  const { run: left, opened: never } = firstSetup(t, ['no']);
+  assert.equal((await left.ended).code, 0);
+  assert.equal(never(), null);
+});
+
+test('Ctrl+C at that question takes nothing back, since all is written', { ...HERE, skip: HERE.skip || (process.platform === 'win32' && 'Windows has no signal to send') }, async t => {
+  const { run, opened } = firstSetup(t, [], { open: true });
+  await run.until(() => run.out.endsWith(OPEN_NOW));
+  await ctrlC(run);
+  const { code, out, err } = await run.ended;
+  assert.deepEqual([code, err, opened()], [0, '', null]);
+  assert.ok(out.endsWith(`${OPEN_NOW}\n`) && !out.includes(NOTHING) && !out.includes(LATER), out.slice(-300));
+});
 
 test('Ctrl+C at any question, and the end of the input, write nothing and say so', LIMIT, async t => {
   const silent = await ntfyServer(t, { silent: true });

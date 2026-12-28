@@ -103,6 +103,13 @@ function makeShortcut({ file, root }) {
   if (error || status !== 0) throw new Error(`Windows did not make the shortcut. ${error?.message ?? stderr.trim().split(/\r?\n/)[0]}`);
 }
 
+// Opens the app as a click on it does, and says whether the computer took it. The bot's window gets no pipe of this process: on Windows
+// this would then wait for as long as the bot runs.
+export function openApp({ platform = process.platform, file, run = spawnSync }) {
+  const [program, args] = platform === 'darwin' ? ['open', [file]] : [process.env.ComSpec, ['/d', '/s', '/c', `"start "" "${file}""`]];
+  return run(program, args, { stdio: 'ignore', windowsVerbatimArguments: true }).status === 0;
+}
+
 // file: its place (appPlace). root: the folder of the bot it starts. node: the Node a Mac's app asks first; the Start menu's shortcut
 // opens start.bat, which looks for its own.
 export function makeApp({ platform = process.platform, file, root = ROOT, node = process.execPath }) {

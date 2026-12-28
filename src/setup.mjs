@@ -162,7 +162,7 @@ async function chooseRestaurants(io) {
     `Choose up to ${ON_MAX} by their numbers, separated by commas, such as 1,7.`].join('\n'));
   for (;;) {
     const chosen = await askWhich(io);
-    if (chosen.length) io.say('\nFor each restaurant you can give up to 3 party sizes, such as 2,4.');
+    if (chosen.length) io.say('\nFor each restaurant you can give up to 3 party sizes, such as 2,4.\nYou choose the days and times later, on the dashboard.');
     const sizes = new Map();
     for (const e of chosen) sizes.set(e, await askSizes(io, e.name));
     // Refused with nothing chosen too, the mistake is in the catalog, and runSetup stops with it.
@@ -237,11 +237,16 @@ function restaurantLines({ list, zone, restaurants, apps }) {
   return lines;
 }
 
+// The names of the alert apps that these settings set up.
+function appsIn(settings) {
+  const config = channelConfig(settings);
+  return Object.keys(CHANNEL_LABELS).filter(name => config[name]).map(name => CHANNEL_LABELS[name]);
+}
+
 // What the yes is asked for. A setting is named, never shown: one of them is a token. keys: the settings that change.
 // copies: the names for a copy of .env and of the list, or null where none is made. app: the Table Sniper app, or null.
 function summary({ list, zone, restaurants, settings, keys, copies, envFile, rulesFile, platform, app }) {
-  const config = channelConfig(settings);
-  const apps = Object.keys(CHANNEL_LABELS).filter(name => config[name]).map(name => CHANNEL_LABELS[name]);
+  const apps = appsIn(settings);
   const lines = [
     '', 'This is what will be written:',
     `  Time zone: ${zone}`,
@@ -267,9 +272,10 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
 }
 
 // What is left for the user to do. port: the dashboard's. copies: those the summary did not name, as [what, file]. hasApp: whether the
-// Table Sniper app was made. The start comes before the login: a restaurant on Links only needs none (it is watched in the anonymous
-// window), and the regular window that a login goes into opens with the bot.
-function nextSteps({ platform, port, copies, hasApp, hasChrome }) {
+// Table Sniper app was made. restaurants: the list as it is now. sends: whether an alert app brings the links and the evening's summary
+// (src/digest.mjs). isFirst: whether this was the first setup, so that no bot can be running. A login is no step of its own: a
+// restaurant on Links only needs none, since it is watched in the anonymous window.
+function nextSteps({ platform, port, copies, hasApp, hasChrome, restaurants, sends, isFirst }) {
   const host = hostFor(platform);
   const chrome = ['Get Google Chrome from google.com/chrome. The bot needs it, and it is not on', 'this computer yet.'];
   const start = hasApp ? [
@@ -280,20 +286,30 @@ function nextSteps({ platform, port, copies, hasApp, hasChrome }) {
     `Start the bot: double-click ${host.start} in the table-sniper folder.`,
     "It opens the bot's own Chrome too.",
   ];
-  start.push(`If the bot is already running, close its ${host.window} first: it reads the`, 'new settings only when it starts.');
-  const login = [
-    "For links you don't have to log in anywhere. If you want the bot to hold or",
-    'book tables, log in to Resy and DoorDash in that Chrome: type resy.com into',
-    'the address bar of its regular window, not the incognito one, and log in,',
-    'then do the same with doordash.com. You type your passwords only there.',
-    'The bot never asks for them.',
+  if (!isFirst) start.push(`If the bot is already running, close its ${host.window} first: it reads the`, 'new settings only when it starts.');
+  const on = restaurants.filter(x => x.enabled);
+  const choose = on.length ? [
+    'On the dashboard, choose the days and times you want. Until then you get',
+    'links for any day and any time.',
+  ] : [
+    'On the dashboard, switch on a restaurant, or add one with its link from Resy',
+    'or DoorDash. Then choose the days and times you want.',
   ];
+  const hasChosen = on.length > 0 && on.every(x => x.wants?.length);
   return [
     '', ...copies.map(([what, file]) => `The ${what} that was there until now is kept as ${path.basename(file)}.`),
     'Everything is written. This is what to do next:',
-    ...[...(hasChrome ? [] : [chrome]), start, login].flatMap((lines, i) => lines.map((line, j) => `${j ? '  ' : `${i + 1}.`} ${line}`)),
+    ...[...(hasChrome ? [] : [chrome]), start, ...(hasChosen ? [] : [choose])]
+      .flatMap((lines, i) => lines.map((line, j) => `${j ? '  ' : `${i + 1}.`} ${line}`)),
+    '',
+    "You don't have to log in anywhere to get links. If you want the bot to hold or",
+    'book tables, the setup guide shows where to log in. The bot never asks for your',
+    'passwords.',
+    '',
+    'It can take days until a table opens at a popular restaurant.',
+    ...(sends ? ['Every evening at 10 PM you get a summary, so you know that the bot is watching.']
+      : ['"Last check" on the dashboard shows you that the bot is watching.']),
     `While the bot runs, its dashboard is at http://127.0.0.1:${port} in your browser.`,
-    'There you switch restaurants on and off, add more, and set your days and times.',
   ].join('\n');
 }
 
@@ -309,8 +325,8 @@ function makeApp(app, say) {
 
 // envFile and dataDir have no default, so a call that forgets one cannot reach the files of a running bot. channelSteps
 // asks about the alert apps and returns their .env keys. environment: the process environment, which the bot puts over .env
-// (loadSettings). app: the Table Sniper app, as { file, make } with its place and what makes it, or null for none. Answers { wrote }:
-// whether everything was written.
+// (loadSettings). app: the Table Sniper app, as { file, make, open } with its place, what makes it and what opens it, or null for none.
+// Answers { wrote, canOpen }: whether everything was written, and whether opening the app now starts a bot with these settings.
 export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null, hasChrome = true,
   systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform }) {
   const io = { ask, say };
@@ -328,6 +344,7 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
       ? 'TS_DATA_DIR names this folder. Correct it, or connect the disk that the folder is on.' : 'You need the right to write there.',
     'Then start the setup again.');
   }
+  const isFirst = ![envFile, rulesFile].some(file => fs.existsSync(file));
   let list; // the one of an earlier run, or null
   try { list = readList(); } catch (err) { return unreadable(err); }
 
@@ -398,8 +415,22 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
   }
   const hasApp = makeApp(app, text => say(`\n${text}`));
   const { TS_DASHBOARD_PORT } = { ...settings, ...environment };
-  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp, hasChrome }));
-  return { wrote: true };
+  say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp, hasChrome, isFirst,
+    restaurants: answers.restaurants ?? (now ?? list).restaurants, sends: appsIn({ ...settings, ...environment }).length > 0 }));
+  return { wrote: true, canOpen: isFirst && hasApp && hasChrome };
+}
+
+// The last question of a first setup. Opening the app is the first of the next steps, and here a word does it.
+export async function offerToOpen({ ask, say, app }) {
+  say('');
+  if (!await askYesNo({ ask, say }, 'Open the Table Sniper app now?', { defaultValue: 'yes' })) return say('You can close this window.');
+  let opened = false;
+  try { opened = app.open(); } catch { /* then the person opens it */ }
+  return say(opened ? [
+    'A new window opens in a moment, and the bot runs in it. Leave that one open.',
+    'Your browser shows the dashboard as soon as the bot runs. You can close the',
+    'window you are reading this in.',
+  ].join('\n') : 'The app did not open. Please open it yourself, as step 1 says.');
 }
 
 // What follows the line that installs the bot, and later brings it up to date (install.sh, install.ps1). A new bot is set up at once, and

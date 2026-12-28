@@ -24,6 +24,7 @@ const CLOSED = new Error('closed'); // the input has ended
 const secrets = []; // where a token or a password can be: the settings that hold one, and each answer
 let ended = false;
 let installed = false;
+let written = false; // everything is in its place, and only whether to open the app is asked
 
 const print = text => { if (!ended) process.stdout.write(text); };
 
@@ -57,8 +58,14 @@ function inOneLine(err) {
 }
 
 // Ends the wizard early. runSetup writes its files and returns without a pause in between, so a Ctrl+C or a stray error comes
-// either before the first file, and then this is true, or after end() was called, and then it counts no more.
-const stop = err => end(1, [err !== CLOSED && `Setup could not finish: ${inOneLine(err)}`, NOTHING, installed && LATER].filter(Boolean).join('\n'));
+// either before the first file, and then these words are true, or once all are written. The setup is done then, whatever comes.
+function stop(err) {
+  if (written) {
+    print('\n');
+    return end(0);
+  }
+  return end(1, [err !== CLOSED && `Setup could not finish: ${inOneLine(err)}`, NOTHING, installed && LATER].filter(Boolean).join('\n'));
+}
 
 // The wizard's prompt, as src/setup.mjs wants it. The lines are taken from one iterator, because readline's own question()
 // loses those that come before it asks, as piped answers do.
@@ -77,9 +84,9 @@ function createAsk() {
 async function setup(file) {
   const { ROOT, loadEnv } = await import('../src/env.mjs');
   const { dataDir } = await import('../src/store.mjs');
-  const { runSetup, setupAfterInstall } = await import('../src/setup.mjs');
+  const { offerToOpen, runSetup, setupAfterInstall } = await import('../src/setup.mjs');
   const { channelSteps } = await import('../src/setup-channels.mjs');
-  const { appPlace, makeApp } = await import('./app.mjs');
+  const { appPlace, makeApp, openApp } = await import('./app.mjs');
   const { hasChrome } = await import('./start-chrome.mjs');
   const envFile = file ? path.resolve(file) : path.join(ROOT, '.env');
   const inFile = loadEnv(envFile);
@@ -87,12 +94,18 @@ async function setup(file) {
   for (const env of [inFile, process.env]) secrets.push(env.TELEGRAM_BOT_TOKEN, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
   // The app starts the bot with its own settings, so there is none to make for another file.
   const place = file ? null : appPlace();
-  return (installed ? setupAfterInstall : runSetup)({
-    app: place && { file: place, make: () => makeApp({ file: place }) }, hasChrome: hasChrome(),
-    ask: createAsk(), say: text => print(`${text}\n`), envFile, dataDir: dataDir(settings), environment: process.env,
+  const app = place && { file: place, make: () => makeApp({ file: place }), open: () => openApp({ file: place }) };
+  const io = { ask: createAsk(), say: text => print(`${text}\n`) };
+  const result = await (installed ? setupAfterInstall : runSetup)({
+    ...io, app, hasChrome: hasChrome(), envFile, dataDir: dataDir(settings), environment: process.env,
     // The wizard hands over what the file holds, and a server can be named in the process environment too.
-    channelSteps: io => channelSteps({ ...io, env: { ...io.env, NTFY_SERVER: settings.NTFY_SERVER } }),
+    channelSteps: ({ env, ...prompt }) => channelSteps({ ...prompt, env: { ...env, NTFY_SERVER: settings.NTFY_SERVER } }),
   });
+  if (result.canOpen) {
+    written = true;
+    await offerToOpen({ ...io, app });
+  }
+  return result;
 }
 
 function start() {

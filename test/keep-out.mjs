@@ -5,14 +5,17 @@
 // npm test loads this into every test file. A test file that starts a program, or that reads the settings itself, also
 // imports it, so it holds when that file is run alone. Every program started from there gets it too (NODE_OPTIONS), with
 // an empty TS_ENV_FILE, so a program finds no settings in a file but those its test puts there.
-// The Table Sniper app of this computer is kept out in the same way: TS_APPS_DIR names a temporary folder for the apps a test makes.
+// The Table Sniper app of this computer is kept out in the same way: TS_APPS_DIR names a temporary folder for the apps a test makes. And
+// on a Mac nothing is opened for real, since opening that app would start a bot.
 // It also takes away the temporary folders of a test file when that file ends.
+import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import promises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const APPS = ['/Applications/Table Sniper.app', path.join(os.homedir(), 'Applications', 'Table Sniper.app'),
@@ -55,6 +58,23 @@ for (const api of [fs, promises]) {
       },
     });
   }
+}
+
+// A Mac opens an app or a page with this command. A test that needs one puts its own in front of it on the PATH.
+const REAL_OPEN = '/usr/bin/open';
+function checkCommand(file, args, options) {
+  if (process.platform !== 'darwin' || path.basename(file) !== 'open') return;
+  const dirs = file === 'open' ? (options?.env ?? process.env).PATH?.split(path.delimiter) ?? [] : [path.dirname(file)];
+  if (dirs.map(dir => path.join(dir, 'open')).find(at => fs.existsSync(at)) === REAL_OPEN) throw new Error(`a test must not open ${args.join(' ')}`);
+}
+const checked = run => (file, args, ...rest) => {
+  checkCommand(file, Array.isArray(args) ? args : [], Array.isArray(args) ? rest[0] : args);
+  return run(file, args, ...rest);
+};
+for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync']) {
+  const run = childProcess[name];
+  childProcess[name] = checked(run);
+  if (run[promisify.custom]) childProcess[name][promisify.custom] = checked(run[promisify.custom]);
 }
 syncBuiltinESMExports(); // for import { readFile } from 'node:fs/promises' and the like
 
