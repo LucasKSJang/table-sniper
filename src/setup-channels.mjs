@@ -159,7 +159,7 @@ function lastMessage({ text }, token) {
 }
 
 // A name of signs that nobody sees is none: spaces, signs that only control others, letters without a shape, and an empty braille cell.
-const NAMELESS = /^[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+const NAMELESS = /^[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]*$/u;
 const nameOf = ({ name }) => (NAMELESS.test(name) ? 'someone without a name' : oneLine(name));
 
 // The chat that the alerts go to: that of the person at the prompt, and never that of a stranger who wrote to the bot first. So Enter
@@ -364,7 +364,7 @@ const APPS = {
   },
 
   ntfy: {
-    async ask(io, given, { env, api, host }) {
+    async ask(io, given, { env, api }) {
       const again = Boolean(given.topic);
       const suggested = serverIn(given.server ?? '') ?? serverIn(env.NTFY_SERVER ?? '') ?? NTFY_SH;
       io.say([...opening('ntfy', again),
@@ -379,13 +379,12 @@ const APPS = {
       given.topic = api.newNtfyTopic();
       io.say([
         '',
-        ...(again ? ['Press + in the ntfy app and subscribe to this new topic, all in lowercase:'] : [
+        ...(again ? ['Press + in the ntfy app and type this new topic in lowercase, with the hyphens:'] : [
           '1. Install the ntfy app on your phone, from the App Store or Google Play, and',
           '   let it show notifications.',
-          '2. Press + in the app and subscribe to this topic. All letters are lowercase:',
+          '2. Press + in the app and type this topic in lowercase, including the hyphens:',
         ]),
         ...topicLines(given),
-        `   To copy it, ${host.copy}.`,
         ...(serverIn(given.server) === NTFY_SH ? NTFY_SH_ONLY : []),
         'Keep the topic to yourself: whoever knows it can read your alerts.',
         `${hostOf(given.server)} sees the text of every alert too.`,

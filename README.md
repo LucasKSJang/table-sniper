@@ -2,7 +2,7 @@
 
 table-sniper is a free, open-source reservation bot for Resy and DoorDash. It watches for hard-to-get restaurant reservations and sends the booking link to your phone when a table opens. It runs on your own Mac or Windows PC, and you don't need to know how to program.
 
-You set it up on a computer. If you're on your phone now, send yourself a link to this page and open it on your Mac or PC later. In the meantime, you can install Telegram on your phone and sign up, since that's where you'll get your links. The bot can't use WhatsApp or iMessage.
+You'll need a computer to set it up. If you're on your phone now, send yourself a link to this page and open it on your Mac or PC later. Meanwhile, you can install the app you'll use to get links. You can use Telegram or, on Android, ntfy. You don't need an account for ntfy. The bot can't use WhatsApp or iMessage.
 
 **[Set it up](#quick-start)** · [See it in pictures](docs/GUIDE.md) · [Restaurants and release times](#restaurants-and-release-times) · [Questions and answers](#questions-and-answers)
 
@@ -20,7 +20,7 @@ The dashboard shows which restaurant will release its tables next and which tabl
 
 ## Quick start
 
-If you've never used a terminal, follow the [picture guide](docs/GUIDE.md). It shows all six steps with a picture for each. The [setup guide](docs/SETUP.md) explains them in more detail. If you don't have Telegram yet, set aside about half an hour for everything.
+If you've never used a terminal, follow the [picture guide](docs/GUIDE.md). It shows all six steps with a picture for each. The [setup guide](docs/SETUP.md) explains them in more detail. Set aside about half an hour, or about 20 minutes if you use ntfy on an Android phone.
 
 You need three things.
 
@@ -28,7 +28,7 @@ You need three things.
 - **[Google Chrome](https://www.google.com/chrome/)** on that computer, even if you normally use another browser.
 - **A free alert app on your phone.** The setup suggests Telegram, which you join with your phone number, and shows you how to create a chat for your links. This step takes the longest, and you can do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
 
-To install the bot, you paste one line into a terminal, a window where you type commands. If you'd like to know [what the line does](#what-the-line-does) first, read the explanation below. Copy the line with the button in the right corner of its box. The box shows only part of it.
+To install the bot, paste one line into a terminal, a window where you type commands. It's wise to be careful with lines from websites. Before you paste this one, you can read [what it does and who made it](#what-the-line-does). Use the button in the right corner of the box to copy the line. The box shows only part of it.
 
 **On a Mac**, press Command and the space bar, type `terminal` and press Return. Then paste this line into the window that opens and press Return. If your Mac says "Possible malware, Paste blocked", check that you copied the line from this page and click "Paste Anyway". It shows this to people who rarely use Terminal, whatever command they paste.
 
@@ -56,7 +56,7 @@ To update the bot later, close the window it runs in, open a new terminal and pa
 
 The line creates a folder called `table-sniper` in your home folder and downloads the bot into it, along with a copy of [Node](https://nodejs.org), the program that runs the bot. The setup also adds a small app called Table Sniper that starts the bot. On a Mac, it's in the Applications folder. If you aren't an administrator, it's in the Applications folder inside your home folder. On Windows, it's in the Start menu. Nothing else on your computer changes, and nothing asks for an administrator's password or permission. To [remove the bot](docs/SETUP.md#remove-the-bot), you delete the `table-sniper` folder and the app.
 
-Be careful with lines like this. Scammers use them too, often on pages that ask you to prove you're not a robot. Only paste a line if you know where it comes from. This line gets its script from raw.githubusercontent.com, where GitHub stores the files of its projects. The `LucasKSJang/table-sniper` part of the address stands for this project. [Lucas Jang](https://github.com/LucasKSJang) made the bot. Before you run the script, you or someone who programs can read it in [install.sh](install.sh) for a Mac or [install.ps1](install.ps1) for Windows. Use your own computer and not one from work. If your antivirus program stops the line, leave that program on and [open an issue](https://github.com/LucasKSJang/table-sniper/issues).
+Be careful with lines like this. Scammers use them too, often on pages that ask you to prove you're not a robot. Only paste a line if you know where it comes from. This line gets its script from raw.githubusercontent.com, where GitHub stores the files of its projects. The `LucasKSJang/table-sniper` part of the address stands for this project. [Lucas Jang](https://github.com/LucasKSJang) made the bot. Before you run the script, you or someone who programs can read it in [install.sh](install.sh) for a Mac or [install.ps1](install.ps1) for Windows. Use your own computer instead of one from work. If your antivirus program stops the line, leave that program on and [get help](#where-can-i-get-help).
 
 ### For programmers, with Git
 
@@ -181,7 +181,7 @@ Yes, on Windows 10 and 11. The bot's tests run on Windows after every change, an
 
 ### Where can I get help?
 
-The setup guide ends with [a list of messages](docs/SETUP.md#when-something-does-not-work) you may see and what to do about each one. If that doesn't help, [open an issue](https://github.com/LucasKSJang/table-sniper/issues). You need a free GitHub account for that.
+The setup guide ends with [a list of messages](docs/SETUP.md#when-something-does-not-work) you may see and what to do about each one. If that doesn't help, [open an issue](https://github.com/LucasKSJang/table-sniper/issues). An issue is a public message on the project's GitHub page, and you need a free GitHub account to write one.
 
 ## Responsible use
 

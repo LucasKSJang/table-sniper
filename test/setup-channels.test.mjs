@@ -185,7 +185,6 @@ test('someone who has not pressed "Start" yet hears where the chat is', async ()
 test('what is to be copied out of the window comes with the way to copy it', async () => {
   for (const [platform, copy] of [['darwin', 'drag over it and press Command-C.'], ['win32', 'drag over it, then right-click.']]) {
     assert.match((await steps(['', ...TELEGRAM], { platform })).said, new RegExp(`\\n   tables_\\w+_bot\\n   To copy it, ${copy}\\n`));
-    assert.match((await steps(['ntfy', ...NTFY], { platform })).said, new RegExp(`\\n   [a-z-]{19}\\n   To copy it, ${copy}\\n`)); // Ctrl-C would stop the setup
   }
 });
 
@@ -249,6 +248,14 @@ test('someone without a name to be seen is called that, with what they wrote', a
     const two = await steps(['', TOKEN, '2'], { telegramChatIds: async () => [{ id: '9', name, text: 'hello' }, JANE] });
     assert.match(two.said, /^1\. someone without a name, last message: "hello"$/m);
     assert.equal(two.updates.TELEGRAM_CHAT_ID, '123');
+  }
+});
+
+// The apple is a sign that Apple's fonts alone have, and Unicode has no name for it.
+test('a name in any script is a name, and so are an emoji and the apple of a Mac', async () => {
+  for (const name of ['\u0645\u062d\u0645\u062f', '\u3055\u304f\u3089', '\u{1f373}', '\uf8ff', '.']) {
+    const run = await steps(['', TOKEN, 'yes'], { telegramChatIds: async () => [{ id: '9', name, text: 'hello' }] });
+    assert.ok(run.screen.includes(`Your bot has a message from ${name}.`), JSON.stringify(name));
   }
 });
 
@@ -341,11 +348,13 @@ test('a group is no chat for the alerts, because its buttons would do nothing', 
   assert.equal(run.updates.TELEGRAM_CHAT_ID, '123');
 });
 
-test('the topic of ntfy is short enough to type on a phone', async () => {
+// It has to get to the phone, where a copy made on the computer is of no use.
+test('the topic of ntfy is short enough to type on a phone, and nothing there is to be copied', async () => {
   const run = await steps(['o', '3', ...NTFY]);
   assert.deepEqual(Object.keys(run.updates), ['NTFY_TOPIC'], 'and no NTFY_SERVER while the server is ntfy.sh');
   assert.match(run.updates.NTFY_TOPIC, NEW_TOPIC);
-  assert.match(run.screen, new RegExp(`All letters are lowercase:\\n   ${run.updates.NTFY_TOPIC}\\n`));
+  assert.match(run.screen, new RegExp(`type this topic in lowercase, including the hyphens:\\n   ${run.updates.NTFY_TOPIC}\\n`));
+  assert.doesNotMatch(run.said, /copy/);
   assert.match(run.said, /ntfy\.sh sees the text of every alert/);
 });
 

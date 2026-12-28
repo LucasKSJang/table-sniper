@@ -411,7 +411,7 @@ The rest of this guide is the same for you, except where it says to paste the li
 | "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
 | "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |
 
-If none of this helps, [open an issue](https://github.com/LucasKSJang/table-sniper/issues) and copy the last lines from the bot's window into it. Leave out your tokens, and never attach the file `.env`.
+If none of this helps, [open an issue](https://github.com/LucasKSJang/table-sniper/issues) and copy the last lines from the bot's window into it. An issue is a public message on the project's GitHub page, and you need a free GitHub account to write one. Leave out your tokens, and never attach the file `.env`.
 
 <details>
 <summary>On Windows</summary>
