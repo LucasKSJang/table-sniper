@@ -17,8 +17,8 @@ const NTFY_SH = 'https://ntfy.sh';
 const TELEGRAM_FIRST = [
   '',
   "Alerts go to your phone through Telegram. It's free, it works on iPhone and",
-  'Android, and you can answer the bot there with one tap. WhatsApp and text',
-  "messages can't be used.",
+  'Android, and you can answer the bot there with one tap. WhatsApp, iMessage and',
+  "text messages can't be used.",
 ].join('\n');
 
 const QUESTION = [
@@ -26,10 +26,17 @@ const QUESTION = [
   "ntfy, which doesn't need an account, or s to do this later.",
 ].join('\n');
 
+// ntfy is no advice for an iPhone (NTFY_SH_ONLY).
 const WHATSAPP = [
   "WhatsApp only lets businesses send messages through a program, so the bot can't",
-  "use it. If you don't want to sign up for another app, type ntfy. It needs no",
-  'account, but on an iPhone its alerts can come late or not at all.',
+  'use it. If you have an iPhone, type telegram. On Android, you can also type',
+  "ntfy. It's quicker to set up because it doesn't need an account.",
+].join('\n');
+
+const TEXTS = [
+  "The bot can't send iMessages, text messages or emails. If you have an iPhone,",
+  "type telegram. On Android, you can also type ntfy. It's quicker to set up",
+  "because it doesn't need an account.",
 ].join('\n');
 
 const LIST = [
@@ -155,8 +162,16 @@ const freeUsername = () => `tables_${Array.from({ length: 6 }, () => 'abcdefghjk
 // What the link to the bot carries, and only the person at this prompt can see.
 const newStartCode = () => randomBytes(12).toString('hex');
 
-// The person's chat has to be open before the bot may write to them. code: the "Start" behind this link sends it to the bot.
-const linkLines = ({ username, code }, host) => [`   https://t.me/${username}?start=${code}`, `   ${host.openLink}`, `   Or search for @${username} in Telegram.`];
+// The person's chat has to be open before the bot may write to them. code: the "Start" behind this link sends it to the bot. In a browser
+// the link shows a page of Telegram whose one button opens the app (seen on 2026-12-27). So it leads nowhere for someone who has Telegram
+// in the browser only, and they look for the bot there.
+const linkLines = ({ username, code }, host) => [
+  `   https://t.me/${username}?start=${code}`,
+  `   ${host.openLink}`,
+  '   Press "Start Bot" on the page that opens, and then "Start" in Telegram.',
+  '   That page needs the Telegram app. If you use Telegram in your browser, search',
+  `   for @${username} there instead.`,
+];
 
 // What tells the chats apart, because two different names can look the same: the last thing each of them wrote, cut so that it
 // stays on its line. That can be the token, sent to the bot instead of pasted here.
@@ -258,8 +273,8 @@ const APPS = {
         `   ${freeUsername()}`,
         `   To copy it, ${services.host.copy}.`,
         '4. It answers with a token: a number, a colon and a long mix of letters and',
-        '   digits. Copy it. Whoever has it can write to you as your bot, so keep it to',
-        '   yourself.',
+        "   digits. Copy it. Whoever has it can read and send your bot's messages, so",
+        '   keep it to yourself.',
       ])].join('\n'));
       given.token = await askToken(io, given.token, telegramToken, [
         "That isn't a token. A token is a number, a colon and a long mix of letters and",
@@ -272,9 +287,9 @@ const APPS = {
       // A running bot reads each message at once, and then Telegram has none left for setup.
       const running = given.token === services.env.TELEGRAM_BOT_TOKEN;
       if (running) io.say(`\nIf table-sniper is running, close its ${services.host.window} first. It would take your\nmessage.`);
-      io.say(['', ...(again ? ['Open the chat with your bot through this link, and press "Start" there:'] : [
+      io.say(['', ...(again ? ['Open the chat with your bot through this link:'] : [
         '5. A bot may write only to people who have written to it first. So open the new',
-        '   chat through this link, and press "Start" there:',
+        '   chat through this link:',
       ]), ...linkLines(given, services.host)].join('\n'));
       given.chatId = await askChat(io, given, services);
     },
@@ -487,7 +502,7 @@ function appsNamed(answer) {
 async function askApps(io, again) {
   io.say(again ? '' : TELEGRAM_FIRST);
   const isLater = a => /^(s|skip|later)$/i.test(a);
-  const refusal = (a, hint) => (/whats\s*app/i.test(a) ? WHATSAPP : hint);
+  const refusal = (a, hint) => (/whats\s*app/i.test(a) ? WHATSAPP : /i\s*message|\b(sms|texts?)\b|mail/i.test(a) ? TEXTS : hint);
   const answer = await askText(io, QUESTION, {
     check: a => (/^(y|yes|[o0])?$/i.test(a) || isLater(a) || appsNamed(a) ? null : refusal(a, 'Please press Enter, or type o or s.')),
   });

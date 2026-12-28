@@ -16,6 +16,7 @@ import { validateRules } from '../src/rules.mjs';
 import { hasChrome } from '../scripts/start-chrome.mjs';
 import { askText, askYesNo, mergeEnv, numbersIn, offerToOpen, runSetup, setupAfterInstall, writePrivate } from '../src/setup.mjs';
 import { createStore } from '../src/store.mjs';
+import { ANSWERS, SAVED } from './first-setup.mjs';
 
 // Invented values: no real bot or chat.
 const TELEGRAM = { TELEGRAM_BOT_TOKEN: '123456:new-invented-token', TELEGRAM_CHAT_ID: '42' };
@@ -640,6 +641,13 @@ test('the first summary says where everything goes, and names no file and no set
   assert.doesNotMatch(summary, /\.env|rules\.json|TELEGRAM_/);
   assert.match((await setup(files(t), answers, { app, platform: 'win32' })).summary, /\nThe Table Sniper app, which starts the bot, goes into the Start menu\.$/);
   assert.doesNotMatch((await setup(files(t), answers)).summary, /Table Sniper app/, 'where there is none');
+  // Only an administrator may write to the Applications folder of a Mac, so for others the app goes into their own (scripts/app.mjs).
+  const jane = files(t);
+  const hers = { file: path.join(jane.dir, 'Applications', 'Table Sniper.app'), make: () => {} };
+  assert.match((await setup(jane, answers, { app: hers, home: jane.dir })).summary, /goes into the Applications folder\ninside your home folder\.$/);
+  // Someone who has the bot twice, or who deleted only its folder, has an app already.
+  const again = files(t);
+  assert.match((await setup(again, answers, { app: { ...app, isThere: true }, platform: 'win32', home: again.dir })).summary, /Start menu\.\nIt replaces the Table Sniper app you have now\.$/);
   // With a folder for the list elsewhere, one name would not say it all.
   const apart = files(t);
   const split = await setup({ ...apart, dataDir: path.join(apart.dir, 'elsewhere', 'data') }, answers);
@@ -651,8 +659,11 @@ test('on Windows the first summary says when others can read what is saved', asy
   const others = /\nOther people who use this computer may be able to read them, because the folder\nis outside your own user folder\.$/;
   const at = files(t);
   assert.match((await setup(at, ['', '7', '', 'yes'], { platform: 'win32', home: path.join(at.dir, 'jane') })).summary, others);
-  for (const home of [path.dirname(at.dir), path.dirname(at.dir).toUpperCase()]) {
-    assert.doesNotMatch((await setup(files(t), ['', '7', '', 'yes'], { platform: 'win32', home })).summary, /Other people/, 'Windows takes capitals and small letters for the same');
+  const next = files(t);
+  assert.match((await setup(next, ['', '7', '', 'yes'], { platform: 'win32', home: next.dir.slice(0, -1) })).summary, others, 'and one whose name only begins the same');
+  const above = path.dirname(at.dir); // Windows takes capitals and small letters for the same, and a user folder can be a whole drive
+  for (const home of [above, above.toUpperCase(), above + path.sep, path.parse(above).root]) {
+    assert.doesNotMatch((await setup(files(t), ['', '7', '', 'yes'], { platform: 'win32', home })).summary, /Other people/, home);
   }
   assert.doesNotMatch((await setup(files(t), ['', '7', '', 'yes'], { home: path.join(at.dir, 'jane') })).summary, /Other people/, 'on a Mac the files are closed');
 });
@@ -785,7 +796,7 @@ test('the next steps lead to what is still to be chosen on the dashboard', async
 // A stranger's bot can be silent for days, and looks broken then.
 test('the next steps say how someone knows that the bot is watching', async t => {
   const { end } = await setup(files(t), ['', '7', '', 'yes']);
-  assert.match(end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. Every evening at 10 PM you get a summary, so you know that the bot is watching\./);
+  assert.match(end.replace(/\s+/g, ' '), /You'll get a message on your phone as soon as the bot starts\. It can take days until a table opens at a popular restaurant\. Every evening at 10 PM you get a summary, so you know that the bot is watching\./);
   // It is 10 PM where the restaurants are, and so another time for someone who lives elsewhere.
   const elsewhere = await setup(files(t), ['America/New_York', '7', '', 'yes'], { systemZone: 'America/Los_Angeles' });
   assert.match(elsewhere.end.replace(/\s+/g, ' '), / Every evening at 10 PM \(America\/New_York\) you get a summary, so you know that the bot is watching\./);
@@ -794,7 +805,7 @@ test('the next steps say how someone knows that the bot is watching', async t =>
   assert.match(unknown.end, /at 10 PM \(America\/New_York\)/);
   const printed = await setup(files(t), ['', '7', '', 'yes'], { channelSteps: nothing });
   assert.match(printed.end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. "Last check" on the dashboard shows you that the bot is watching\./);
-  assert.doesNotMatch(printed.end, /summary/, 'nothing brings it');
+  assert.doesNotMatch(printed.end, /summary|message/, 'nothing brings them');
 });
 
 test('someone who has just chosen restaurants hears where the days and times are chosen', async t => {
@@ -1144,6 +1155,15 @@ test('npm run setup works with piped answers', LIMIT, async t => {
   assert.equal(run.err, '');
 });
 
+test('the answers that GitHub gives a real install still lead to its end', LIMIT, async t => {
+  const at = files(t);
+  const ntfy = await ntfyServer(t);
+  const run = await command(t, at, { env: { NTFY_SERVER: ntfy.address }, answers: ANSWERS }).ended;
+  assert.equal(run.code, 0, run.out + run.err);
+  assert.match(run.out, SAVED);
+  assert.deepEqual([onIn(at), ntfy.posts.length], [['eightysix', 'carbone'], 1]);
+});
+
 // As for the bot itself (loadSettings): what is said and where the files go must be true for the bot that starts afterwards.
 test('the settings are those of the env file, and over them those of the process environment', LIMIT, async t => {
   for (const both of [false, true]) {
@@ -1182,10 +1202,14 @@ test('npm run setup makes the app for the folder it is in, and not when it write
   assert.equal(run.code, 0, run.out + run.err);
   const [name] = fs.readdirSync(apps);
   assert.match(run.out, /The Table Sniper app, which starts the bot, goes into /);
+  assert.doesNotMatch(run.out, /It replaces/);
   const made = path.join(apps, name);
   const text = process.platform === 'win32' ? fs.readFileSync(made, 'utf16le') + fs.readFileSync(made).subarray(1).toString('utf16le')
     : fs.readFileSync(path.join(made, 'Contents', 'MacOS', 'Table Sniper'), 'utf8');
   assert.ok(text.includes(fs.realpathSync(copy)), 'it starts the bot in this folder');
+  for (const saved of ['.env', 'data']) fs.rmSync(path.join(copy, saved), { recursive: true, force: true }); // a first setup again, with the app still there
+  const next = await command(t, at, { answers, root: copy, args: [], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } }).ended;
+  assert.match(next.out, /\nIt replaces the Table Sniper app you have now\.\n/);
 });
 
 // What install.sh and install.ps1 start at their end, in a folder of its own.

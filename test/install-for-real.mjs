@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { ANSWERS, SAVED } from './first-setup.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -57,8 +58,7 @@ async function paste(answers) {
 }
 const read = name => fs.readFileSync(path.join(folder, name), 'utf8');
 
-// New York, two restaurants for 2 and for 2 or 4, ntfy instead of Telegram, the test message has arrived, and yes, write it all.
-assert.match(await paste(['America/New_York', '1,7', '', '2,4', 'o', '3', '', '', 'yes', 'yes']), /Everything is written/);
+assert.match(await paste(ANSWERS), SAVED);
 assert.equal(JSON.parse(read('data/rules.json')).restaurants.filter(x => x.enabled).length, 2);
 assert.match(read('.env'), /^NTFY_TOPIC=.+/m);
 assert.equal(sent.length, 1);

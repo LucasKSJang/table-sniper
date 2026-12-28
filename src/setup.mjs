@@ -244,6 +244,12 @@ function appsIn(settings) {
   return Object.keys(CHANNEL_LABELS).filter(name => config[name]).map(name => CHANNEL_LABELS[name]);
 }
 
+// Whether folder is inside home, as Windows sees it: capitals and small letters are the same there, and another drive is elsewhere.
+function isInside(folder, home) {
+  const way = path.win32.relative(home, folder);
+  return way.split('\\')[0] !== '..' && !path.win32.isAbsolute(way);
+}
+
 // What the yes is asked for. A setting is named, never shown: one of them is a token. keys: the settings that change.
 // copies: the names for a copy of .env and of the list, or null where none is made. app: the Table Sniper app, or null. isFirst: nothing
 // was set up here when the questions began. Then all of it is new, and the folder says enough about where it goes. home: the person's own
@@ -259,10 +265,16 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
   const folder = path.dirname(envFile);
   if (isFirst && !copies.env && !copies.list && path.dirname(path.dirname(rulesFile)) === folder) {
     lines.push("Your settings stay on this computer, in the bot's folder:", `  ${folder}`);
-    if (platform === 'win32' && !`${folder}${path.sep}`.toLowerCase().startsWith(`${home}${path.sep}`.toLowerCase())) {
+    if (platform === 'win32' && !isInside(folder, home)) {
       lines.push('Other people who use this computer may be able to read them, because the folder', 'is outside your own user folder.');
     }
-    if (app) lines.push(`The Table Sniper app, which starts the bot, goes into ${hostFor(platform).apps}.`);
+    if (app) {
+      // Where only an administrator may write to the Applications folder of a Mac, the app goes into the user's own (scripts/app.mjs).
+      const isTheirs = platform === 'darwin' && path.dirname(app.file) === path.join(home, 'Applications');
+      lines.push(...(isTheirs ? ['The Table Sniper app, which starts the bot, goes into the Applications folder', 'inside your home folder.']
+        : [`The Table Sniper app, which starts the bot, goes into ${hostFor(platform).apps}.`]));
+      if (app.isThere) lines.push('It replaces the Table Sniper app you have now.');
+    }
     return lines.join('\n');
   }
   lines.push(
@@ -324,6 +336,7 @@ function nextSteps({ platform, port, copies, hasApp, hasChrome, restaurants, sen
     GUIDE,
     'The bot never asks for your passwords.',
     '',
+    ...(sends ? ["You'll get a message on your phone as soon as the bot starts."] : []),
     'It can take days until a table opens at a popular restaurant.',
     ...(!sends ? ['"Last check" on the dashboard shows you that the bot is watching.']
       : elsewhere ? [`Every evening at 10 PM (${elsewhere}) you get a summary, so`, 'you know that the bot is watching.']
@@ -344,7 +357,8 @@ function makeApp(app, say) {
 
 // envFile and dataDir have no default, so a call that forgets one cannot reach the files of a running bot. channelSteps
 // asks about the alert apps and returns their .env keys. environment: the process environment, which the bot puts over .env
-// (loadSettings). app: the Table Sniper app, as { file, make, open } with its place, what makes it and what opens it, or null for none.
+// (loadSettings). app: the Table Sniper app, as { file, isThere, make, open } with its place, whether one is there already, what makes it
+// and what opens it, or null for none.
 // Answers { wrote, canOpen }: whether everything was written, and whether opening the app now starts a bot with these settings.
 export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null, hasChrome = true,
   systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform, home = os.homedir() }) {

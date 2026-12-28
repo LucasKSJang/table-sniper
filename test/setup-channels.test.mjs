@@ -111,7 +111,7 @@ test('Enter sets up Telegram alone', async () => {
 test('the first question says what Telegram is good for and what the bot cannot use, word for word', async () => {
   const { screen } = await steps(['', ...TELEGRAM]);
   assert.ok(screen.replaceAll('\n', ' ').startsWith(" Alerts go to your phone through Telegram. It's free, it works on iPhone and Android, "
-    + "and you can answer the bot there with one tap. WhatsApp and text messages can't be used. "
+    + "and you can answer the bot there with one tap. WhatsApp, iMessage and text messages can't be used. "
     + "Press Enter to set up Telegram. Type o to choose other apps, such as Discord or ntfy, which doesn't need an account, or s to do this later. "), screen);
 });
 
@@ -129,6 +129,7 @@ test('words choose as well as the keys do', async () => {
   assert.deepEqual((await steps(['Discord', ...DISCORD])).on, ['discord']);
   assert.deepEqual((await steps(['ntfy', ...NTFY])).on, ['ntfy']);
   assert.deepEqual((await steps(['o', 'ntfy, Telegram', ...NTFY, ...TELEGRAM])).tests.map(([name]) => name), ['ntfy', 'telegram']);
+  assert.deepEqual((await steps(['telegram, Telegram', ...TELEGRAM])).tests.map(([name]) => name), ['telegram'], 'each once');
 });
 
 test('s at the list of the other apps goes on without one too', async () => {
@@ -139,16 +140,19 @@ test('s at the list of the other apps goes on without one too', async () => {
   }
 });
 
-// Most people type the name of the app they have.
-test('someone who asks for WhatsApp hears why it is not there', async () => {
-  const why = / WhatsApp only lets businesses send messages through a program, so the bot can't use it\. If you don't want to sign up for another app, type ntfy\. It needs no account, but on an iPhone its alerts can come late or not at all\. /;
-  for (const typed of ['whatsapp', 'WhatsApp', 'Whats App please']) {
+// Most people type the name of the app they have, and which other one is easiest for them depends on their phone.
+test('someone who asks for WhatsApp, iMessage or a text message hears why it is not there and what to type instead', async () => {
+  const instead = " If you have an iPhone, type telegram. On Android, you can also type ntfy. It's quicker to set up because it doesn't need an account.";
+  const [whatsapp, texts] = ["WhatsApp only lets businesses send messages through a program, so the bot can't use it.",
+    "The bot can't send iMessages, text messages or emails."].map(why => why + instead);
+  for (const [typed, why] of [['whatsapp', whatsapp], ['WhatsApp', whatsapp], ['Whats App please', whatsapp], ['imessage', texts], ['iMessage', texts],
+    ['SMS', texts], ['text message', texts], ['e-mail', texts], ['gmail', texts]]) {
     const run = await steps([typed, '', ...TELEGRAM]);
-    assert.match(run.words, why, typed);
+    assert.ok(run.words.includes(why), `${typed}: ${run.words}`);
     assert.deepEqual([run.times(QUESTION), run.on], [2, ['telegram']]);
   }
-  assert.match((await steps(['o', 'whatsapp', '1', ...TELEGRAM])).words, why, 'at the list too');
-  assert.doesNotMatch((await steps(['imessage', '', ...TELEGRAM])).words, /businesses/);
+  assert.ok((await steps(['o', 'whatsapp', 'telegram', ...TELEGRAM])).words.includes(whatsapp), 'at the list too, and what it says works there');
+  assert.ok(!(await steps(['signal', '', ...TELEGRAM])).words.includes('If you have an iPhone'));
 });
 
 test('s at the first question goes on without an app, and says once what that means', async () => {
@@ -201,7 +205,9 @@ test('what is to be copied out of the window comes with the way to copy it', asy
     ['win32', 'To copy it, drag over it, then right-click.', 'Drag over it, right-click to copy it, and paste it into your browser.']]) {
     const { said } = await steps(['', ...TELEGRAM], { platform });
     assert.match(said, new RegExp(`\\n   tables_\\w+_bot\\n   ${copy}\\n`));
-    assert.match(said, new RegExp(`\\n   https://t\\.me/\\S+\\n   ${open}\\n   Or search for @${BOT} in Telegram\\.`));
+    // In a browser the link shows a page of Telegram, and its button opens the app only.
+    assert.match(said, new RegExp(`\\n   https://t\\.me/\\S+\\n   ${open}\\n   Press "Start Bot" on the page that opens, and then "Start" in Telegram\\.\\n`));
+    assert.match(said.replace(/\s+/g, ' '), new RegExp(`That page needs the Telegram app\\. If you use Telegram in your browser, search for @${BOT} there instead\\.`));
   }
 });
 

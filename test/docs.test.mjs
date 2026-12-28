@@ -18,7 +18,9 @@ const spoken = time => ({ '00:00': 'midnight', '12:00': 'noon' }[time]
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }); // without a comma before "and"
 const RESTAURANTS = CATALOG.map(e => {
   const times = e.schedule.fastWindows.map(dropTime).map(spoken);
-  return [e.name, times.length ? list.format(times) : 'no fixed time', e.platform === 'resy' ? 'Resy' : 'DoorDash', e.about.replace(' \u00b7 ', ', ')];
+  const weeks = Math.round(e.daysAhead / 7); // the bot looks a day further ahead than some of them release
+  return [e.name, `${times.length ? list.format(times) : 'no fixed time'}, ${weeks} week${weeks === 1 ? '' : 's'} ahead`,
+    e.platform === 'resy' ? 'Resy' : 'DoorDash', e.about.replace(' \u00b7 ', ', ')];
 });
 
 test('the README lists each restaurant that comes with the bot, where to book it and when its new tables come out', () => {

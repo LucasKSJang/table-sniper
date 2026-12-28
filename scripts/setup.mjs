@@ -6,6 +6,7 @@
 // package.json starts this with "node --", after which Node leaves every option alone.
 // An older Node stops at the syntax of the bot's files, with nothing a person can read. So this file keeps to what an old one
 // knows (no ?. or ??), imports nothing of the bot up here, and loads the rest once it has seen the version.
+import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import util from 'node:util';
@@ -94,7 +95,7 @@ async function setup(file) {
   for (const env of [inFile, process.env]) secrets.push(env.TELEGRAM_BOT_TOKEN, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
   // The app starts the bot with its own settings, so there is none to make for another file.
   const place = file ? null : appPlace();
-  const app = place && { file: place, make: () => makeApp({ file: place }), open: () => openApp({ file: place }) };
+  const app = place && { file: place, isThere: fs.existsSync(place), make: () => makeApp({ file: place }), open: () => openApp({ file: place }) };
   const io = { ask: createAsk(), say: text => print(`${text}\n`) };
   const result = await (installed ? setupAfterInstall : runSetup)({
     ...io, app, hasChrome: hasChrome(), envFile, dataDir: dataDir(settings), environment: process.env,

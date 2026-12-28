@@ -1,6 +1,6 @@
 # Setting up table-sniper
 
-This guide walks you through setting up table-sniper, a free bot that watches Resy and DoorDash for the tables you want and sends the booking link to your phone. You don't need to know how to program. You paste one line and answer some questions. If you're comfortable with a terminal, you can follow the shorter [quick start](../README.md#quick-start). If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
+This guide walks you through setting up table-sniper, a free bot that watches Resy and DoorDash for the tables you want and sends the booking link to your phone. You don't need to know how to program. You paste one line and answer some questions. If you'd rather follow pictures, open the [picture guide](GUIDE.md). If you're comfortable with a terminal, the [quick start](../README.md#quick-start) is shorter.
 
 The steps cover both Mac and Windows. In the later sections, click "On Windows" to open the instructions for Windows. The bot's tests run on Windows after every change. A script has also gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
 
@@ -37,13 +37,11 @@ A terminal is a window where you type commands instead of clicking.
 
 Copy the line for your computer with the button in the right corner of its box. The box only shows part of the line.
 
-**On a Mac**, paste this line into the terminal with Command-V and press Return.
+**On a Mac**, paste this line into the terminal with Command-V and press Return. Your Mac may show the words "Possible malware, Paste blocked". If you rarely use Terminal, it can show this warning for any command that you paste from a website. Check that you copied the line from this page, and click "Paste Anyway".
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.sh)"
 ```
-
-Your Mac may show the words "Possible malware, Paste blocked". If you rarely use Terminal, it can show this warning for any command that you paste from a website. Check that you copied the line from this page, and click "Paste Anyway".
 
 **On Windows**, paste this line into Command Prompt with Ctrl-V and press Enter.
 
@@ -64,8 +62,8 @@ When the bot is on your computer, the setup starts in the same window. When a qu
 3. **Set up Telegram.** You'll get your alerts in a chat of your own, and you set it up here. The account that sends them is free. Telegram calls it a bot because a program runs it. The setup shows you each step on the screen. If you'd rather do this later, type `s`.
    - Install Telegram on your phone and sign up there. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste. Either one shows a code and tells you how to scan it with Telegram on your phone.
    - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name first, and you can choose any name. The username it asks for next has to end in `bot`, and nobody else can have it yet. The setup suggests one you can copy.
-   - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can write to you as your bot.
-   - The setup shows you a link to your new chat and tells you how to open it. Press "Start" in the chat that opens. Then go back to the terminal and press Return. The setup tells you that you're connected, and a test message arrives on your phone.
+   - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can read and send your bot's messages.
+   - The setup shows you a link to your new chat and tells you how to open it. Press "Start Bot" on the page that opens, and then "Start" in Telegram. That page needs the Telegram app. If you use Telegram in your browser, search for your bot's username there and press "Start". Then go back to the terminal and press Return. The setup tells you that you're connected, and a test message arrives on your phone.
 4. **Answer the last questions.** The setup shows you what it will save and where. Type `yes`. It also puts an app called Table Sniper on your computer and offers to open it. Press Return to open it.
 
 To use an app other than Telegram, or more than one app, type `o` when the setup offers Telegram. Then type the numbers of the apps you want, such as `2` or `1,3`.
@@ -167,7 +165,7 @@ If a table disappears and comes back, the bot sends the link again. If that's to
 
 DoorDash keeps some tables for DashPass members, and the alert says so when it is one of those. If you don't have DashPass, you can switch off "Tables for DashPass members" in the same place, and the bot leaves them out.
 
-The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 10 PM, the bot also sends a summary of its day. If the summary doesn't arrive, the bot has stopped.
+The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 10 PM, the bot also sends a summary of its day. If the summary doesn't arrive, either the bot has stopped or your computer was off or asleep between 10 PM and midnight.
 
 ## Let the bot hold or book a table
 
@@ -233,7 +231,7 @@ The list has room for 20 restaurants, and 15 are there from the start. To make r
 
 The bot can only watch for tables while it's running and the computer is awake.
 
-**The bot keeps your computer from going to sleep on its own**, though the screen may go dark. It can't do anything about a closed lid, a power button or an empty battery. Plug the computer in and leave the lid open. If the computer still sleeps through a release, the bot tells you when it wakes up.
+**The bot keeps your computer from going to sleep on its own**, though the screen may go dark. You can also lock the screen. The bot can't do anything about a closed lid, a power button or an empty battery. Plug the computer in and leave the lid open. If the computer still sleeps through a release, the bot tells you when it wakes up.
 
 **The bot can start automatically whenever you log in to your Mac.** Open System Settings, click "General" and then "Login Items & Extensions", which older versions call "Login Items". Press + under "Open at Login" and choose Table Sniper in your Applications folder. The dashboard then opens each time too. If you don't want that, choose `start.command` in the `table-sniper` folder instead.
 
