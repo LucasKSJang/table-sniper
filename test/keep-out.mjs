@@ -6,7 +6,8 @@
 // imports it, so it holds when that file is run alone. Every program started from there gets it too (NODE_OPTIONS), with
 // an empty TS_ENV_FILE, so a program finds no settings in a file but those its test puts there.
 // The Table Sniper app of this computer is kept out in the same way: TS_APPS_DIR names a temporary folder for the apps a test makes. And
-// on a Mac nothing is opened for real, since opening that app would start a bot.
+// on a Mac a program that starts the command "open" itself, as the bot's do, opens nothing for real, since opening that app would start a
+// bot. A shell that a test starts can still open things.
 // It also takes away the temporary folders of a test file when that file ends.
 import childProcess from 'node:child_process';
 import fs from 'node:fs';
@@ -64,7 +65,7 @@ for (const api of [fs, promises]) {
 const REAL_OPEN = '/usr/bin/open';
 function checkCommand(file, args, options) {
   if (process.platform !== 'darwin' || path.basename(file) !== 'open') return;
-  const dirs = file === 'open' ? (options?.env ?? process.env).PATH?.split(path.delimiter) ?? [] : [path.dirname(file)];
+  const dirs = file === 'open' ? ((options?.env ?? process.env).PATH ?? '/usr/bin:/bin').split(path.delimiter) : [path.dirname(file)];
   if (dirs.map(dir => path.join(dir, 'open')).find(at => fs.existsSync(at)) === REAL_OPEN) throw new Error(`a test must not open ${args.join(' ')}`);
 }
 const checked = run => (file, args, ...rest) => {

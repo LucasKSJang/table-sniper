@@ -32,14 +32,14 @@ const SET = {
 
 const QUESTION = 'Press Enter to set up Telegram. Type o to choose other apps';
 const PRESSED = 'Press Enter once you have pressed "Start"';
-const SEND_IT_ONE = 'Nothing has reached the bot yet. Press "Start" in the chat with it';
+const SEND_IT_ONE = 'No message has arrived yet. Press "Start" in the new chat';
 const SUBSCRIBED = 'Press Enter once you have subscribed';
 const ARRIVED = 'Did it arrive on your phone?';
 const FAILED = 'Try again, re-enter, or skip this app?';
 const LIST = `1. Telegram: alerts with buttons, free.
 2. Discord: alerts with buttons, for people who already use Discord.
 3. ntfy: alerts without buttons. It's the quickest to set up and needs no
-   account, but on an iPhone an alert can come late.`;
+   account, but on an iPhone its alerts can come late or not at all.`;
 const PUSH_ONLY = /ntfy has no buttons[^]*"Links only"[^]*on the dashboard/;
 
 // What someone types to set up each app, when all goes well.
@@ -76,7 +76,7 @@ const fakes = { sendTest: async () => ({ ok: true }), telegramBotName: async () 
 // ones, which reach nothing. tests holds what was to be sent, as [app, its settings], and sentAfter the question before it.
 // words is all that the wizard said, wherever its lines break.
 const everyLine = [];
-async function steps(answers, { env = {}, ...services } = {}) {
+async function steps(answers, { env = {}, installed, platform, ...services } = {}) {
   const p = person(answers);
   const api = { ...fakes, ...services };
   const [tests, sentAfter] = [[], []];
@@ -86,7 +86,7 @@ async function steps(answers, { env = {}, ...services } = {}) {
     return api.sendTest(name, settings);
   };
   try {
-    const updates = await channelSteps({ ask: p.ask, say: p.say, env, api: { ...api, sendTest: sending } });
+    const updates = await channelSteps({ ask: p.ask, say: p.say, env, installed, platform, api: { ...api, sendTest: sending } });
     assert.deepEqual(p.left, [], 'every answer was asked for');
     const said = p.said.join('\n');
     return { updates, tests, sentAfter, asked: p.asked, said, words: said.replace(/\s+/g, ' '), screen: p.screen.join('\n'),
@@ -109,19 +109,45 @@ test('Enter sets up Telegram alone', async () => {
 });
 
 test('the first question says what Telegram is good for and what the bot cannot use, word for word', async () => {
-  const run = await steps(['', ...TELEGRAM]);
-  assert.equal(run.asked[0].replaceAll('\n', ' '), "Alerts go to your phone through Telegram. It's free, it works on iPhone and Android, "
+  const { screen } = await steps(['', ...TELEGRAM]);
+  assert.ok(screen.replaceAll('\n', ' ').startsWith(" Alerts go to your phone through Telegram. It's free, it works on iPhone and Android, "
     + "and you can answer the bot there with one tap. WhatsApp and text messages can't be used. "
-    + "Press Enter to set up Telegram. Type o to choose other apps, such as Discord or ntfy, which doesn't need an account, or s to do this later.");
+    + "Press Enter to set up Telegram. Type o to choose other apps, such as Discord or ntfy, which doesn't need an account, or s to do this later. "), screen);
+});
+
+test('an answer it does not know brings back only the question, and not all that stands before it', async () => {
+  for (const [answers, times] of [[['x', 'imessage', '', ...TELEGRAM], 3], [['', 's', '', ...TELEGRAM], 2]]) { // the second leaves Telegram out first
+    const run = await steps(answers);
+    assert.deepEqual([run.words.split('Alerts go to your phone through Telegram').length - 1, run.times(QUESTION)], [1, times]);
+  }
+});
+
+// People type words where a key would do, and the name of the app they want.
+test('words choose as well as the keys do', async () => {
+  for (const typed of ['y', 'Yes', 'telegram', 'Telegram']) assert.deepEqual((await steps([typed, ...TELEGRAM])).on, ['telegram'], typed);
+  for (const typed of ['skip', 'Later']) assert.deepEqual((await steps([typed])).asked.length, 1, typed);
+  assert.deepEqual((await steps(['Discord', ...DISCORD])).on, ['discord']);
+  assert.deepEqual((await steps(['ntfy', ...NTFY])).on, ['ntfy']);
+  assert.deepEqual((await steps(['o', 'ntfy, Telegram', ...NTFY, ...TELEGRAM])).tests.map(([name]) => name), ['ntfy', 'telegram']);
+});
+
+test('s at the list of the other apps goes on without one too', async () => {
+  for (const typed of ['s', 'S', 'skip']) {
+    const run = await steps(['o', typed]);
+    assert.deepEqual([run.updates, run.asked.length], [{}, 2]);
+    assert.match(run.words, /You have no alert app now\./);
+  }
 });
 
 // Most people type the name of the app they have.
 test('someone who asks for WhatsApp hears why it is not there', async () => {
+  const why = / WhatsApp only lets businesses send messages through a program, so the bot can't use it\. If you don't want to sign up for another app, type ntfy\. It needs no account, but on an iPhone its alerts can come late or not at all\. /;
   for (const typed of ['whatsapp', 'WhatsApp', 'Whats App please']) {
     const run = await steps([typed, '', ...TELEGRAM]);
-    assert.match(run.words, /^ ?WhatsApp lets only businesses send messages with a program, so it can't be used\. Press Enter for Telegram, or type o/, typed);
+    assert.match(run.words, why, typed);
     assert.deepEqual([run.times(QUESTION), run.on], [2, ['telegram']]);
   }
+  assert.match((await steps(['o', 'whatsapp', '1', ...TELEGRAM])).words, why, 'at the list too');
   assert.doesNotMatch((await steps(['imessage', '', ...TELEGRAM])).words, /businesses/);
 });
 
@@ -143,10 +169,18 @@ test('"Start" behind the link shows whose chat it is, whoever else has written t
   assert.ok(run.said.includes(`\n   https://t.me/${BOT}?start=${CODE}\n`), run.said);
   assert.match(run.said, /^You're connected, Jane\.$/m);
   assert.deepEqual([run.updates.TELEGRAM_CHAT_ID, run.times('?')], ['123', 0]);
-  assert.match((await steps(['', ...WRITTEN], { telegramChatIds: async () => [{ ...THROUGH_THE_LINK, name: '\u200b' }] })).said, /^You're connected\.$/m, 'a name that nobody sees');
+  const called = async names => (await steps(['', ...WRITTEN], { telegramChatIds: async () => [{ ...THROUGH_THE_LINK, ...names }] })).said.match(/^You're connected.*$/m)[0];
+  assert.equal(await called({ name: '\u200b' }), "You're connected.", 'a name that nobody sees');
+  assert.equal(await called({ name: 'jane_d', firstName: 'Jane' }), "You're connected, Jane.", 'as people call her');
+  assert.equal(await called({ name: 'jane_d', firstName: '\u200b' }), "You're connected, jane_d.");
   const again = await steps(['no', '', 'no', '', ''], { env: SET.telegram });
   assert.ok(again.said.includes(`https://t.me/${BOT}?start=${CODE}`), 'and so it is when Telegram is set up again');
   assert.equal(again.updates.TELEGRAM_CHAT_ID, '123');
+});
+
+test('a chat that came without a code is not taken for the one of the link', async () => {
+  const run = await steps(['', ...WRITTEN, 'yes'], { ...byJane, newStartCode: () => undefined });
+  assert.equal(run.times('Is that you?'), 1);
 });
 
 test('the code of the link is a new one each time, and one that Telegram takes', async () => {
@@ -162,6 +196,15 @@ test('the code of the link is a new one each time, and one that Telegram takes',
 });
 
 // A name that somebody has is refused, and thinking of one that nobody has takes people a while.
+test('what is to be copied out of the window comes with the way to copy it', async () => {
+  for (const [platform, copy, open] of [['darwin', 'To copy it, drag over it and press Command-C.', 'To open it, hold Command and double-click it.'],
+    ['win32', 'To copy it, drag over it, then right-click.', 'Drag over it, right-click to copy it, and paste it into your browser.']]) {
+    const { said } = await steps(['', ...TELEGRAM], { platform });
+    assert.match(said, new RegExp(`\\n   tables_\\w+_bot\\n   ${copy}\\n`));
+    assert.match(said, new RegExp(`\\n   https://t\\.me/\\S+\\n   ${open}\\n   Or search for @${BOT} in Telegram\\.`));
+  }
+});
+
 test('the username it suggests is a new one each time, and one that Telegram takes', async () => {
   const names = await Promise.all([1, 2].map(async () => (await steps(['', ...TELEGRAM])).said.match(/^ {3}(\w+bot)$/m)[1]));
   assert.notEqual(names[0], names[1]);
@@ -190,8 +233,8 @@ test('an unknown answer asks again', async () => {
   assert.equal(run.updates.TELEGRAM_BOT_TOKEN, TOKEN);
 });
 
-test('only numbers from the list choose the other apps', async () => {
-  const refused = ['', '4', '0', '2,4', 'Discord', ','];
+test('only what is on the list chooses an app', async () => {
+  const refused = ['', '4', '0', '2,4', 'Signal', 'ntfy, Signal', ','];
   const run = await steps(['0', ...refused, ' 3, 1,1', ...NTFY, ...TELEGRAM]); // a zero looks like an o
   assert.equal(run.times('Which apps should alerts go to? (numbers, separated by commas)'), refused.length + 1);
   assert.deepEqual(run.tests.map(([name]) => name), ['ntfy', 'telegram'], 'in the order typed, each once');
@@ -228,6 +271,7 @@ test('someone whose bot may be running hears to close it when no message comes',
     const answers = [[], [JANE]];
     const run = await steps(['no', '', 'no', token, '', '', 'yes'], { env: SET.telegram, telegramChatIds: async () => answers.shift() });
     assert.equal(/close the bot first/.test(run.words), want);
+    assert.equal(/If table-sniper is running, close its \w+ window first\. It would take your message\. .*t\.me/.test(run.words), want, 'before the message is sent, too');
   }
 });
 
@@ -596,6 +640,9 @@ test('with no app set up the wizard asks once more, and then says what that mean
     assert.match(none.words, words);
   }
   assert.match(none.words, /You have left out every app you chose/, 'why the question is there again');
+  const withGit = await steps(['s'], { installed: false }); // no line installed that one
+  assert.match(withGit.words, /until you add an app\. To add one, type npm run setup\.$/);
+  assert.doesNotMatch(withGit.words, /paste/);
   const second = await steps(['', 's', '', ...TELEGRAM]);
   assert.deepEqual(second.on, ['telegram']);
   assert.doesNotMatch(second.words, /own window/);

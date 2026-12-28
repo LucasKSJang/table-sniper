@@ -17,7 +17,7 @@ const USAGE = [
   'It writes the settings to .env, where the bot looks for them. For another file:',
   '  npm run setup -- --env-file <path>',
 ].join('\n');
-const NOTHING = 'Nothing was written.';
+const NOTHING = 'Nothing was saved.';
 const LATER = 'table-sniper is installed. To go on with the setup later, paste the same line again.'; // with --installed
 const CLOSED = new Error('closed'); // the input has ended
 
@@ -99,7 +99,7 @@ async function setup(file) {
   const result = await (installed ? setupAfterInstall : runSetup)({
     ...io, app, hasChrome: hasChrome(), envFile, dataDir: dataDir(settings), environment: process.env,
     // The wizard hands over what the file holds, and a server can be named in the process environment too.
-    channelSteps: ({ env, ...prompt }) => channelSteps({ ...prompt, env: { ...env, NTFY_SERVER: settings.NTFY_SERVER } }),
+    channelSteps: ({ env, ...prompt }) => channelSteps({ ...prompt, installed, env: { ...env, NTFY_SERVER: settings.NTFY_SERVER } }),
   });
   if (result.canOpen) {
     written = true;

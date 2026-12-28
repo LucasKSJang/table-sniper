@@ -4,6 +4,7 @@
 // options only shape the hint next to the question. What an empty answer means and which answers will do is settled here
 // (askText, askYesNo), so a test's answers and a person's are read alike.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { CATALOG, fromCatalog, startingRules } from './catalog.mjs';
@@ -244,17 +245,30 @@ function appsIn(settings) {
 }
 
 // What the yes is asked for. A setting is named, never shown: one of them is a token. keys: the settings that change.
-// copies: the names for a copy of .env and of the list, or null where none is made. app: the Table Sniper app, or null.
-function summary({ list, zone, restaurants, settings, keys, copies, envFile, rulesFile, platform, app }) {
+// copies: the names for a copy of .env and of the list, or null where none is made. app: the Table Sniper app, or null. isFirst: nothing
+// was set up here when the questions began. Then all of it is new, and the folder says enough about where it goes. home: the person's own
+// user folder.
+function summary({ list, zone, restaurants, settings, keys, copies, envFile, rulesFile, platform, app, isFirst, home }) {
   const apps = appsIn(settings);
   const lines = [
-    '', 'This is what will be written:',
+    '', 'This is what the setup will save:',
     `  Time zone: ${zone}`,
     ...restaurantLines({ list, zone, restaurants, apps }),
     `  Alert apps: ${allOf.format(apps) || 'none'}`,
+  ];
+  const folder = path.dirname(envFile);
+  if (isFirst && !copies.env && !copies.list && path.dirname(path.dirname(rulesFile)) === folder) {
+    lines.push("Your settings stay on this computer, in the bot's folder:", `  ${folder}`);
+    if (platform === 'win32' && !`${folder}${path.sep}`.toLowerCase().startsWith(`${home}${path.sep}`.toLowerCase())) {
+      lines.push('Other people who use this computer may be able to read them, because the folder', 'is outside your own user folder.');
+    }
+    if (app) lines.push(`The Table Sniper app, which starts the bot, goes into ${hostFor(platform).apps}.`);
+    return lines.join('\n');
+  }
+  lines.push(
     `  Settings that change in ${path.basename(envFile)}: ${keys.join(', ') || 'none, so this file is not written'}`,
     'This is where it goes:',
-  ];
+  );
   if (keys.length) lines.push(`  ${envFile}`);
   if (copies.env) lines.push(`    The file you have now is kept as ${path.basename(copies.env)}.`);
   lines.push(`  ${rulesFile}`);
@@ -271,11 +285,14 @@ function summary({ list, zone, restaurants, settings, keys, copies, envFile, rul
   return lines.join('\n');
 }
 
+const GUIDE = 'https://github.com/LucasKSJang/table-sniper/blob/main/docs/SETUP.md';
+
 // What is left for the user to do. port: the dashboard's. copies: those the summary did not name, as [what, file]. hasApp: whether the
 // Table Sniper app was made. restaurants: the list as it is now. sends: whether an alert app brings the links and the evening's summary
-// (src/digest.mjs). isFirst: whether this was the first setup, so that no bot can be running. A login is no step of its own: a
-// restaurant on Links only needs none, since it is watched in the anonymous window.
-function nextSteps({ platform, port, copies, hasApp, hasChrome, restaurants, sends, isFirst }) {
+// (src/digest.mjs). elsewhere: the bot's time zone, when it is not that of this computer. isFirst: whether this was the first setup, so
+// that no bot can be running. A login is no step of its own: a restaurant on Links only needs none, since it is watched in the
+// anonymous window.
+function nextSteps({ platform, port, copies, hasApp, hasChrome, restaurants, sends, elsewhere, isFirst }) {
   const host = hostFor(platform);
   const chrome = ['Get Google Chrome from google.com/chrome. The bot needs it, and it is not on', 'this computer yet.'];
   const start = hasApp ? [
@@ -298,17 +315,19 @@ function nextSteps({ platform, port, copies, hasApp, hasChrome, restaurants, sen
   const hasChosen = on.length > 0 && on.every(x => x.wants?.length);
   return [
     '', ...copies.map(([what, file]) => `The ${what} that was there until now is kept as ${path.basename(file)}.`),
-    'Everything is written. This is what to do next:',
+    'Everything is saved. This is what to do next:',
     ...[...(hasChrome ? [] : [chrome]), start, ...(hasChosen ? [] : [choose])]
       .flatMap((lines, i) => lines.map((line, j) => `${j ? '  ' : `${i + 1}.`} ${line}`)),
     '',
     "You don't have to log in anywhere to get links. If you want the bot to hold or",
-    'book tables, the setup guide shows where to log in. The bot never asks for your',
-    'passwords.',
+    'book tables, the setup guide shows where to log in:',
+    GUIDE,
+    'The bot never asks for your passwords.',
     '',
     'It can take days until a table opens at a popular restaurant.',
-    ...(sends ? ['Every evening at 10 PM you get a summary, so you know that the bot is watching.']
-      : ['"Last check" on the dashboard shows you that the bot is watching.']),
+    ...(!sends ? ['"Last check" on the dashboard shows you that the bot is watching.']
+      : elsewhere ? [`Every evening at 10 PM (${elsewhere}) you get a summary, so`, 'you know that the bot is watching.']
+        : ['Every evening at 10 PM you get a summary, so you know that the bot is watching.']),
     `While the bot runs, its dashboard is at http://127.0.0.1:${port} in your browser.`,
   ].join('\n');
 }
@@ -328,10 +347,10 @@ function makeApp(app, say) {
 // (loadSettings). app: the Table Sniper app, as { file, make, open } with its place, what makes it and what opens it, or null for none.
 // Answers { wrote, canOpen }: whether everything was written, and whether opening the app now starts a bot with these settings.
 export async function runSetup({ ask, say, envFile, dataDir, channelSteps, environment = {}, app = null, hasChrome = true,
-  systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform }) {
+  systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone, platform = process.platform, home = os.homedir() }) {
   const io = { ask, say };
   const rulesFile = path.join(dataDir, 'rules.json');
-  const stop = (...lines) => { say([...lines, 'Nothing was written.'].join('\n')); return { wrote: false }; };
+  const stop = (...lines) => { say([...lines, 'Nothing was saved.'].join('\n')); return { wrote: false }; };
 
   const readList = () => (fs.existsSync(rulesFile) ? createStore(dataDir).readRules() : null);
   const unreadable = err => stop('Your restaurant list cannot be read, so setup stops here.', `The file: ${rulesFile}`,
@@ -349,14 +368,14 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
   try { list = readList(); } catch (err) { return unreadable(err); }
 
   say(['This sets up table-sniper: the time zone, the restaurants and your alert app.',
-    'Nothing is written until you say yes at the end. Ctrl+C stops it before that.',
+    'Nothing is saved until you say yes at the end. Ctrl+C stops it before that.',
     'Where a question suggests an answer, press Enter to take it.', ''].join('\n'));
   // The list's own zone comes first: Enter, pressed on a trip, must not move a New York list to another zone.
   const zone = await askZone(io, list ? timeZoneOf(list) : systemZone);
   const answers = { zone, restaurants: await askRestaurants(io, list, zone) };
   const v = validateRules(rulesAfter(list, answers));
   if (!v.ok) return stop('The bot would refuse this restaurant list, so setup stops here.', ...v.errors);
-  const updates = await channelSteps({ ask, say, env });
+  const updates = await channelSteps({ ask, say, env, platform });
 
   // The bot may be running, and setting up an app takes minutes, so both files are read again: for the summary, and once
   // more right before each is written.
@@ -368,8 +387,8 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
     env: keys.length && fs.existsSync(envFile) ? copyName(envFile) : null,
     list: isReplaced(now, answers) ? copyName(rulesFile) : null,
   };
-  say(summary({ list: now ?? list, ...answers, settings, keys, copies, envFile, rulesFile, platform, app }));
-  if (!await askYesNo(io, 'Write these files?')) return stop();
+  say(summary({ list: now ?? list, ...answers, settings, keys, copies, envFile, rulesFile, platform, app, isFirst, home }));
+  if (!await askYesNo(io, 'Save these settings?')) return stop();
 
   // Nothing is awaited from here on, so a Ctrl+C that the prompt handles comes after every file or before the first.
   const written = [];
@@ -409,14 +428,15 @@ export async function runSetup({ ask, say, envFile, dataDir, channelSteps, envir
     putList();
   } catch (err) {
     say([`Setup could not finish: ${err.message}`,
-      written.length ? `Already written: ${written.join(', ')}` : 'Nothing was written.',
+      written.length ? `Already saved: ${written.join(', ')}` : 'Nothing was saved.',
       'Once that is mended, start the setup again.'].join('\n'));
     return { wrote: false };
   }
   const hasApp = makeApp(app, text => say(`\n${text}`));
   const { TS_DASHBOARD_PORT } = { ...settings, ...environment };
   say(nextSteps({ platform, port: TS_DASHBOARD_PORT || 8686, copies: unnamed, hasApp, hasChrome, isFirst,
-    restaurants: answers.restaurants ?? (now ?? list).restaurants, sends: appsIn({ ...settings, ...environment }).length > 0 }));
+    restaurants: answers.restaurants ?? (now ?? list).restaurants, sends: appsIn({ ...settings, ...environment }).length > 0,
+    elsewhere: !(isValidTimeZone(systemZone) && resolved(systemZone) === resolved(zone)) && zone }));
   return { wrote: true, canOpen: isFirst && hasApp && hasChrome };
 }
 
@@ -428,8 +448,7 @@ export async function offerToOpen({ ask, say, app }) {
   try { opened = app.open(); } catch { /* then the person opens it */ }
   return say(opened ? [
     'A new window opens in a moment, and the bot runs in it. Leave that one open.',
-    'Your browser shows the dashboard as soon as the bot runs. You can close the',
-    'window you are reading this in.',
+    'Your browser shows the dashboard as soon as the bot runs.',
   ].join('\n') : 'The app did not open. Please open it yourself, as step 1 says.');
 }
 

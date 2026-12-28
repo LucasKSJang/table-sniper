@@ -134,7 +134,7 @@ test('the setup opens the app as a click does, and says whether the Mac took it'
     assert.equal(openApp({ platform: 'darwin', file, run: (...args) => { calls.push(args.slice(0, 2)); return answer; } }), took);
     assert.deepEqual(calls, [['open', [file]]]);
   }
-  if (process.platform === 'darwin') assert.throws(() => openApp({ file }), /a test must not open/);
+  if (process.platform === 'darwin') assert.throws(() => openApp({ file: '/nowhere/Table Sniper.app' }), /a test must not open/);
 });
 
 test('the app is made in a folder that is not there yet', MAC, t => {

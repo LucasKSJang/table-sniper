@@ -94,7 +94,7 @@ export async function telegramChatIds(token, options) {
     if (!c) continue;
     const text = u.message.text ?? '';
     const code = text.match(/^\/start (\S+)$/)?.[1] ?? chats.get(String(c.id))?.code;
-    chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', text, ...(code && { code }) });
+    chats.set(String(c.id), { name: c.username ?? c.first_name ?? '', ...(c.first_name && { firstName: c.first_name }), text, ...(code && { code }) });
   }
   return [...chats].map(([id, chat]) => ({ id, ...chat }));
 }

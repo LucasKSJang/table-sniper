@@ -31,7 +31,7 @@ const OWN = {
 
 const KEEP = 'Keep your restaurant list as it is?';
 const WHICH = 'Which ones should the bot watch?';
-const WRITE = 'Write these files?';
+const WRITE = 'Save these settings?';
 const NOT_A_ZONE = "That isn't a time zone name, like America/New_York or Europe/London.";
 const POSIX = { skip: process.platform === 'win32' && 'Windows has no such file modes' };
 const LINKS = { skip: !canLink() && 'this Windows lets nobody but an administrator make a link' };
@@ -96,10 +96,10 @@ const contents = at => Object.fromEntries(fs.readdirSync(at.dir, { recursive: tr
 // One run of the wizard. channelSteps, the part that asks about the alert apps, is a stand-in that asks nothing.
 const everyQuestion = [];
 async function setup(at, answers, { channelSteps = async () => TELEGRAM, systemZone = 'America/New_York', platform = 'darwin',
-  environment, app, hasChrome, wizard = runSetup } = {}) {
+  environment, app, hasChrome, home, wizard = runSetup } = {}) {
   const p = person(answers);
   try {
-    const { wrote, upToDate, canOpen } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app, hasChrome });
+    const { wrote, upToDate, canOpen } = await wizard({ ask: p.ask, say: p.say, envFile: at.envFile, dataDir: at.dataDir, channelSteps, systemZone, platform, environment, app, hasChrome, home });
     assert.deepEqual(p.left, [], 'every answer was asked for');
     return { wrote, upToDate, canOpen, asked: p.asked, screen: p.screen.join('\n'), before: p.before, summary: p.before[WRITE], end: p.said.join('\n') };
   } finally {
@@ -266,7 +266,7 @@ test('a list refused for more than the choice stops the wizard, whatever is chos
     const at = files(t);
     const run = await setup(at, answers, { wizard, channelSteps: () => assert.fail('the alert apps were asked about') });
     assert.equal(run.wrote, false);
-    assert.match(run.end, /strakers: daysAhead must be 0-45\nNothing was written\.$/);
+    assert.match(run.end, /strakers: daysAhead must be 0-45\nNothing was saved\.$/);
     assert.deepEqual(contents(at), {});
   }
 });
@@ -531,7 +531,7 @@ test('a list that breaks before the writing is left alone, and nothing is writte
       const run = await setup(at, ['', ...list, ...(late ? [breaks] : [])], { channelSteps });
       assert.equal(run.wrote, false);
       assert.match(run.end, /not valid JSON/);
-      assert.match(run.end, /Nothing was written\./);
+      assert.match(run.end, /Nothing was saved\./);
       assert.deepEqual(contents(at), { [path.join('data', 'rules.json')]: broken });
     }
   }
@@ -555,7 +555,7 @@ test('a restaurant list that cannot be read stops the wizard before its first qu
     assert.deepEqual([run.wrote, run.asked], [false, []]);
     assert.ok(run.screen.includes(at.rulesFile), 'the file is named');
     assert.match(run.screen, why);
-    assert.match(run.screen, /Nothing was written\./);
+    assert.match(run.screen, /Nothing was saved\./);
     assert.deepEqual(contents(at), before);
   }
 });
@@ -569,7 +569,7 @@ test('a folder in which the bot cannot keep its files stops the wizard before it
     for (const [environment, why] of [[{}, 'You need the right to write there.'], [{ TS_DATA_DIR: at.dataDir }, 'TS_DATA_DIR names this folder. Correct it, or connect the disk that the folder is on.']]) {
       const run = await setup(at, [], { environment });
       assert.deepEqual([run.wrote, run.asked], [false, []]);
-      assert.equal(run.screen, [`The bot cannot keep its files in ${at.dataDir}, so setup stops here.`, why, 'Then start the setup again.', 'Nothing was written.'].join('\n'));
+      assert.equal(run.screen, [`The bot cannot keep its files in ${at.dataDir}, so setup stops here.`, why, 'Then start the setup again.', 'Nothing was saved.'].join('\n'));
       assert.deepEqual(contents(at), before);
     }
   }
@@ -610,7 +610,7 @@ test('only a yes to the summary writes: Enter is asked again, and a no writes no
     const before = contents(at);
     const run = await setup(at, answers);
     assert.equal(run.wrote, false);
-    assert.equal(run.end, 'Nothing was written.');
+    assert.equal(run.end, 'Nothing was saved.');
     assert.deepEqual(contents(at), before);
   }
 });
@@ -627,6 +627,34 @@ test('the summary says what will be written, and names the settings that change 
   assert.match(summary, /TELEGRAM_BOT_TOKEN, NTFY_TOPIC$/m, 'the chat id stays what it was');
   for (const file of [at.envFile, '.env.bak', at.rulesFile]) assert.ok(summary.includes(file), file);
   for (const value of ['my-own-value', 'old-token', 'new-token', topic]) assert.ok(!screen.includes(value), value);
+});
+
+// Someone who sets up their first bot has never heard of .env, and names of files and settings look like something to be afraid of.
+test('the first summary says where everything goes, and names no file and no setting', async t => {
+  const answers = ['', '7', '', 'yes'];
+  const at = files(t);
+  const app = { file: '/Applications/Table Sniper.app', make: () => {} };
+  const { summary } = await setup(at, answers, { app });
+  assert.ok(summary.endsWith(`\n  Alert apps: Telegram\nYour settings stay on this computer, in the bot's folder:\n  ${at.dir}\n`
+    + 'The Table Sniper app, which starts the bot, goes into your Applications folder.'), summary);
+  assert.doesNotMatch(summary, /\.env|rules\.json|TELEGRAM_/);
+  assert.match((await setup(files(t), answers, { app, platform: 'win32' })).summary, /\nThe Table Sniper app, which starts the bot, goes into the Start menu\.$/);
+  assert.doesNotMatch((await setup(files(t), answers)).summary, /Table Sniper app/, 'where there is none');
+  // With a folder for the list elsewhere, one name would not say it all.
+  const apart = files(t);
+  const split = await setup({ ...apart, dataDir: path.join(apart.dir, 'elsewhere', 'data') }, answers);
+  for (const file of [apart.envFile, path.join('elsewhere', 'data', 'rules.json')]) assert.ok(split.summary.includes(file), split.summary);
+});
+
+// Windows gives a file the permissions of its folder, and only the person's own user folder is closed to others.
+test('on Windows the first summary says when others can read what is saved', async t => {
+  const others = /\nOther people who use this computer may be able to read them, because the folder\nis outside your own user folder\.$/;
+  const at = files(t);
+  assert.match((await setup(at, ['', '7', '', 'yes'], { platform: 'win32', home: path.join(at.dir, 'jane') })).summary, others);
+  for (const home of [path.dirname(at.dir), path.dirname(at.dir).toUpperCase()]) {
+    assert.doesNotMatch((await setup(files(t), ['', '7', '', 'yes'], { platform: 'win32', home })).summary, /Other people/, 'Windows takes capitals and small letters for the same');
+  }
+  assert.doesNotMatch((await setup(files(t), ['', '7', '', 'yes'], { home: path.join(at.dir, 'jane') })).summary, /Other people/, 'on a Mac the files are closed');
 });
 
 test('the summary names the alert apps that will be on, those of an earlier run included', async t => {
@@ -702,9 +730,9 @@ test('a write that fails says why and names the files already written', async t 
     full.forEach(m => m.mock.restore());
     assert.equal(run.wrote, false);
     assert.match(run.end, /no space left on device/);
-    const named = /^Already written: (.*)$/m.exec(run.end)?.[1].split(', ') ?? [];
+    const named = /^Already saved: (.*)$/m.exec(run.end)?.[1].split(', ') ?? [];
     assert.deepEqual(named, written.map(name => path.join(at.dir, name)), `${failing} fails`);
-    assert.equal(run.end.includes('Nothing was written.'), written.length === 0);
+    assert.equal(run.end.includes('Nothing was saved.'), written.length === 0);
     assert.doesNotMatch(run.end, /npm start/);
     if (!written.length) assert.deepEqual(contents(at), before);
   }
@@ -720,12 +748,13 @@ test("the next steps name this computer's scripts, and where the dashboard is", 
     const [start, choose, more] = mine.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
     assert.match(start, /^ 1\. Start the bot: double-click start\.\w+ in the table-sniper folder\. It opens the bot's own Chrome too\.$/);
     assert.match(choose, /^ 2\. On the dashboard, switch on a restaurant/);
-    assert.match(choose, / You don't have to log in anywhere to get links\. If you want the bot to hold or book tables, the setup guide shows where to log in\. The bot never asks for your passwords\./);
+    assert.match(choose, / You don't have to log in anywhere to get links\. If you want the bot to hold or book tables, the setup guide shows where to log in: https:\/\/github\.com\/LucasKSJang\/table-sniper\/blob\/main\/docs\/SETUP\.md The bot never asks for your passwords\./);
     assert.equal(more, undefined);
     assert.deepEqual(mine.end.split('\n').filter(line => line.length > 80), []);
   }
-  assert.doesNotMatch(mac.summary, /permissions/);
-  assert.match(windows.summary, /permissions/, 'there .env is only as private as its folder');
+  const again = async platform => (await setup(files(t, { rules: OWN }), ['', '', 'yes'], { platform })).summary;
+  assert.doesNotMatch(await again('darwin'), /permissions/);
+  assert.match(await again('win32'), /permissions/, 'there .env is only as private as its folder');
   const env = 'TS_DASHBOARD_PORT=8700\n';
   for (const [environment, port] of [[undefined, 8700], [{ TS_DASHBOARD_PORT: '8701' }, 8701], [{ TS_DASHBOARD_PORT: '' }, 8686]]) { // as main.mjs reads it
     const moved = await setup(files(t, { env }), answers, { environment });
@@ -757,6 +786,12 @@ test('the next steps lead to what is still to be chosen on the dashboard', async
 test('the next steps say how someone knows that the bot is watching', async t => {
   const { end } = await setup(files(t), ['', '7', '', 'yes']);
   assert.match(end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. Every evening at 10 PM you get a summary, so you know that the bot is watching\./);
+  // It is 10 PM where the restaurants are, and so another time for someone who lives elsewhere.
+  const elsewhere = await setup(files(t), ['America/New_York', '7', '', 'yes'], { systemZone: 'America/Los_Angeles' });
+  assert.match(elsewhere.end.replace(/\s+/g, ' '), / Every evening at 10 PM \(America\/New_York\) you get a summary, so you know that the bot is watching\./);
+  assert.deepEqual(elsewhere.end.split('\n').filter(line => line.length > 80), []);
+  const unknown = await setup(files(t), ['America/New_York', '7', '', 'yes'], { systemZone: 'Etc/Unknown' }); // a computer that cannot tell
+  assert.match(unknown.end, /at 10 PM \(America\/New_York\)/);
   const printed = await setup(files(t), ['', '7', '', 'yes'], { channelSteps: nothing });
   assert.match(printed.end.replace(/\s+/g, ' '), /It can take days until a table opens at a popular restaurant\. "Last check" on the dashboard shows you that the bot is watching\./);
   assert.doesNotMatch(printed.end, /summary/, 'nothing brings it');
@@ -774,10 +809,11 @@ test('the app is named in the summary, made after the yes, and the first way to 
   const made = [];
   const app = { file: '/Applications/Table Sniper.app', make: () => made.push(fs.existsSync(at.rulesFile)) };
   const refused = await setup(at, ['', '', 'no'], { app });
-  assert.deepEqual([refused.end, made], ['Nothing was written.', []]);
+  assert.deepEqual([refused.end, made], ['Nothing was saved.', []]);
   const mac = await setup(at, answers, { app });
   assert.deepEqual(made, [true], 'the files are written first');
-  assert.match(mac.summary, /\n  \/Applications\/Table Sniper\.app\n    /);
+  assert.match(mac.summary, /The Table Sniper app, which starts the bot, goes into /);
+  assert.match((await setup(at, answers, { app })).summary, /\n  \/Applications\/Table Sniper\.app\n    /, 'with its place, once it is not the first setup any more');
   const windows = await setup(files(t), answers, { platform: 'win32', app });
   for (const [run, keys, file] of [[mac, 'Press Command and the space bar, type table sniper and press Return.', 'start.command'], [windows, 'Press the Windows key, type table sniper and press Enter.', 'start.bat']]) {
     const [start, choose] = run.end.replace(/\s+/g, ' ').split(/(?= \d\. )/).slice(1);
@@ -825,7 +861,7 @@ test('the app can be opened at the end of the first setup, and only where that s
 });
 
 test('a yes or Enter opens the app and says which window to keep, a no leaves it, and one that does not open is no riddle', async () => {
-  const KEEP = /^A new window opens in a moment, and the bot runs in it\. Leave that one open\./;
+  const KEEP = /^A new window opens in a moment, and the bot runs in it\. Leave that one open\. Your browser shows the dashboard as soon as the bot runs\.$/;
   const YOURSELF = /^The app did not open\. Please open it yourself, as step 1 says\./;
   for (const [answer, does, opened, says] of [['', () => true, 1, KEEP], ['yes', () => true, 1, KEEP], ['no', () => true, 0, /^You can close this window\.$/],
     ['yes', () => false, 1, YOURSELF], ['yes', () => { throw new Error('spawn open ENOENT'); }, 1, YOURSELF]]) {
@@ -1082,7 +1118,7 @@ async function ntfyServer(t, { silent = false } = {}) {
 }
 
 const LIMIT = { timeout: 20_000 };
-const NOTHING = 'Nothing was written.';
+const NOTHING = 'Nothing was saved.';
 const LAST_WORDS = 'While the bot runs, its dashboard is at http://127.0.0.1:8686 in your browser.\n';
 const OPEN_NOW = '\nOpen the Table Sniper app now? (yes/no) [yes] ';
 const NO_APPS = ['', 's', '', 's']; // Telegram, left out both times the wizard asks
@@ -1145,7 +1181,7 @@ test('npm run setup makes the app for the folder it is in, and not when it write
   const run = await command(t, at, { answers, root: copy, args: [], env: { TS_APPS_DIR: apps, TS_DATA_DIR: undefined } }).ended;
   assert.equal(run.code, 0, run.out + run.err);
   const [name] = fs.readdirSync(apps);
-  assert.ok(run.out.includes(path.join(apps, name)), run.out);
+  assert.match(run.out, /The Table Sniper app, which starts the bot, goes into /);
   const made = path.join(apps, name);
   const text = process.platform === 'win32' ? fs.readFileSync(made, 'utf16le') + fs.readFileSync(made).subarray(1).toString('utf16le')
     : fs.readFileSync(path.join(made, 'Contents', 'MacOS', 'Table Sniper'), 'utf8');
@@ -1165,6 +1201,7 @@ test('--installed sets up a new bot, and leaves one that is set up as it is', { 
   assert.ok(stopped.out.endsWith(`\n${NOTHING}\n${LATER}\n`), stopped.out.slice(-300));
   const refused = await command(t, at, { ...how, answers: ['', '', ...NO_APPS, 'no'] }).ended;
   assert.equal(refused.code, 1);
+  assert.match(refused.out, /To add one, paste the line that\ninstalled the bot again/);
   assert.ok(refused.out.endsWith(`${NOTHING}\n\n${LATER}\n`), refused.out.slice(-300));
   const first = await command(t, at, { ...how, answers: ['', '', ...NO_APPS, 'yes'] }).ended;
   assert.equal(first.code, 0, first.out + first.err);
@@ -1208,9 +1245,12 @@ test('after the first setup a yes opens the app', HERE, async t => {
   assert.deepEqual([code, err], [0, ''], out);
   assert.ok(opened().includes(app()), opened());
   assert.match(out, /Leave that one open/);
-  const { run: left, opened: never } = firstSetup(t, ['no']);
-  assert.equal((await left.ended).code, 0);
-  assert.equal(never(), null);
+});
+
+test('after the first setup a no opens nothing', HERE, async t => {
+  const { run, opened } = firstSetup(t, ['no']);
+  assert.equal((await run.ended).code, 0);
+  assert.equal(opened(), null);
 });
 
 test('Ctrl+C at that question takes nothing back, since all is written', { ...HERE, skip: HERE.skip || (process.platform === 'win32' && 'Windows has no signal to send') }, async t => {
@@ -1227,7 +1267,7 @@ test('Ctrl+C at any question, and the end of the input, write nothing and say so
   const cases = [
     ['Which time zone should the bot use? [America/New_York] ', []],
     ['How many people for Carbone? [2] ', ['', '7']],
-    ['Write these files? (yes/no) ', ['', '', ...NO_APPS]],
+    ['Save these settings? (yes/no) ', ['', '', ...NO_APPS]],
   ].flatMap(([last, answers]) => [[last, answers, endInput], [last, answers, ctrlC]]);
   cases.push(['Sending a test message through ntfy.\n', ['', '', 'o', '3', '', ''], ctrlC]); // people press it while they wait too
   const possible = cases.filter(([, , how]) => how !== ctrlC || process.platform !== 'win32'); // Windows has no signal to send
@@ -1248,6 +1288,7 @@ test('a no at the end is no success, and is said once', LIMIT, async t => {
   const run = await command(t, at, { answers: ['', '', ...NO_APPS, 'no'] }).ended;
   assert.deepEqual([run.code, run.err, run.out.split(NOTHING).length - 1], [1, '', 1]);
   assert.deepEqual(contents(at), {});
+  assert.match(run.out, /To add one, type npm run setup\.\n/, 'here no line installed the bot');
 });
 
 // Someone reads the output more slowly than it comes. So much of it waits in the pipe that the command cannot end yet, and
@@ -1272,7 +1313,7 @@ test('with the files written, neither Ctrl+C nor a late error takes back the las
 
 test('after Ctrl+C the wizard goes no further, whatever comes', SLOW, async t => {
   for (const [last, silent, comes] of [
-    ['Write these files? (yes/no) ', false, run => run.child.stdin.write('yes\n')],
+    ['Save these settings? (yes/no) ', false, run => run.child.stdin.write('yes\n')],
     ['Sending a test message through ntfy.\n', true, (run, ntfy) => ntfy.posts[0].answer()],
   ]) {
     const at = files(t);
@@ -1330,7 +1371,7 @@ test('in a terminal the typing is on the screen', { ...LIMIT, skip: process.plat
   const { out } = await run.ended;
   assert.match(out, /\[America\/New_York\] Nowherr\x08 \x08e\r\n/, JSON.stringify(out.slice(-400)));
   // The terminal shows the end of the input as ^D when it comes before the command has ended.
-  assert.match(out, /\[America\/New_York\] \^C\r\nNothing was written\.\r\n(\^D\x08\x08)?$/);
+  assert.match(out, /\[America\/New_York\] \^C\r\nNothing was saved\.\r\n(\^D\x08\x08)?$/);
 });
 
 // Only a mistake or a broken computer leads here, so the errors are made: a folder in the place of .env, and a request that
@@ -1340,7 +1381,7 @@ test('an error nobody foresaw is said on one line, without a token', LIMIT, asyn
   fs.mkdirSync(folder.envFile);
   const run = await command(t, folder, { open: true }).ended;
   assert.deepEqual([run.code, run.err], [1, '']);
-  assert.match(run.out, /^\nSetup could not finish: E[A-Z]+: [^\n]+\nNothing was written\.\n$/);
+  assert.match(run.out, /^\nSetup could not finish: E[A-Z]+: [^\n]+\nNothing was saved\.\n$/);
 
   const [typed, old] = ['123456789:invented-telegram-token', '987654321:token-of-an-earlier-run'];
   const first = "globalThis.fetch = url => new Promise(() => { setTimeout(() => { throw new Error(`no way to\\n${url}`); }); });";
@@ -1351,7 +1392,7 @@ test('an error nobody foresaw is said on one line, without a token', LIMIT, asyn
     const at = files(t, { env });
     const { code, out, err } = await command(t, at, { first, answers, open: true }).ended;
     assert.deepEqual([code, err], [1, '']);
-    assert.match(out, /\nSetup could not finish: no way to https:\/\/api\.telegram\.org\/bot\d+:\(hidden\)\/\w+\nNothing was written\.\n$/);
+    assert.match(out, /\nSetup could not finish: no way to https:\/\/api\.telegram\.org\/bot\d+:\(hidden\)\/\w+\nNothing was saved\.\n$/);
     assert.ok(!out.includes(secret.split(':')[1]));
     assert.deepEqual(contents(at), { '.env': env });
   }
@@ -1371,7 +1412,7 @@ test('an error shows no secret, wherever it was set and however it was pasted', 
   const { out } = await command(t, at, { first: errorAtRestaurants(text), env: inEnvironment, open: true,
     answers: [pasted.slice(0, -11), pasted, ''] }).ended; // the first paste has lost its end
   assert.equal(out.split('Setup could not finish: ')[1],
-    '123456789:(hidden) (hidden) (hidden) 123456789:(hidden) (hidden) (hidden) 555555555:(hidden)\nNothing was written.\n');
+    '123456789:(hidden) (hidden) (hidden) 123456789:(hidden) (hidden) (hidden) 555555555:(hidden)\nNothing was saved.\n');
 });
 
 // Such an address does not work with the bot, but someone can have written one. The host is no secret, and says which one it is.

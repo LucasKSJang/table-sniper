@@ -119,9 +119,11 @@ test('telegramChatIds lists each chat that wrote to the bot once, with what it w
     { update_id: 1, message: { chat: { id: 123, username: 'tester' }, text: '/start' } },
     { update_id: 2, message: { chat: { id: 123, username: 'tester' }, text: 'hi' } },
     { update_id: 3, message: { chat: { id: 456, first_name: 'Sam' }, text: 'hello' } },
+    { update_id: 3, message: { chat: { id: 457, first_name: 'Ann', username: 'ann_b' }, text: 'hey' } },
     { update_id: 4, callback_query: { id: 'c', data: 'x', message: { chat: { id: 789 } } } },
   ] }]);
-  assert.deepEqual(await telegramChatIds('T', { fetchImpl: f }), [{ id: '123', name: 'tester', text: 'hi' }, { id: '456', name: 'Sam', text: 'hello' }]);
+  assert.deepEqual(await telegramChatIds('T', { fetchImpl: f }), [{ id: '123', name: 'tester', text: 'hi' },
+    { id: '456', name: 'Sam', firstName: 'Sam', text: 'hello' }, { id: '457', name: 'ann_b', firstName: 'Ann', text: 'hey' }]);
   assert.equal(f.calls[0].url, 'https://api.telegram.org/botT/getUpdates');
 });
 
@@ -130,8 +132,8 @@ test('telegramChatIds lists each chat that wrote to the bot once, with what it w
 test('telegramChatIds tells the code that a chat was started with, whatever it wrote after that', async () => {
   const from = (id, text) => ({ update_id: 1, message: { chat: { id, first_name: 'Sam' }, text } });
   const f = fakeFetch([{ ok: true, result: [from(1, '/start first'), from(1, '/start x7k2m9'), from(1, 'hi'), from(2, '/start'), from(3, 'I did /start x7k2m9')] }]);
-  assert.deepEqual(await telegramChatIds('T', { fetchImpl: f }), [{ id: '1', name: 'Sam', text: 'hi', code: 'x7k2m9' },
-    { id: '2', name: 'Sam', text: '/start' }, { id: '3', name: 'Sam', text: 'I did /start x7k2m9' }]);
+  assert.deepEqual(await telegramChatIds('T', { fetchImpl: f }), [{ id: '1', text: 'hi', code: 'x7k2m9' }, { id: '2', text: '/start' },
+    { id: '3', text: 'I did /start x7k2m9' }].map(chat => ({ name: 'Sam', firstName: 'Sam', ...chat })));
 });
 
 test("telegramBotName asks for the bot's own username, which its link is made of", async () => {

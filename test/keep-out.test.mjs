@@ -72,6 +72,7 @@ test('a test cannot open an app or a page on a Mac, unless it brings an open of 
   for (const name of ['spawn', 'spawnSync', 'execFile', 'execFileSync']) {
     for (const file of ['open', '/usr/bin/open']) assert.throws(() => childProcess[name](file, args, { stdio: 'ignore' }), refused, name);
   }
+  assert.throws(() => spawnSync('open', args, { env: {} }), refused, 'without a PATH a Mac looks in its own places');
   assert.throws(() => execFile('open', args, () => {}), refused);
   await assert.rejects(async () => promisify(execFile)('open', args), refused);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-open-'));

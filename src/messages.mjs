@@ -9,13 +9,13 @@ export function fmtDate(d) {
   return `${WD[x.getUTCDay()]} ${x.getUTCMonth() + 1}/${x.getUTCDate()}`;
 }
 // What the messages call the computer the bot runs on, the file that starts the bot there and the window it then runs in. search: how
-// a person opens the Table Sniper app there (scripts/app.mjs). minimized: where a minimized window is.
+// a person opens the Table Sniper app there (scripts/app.mjs). apps: where that app is. minimized: where a minimized window is.
 // copy and openLink: what to do with a text and with a link that the setup shows in its window.
 export const hostFor = platform => (platform === 'darwin'
   ? { computer: 'computer', start: 'start.command', window: 'Terminal window', minimized: 'Dock', search: 'Press Command and the space bar, type table sniper and press Return.',
-    copy: 'drag over it and press Command-C', openLink: 'To open it, hold Command and double-click it.' }
+    apps: 'your Applications folder', copy: 'drag over it and press Command-C', openLink: 'To open it, hold Command and double-click it.' }
   : { computer: 'computer', start: 'start.bat', window: 'console window', minimized: 'taskbar', search: 'Press the Windows key, type table sniper and press Enter.',
-    copy: 'drag over it, then right-click', openLink: 'To open it, copy it into your browser.' });
+    apps: 'the Start menu', copy: 'drag over it, then right-click', openLink: 'Drag over it, right-click to copy it, and paste it into your browser.' });
 export const HOST = hostFor(process.platform);
 
 // 'Mon 10/26 7:30 PM', from the date and the time that a slot, a rule or a pause has.
