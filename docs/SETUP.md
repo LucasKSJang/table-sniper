@@ -1,8 +1,8 @@
 # Setting up table-sniper
 
-This guide walks you through setting up a bot that watches for the tables you want. You don't need to know how to program. You paste one line and answer some questions. If you're used to a terminal, the [quick start](../README.md#quick-start) is shorter. If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
+This guide walks you through setting up table-sniper, a free bot that watches Resy and DoorDash for the tables you want and sends the booking link to your phone. You don't need to know how to program. You paste one line and answer some questions. If you're comfortable with a terminal, you can follow the shorter [quick start](../README.md#quick-start). If you'd rather see everything at a glance first, open the [picture guide](GUIDE.md).
 
-The steps are written for a Mac. Where Windows is different, click "On Windows" to see what to do. The bot is tested on Windows too. Its tests run there after every change, and a script has gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
+There are five steps, and they cover both Mac and Windows. In the later sections, click "On Windows" to open the instructions for Windows. The bot's tests run on Windows after every change. A script has also gone through the setup, the app, the start files and the commands in this guide on Windows Server 2025, which is closely related to Windows 11.
 
 Once the bot is running, you can learn more in these sections.
 
@@ -20,76 +20,63 @@ Once the bot is running, you can learn more in these sections.
 
 ## What you need
 
-- The bot runs on a Mac with macOS 13.5 or newer, or on a PC with Windows 10 or 11. That computer has to stay on while the bot watches for tables.
-- It needs [Google Chrome](https://www.google.com/chrome/), even if you normally use another browser.
+- The bot runs on a Mac with macOS 13.5 or newer, or on a PC with Windows 10 or 11. You can't set it up on a phone. The computer has to stay on and awake while the bot watches for tables, so leave a laptop open and plugged in.
+- The bot needs [Google Chrome](https://www.google.com/chrome/) on the computer it runs on, even if you normally use another browser.
+- The links come to your phone through a free app. The setup suggests Telegram. Discord works too, and so does ntfy, which doesn't need an account. The bot can't use WhatsApp, iMessage or text messages.
 - To book a table, you need an account with Resy or DoorDash, depending on where the restaurant takes reservations. The bot can send you links without one.
-- The messages come to your phone through Telegram, which is free. If you'd rather use Discord, or ntfy, which doesn't need an account, that works too.
 
 ## 1. Open a terminal
 
-A terminal is a window where you type commands instead of clicking. Hold down Command, press the space bar, type `Terminal` and press Return.
+A terminal is a window where you type commands instead of clicking.
 
-<details>
-<summary>On Windows</summary>
+**On a Mac**, hold down Command, press the space bar, type `Terminal` and press Return. To copy something from this window, drag over it with the mouse and press Command-C.
 
-Press the Windows key, type `cmd` and press Enter. The window that opens is called Command Prompt. Wherever this guide says Return, press Enter, and paste with Ctrl-V.
-
-To copy something from this window, drag over it with the mouse and then right-click. Don't use Ctrl-C for that, because it can stop what's running in the window.
-
-</details>
+**On Windows**, press the Windows key, type `cmd` and press Enter. The window that opens is called Command Prompt. Wherever this guide says Return, press Enter. To copy something from this window, drag over it with the mouse and then right-click. Don't use Ctrl-C for that, because it can stop what's running in the window.
 
 ## 2. Install table-sniper
 
-Copy the line in the gray box, paste it into the terminal with Command-V and press Return.
+**On a Mac**, copy this line, paste it into the terminal with Command-V and press Return.
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.sh)"
 ```
 
-Your Mac may show the words "Possible malware, Paste blocked". It does that for people who rarely use Terminal and paste a command from a website, whatever the command is. Check that you copied the line from this page, and click "Paste Anyway".
+Your Mac may show the words "Possible malware, Paste blocked". If you rarely use Terminal, it can show this warning for any command that you paste from a website. Check that you copied the line from this page, and click "Paste Anyway".
 
-The line downloads the bot into a new folder called `table-sniper` in your home folder, together with a copy of Node, the program that runs it. This takes a minute or two. You don't need a password. If something goes wrong on the way, the terminal tells you what it was, and nothing is installed, so you can simply paste the line again.
-
-<details>
-<summary>On Windows</summary>
-
-Copy this line instead, paste it into Command Prompt with Ctrl-V and press Enter.
+**On Windows**, copy this line, paste it into Command Prompt with Ctrl-V and press Enter.
 
 ```bat
 powershell -c "irm https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.ps1 | iex"
 ```
 
-The new folder is called `table-sniper` here too. It's in your user folder, next to Documents and Downloads.
-
-</details>
+The line creates a folder called `table-sniper` in your home folder and downloads the bot into it, along with a copy of Node, the program that runs the bot. On Windows, your home folder is your user folder, where you'll also find Documents and Downloads. This takes a minute or two, and you don't need a password. If something goes wrong along the way, the terminal tells you what it was. Nothing is installed then, so you can paste the same line again.
 
 To see what the line does before you run it, read [install.sh](../install.sh), or [install.ps1](../install.ps1) for Windows. If you'd rather use Git, there's [another way](#get-the-bot-with-git) to get the bot.
 
 ## 3. Answer the setup's questions
 
-When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. Nothing is saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
+When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. None of your answers are saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
 
-1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time. For restaurants in another city, enter that city's time zone. Your list then starts empty, and you [add the restaurants](#add-another-restaurant) once the bot is running.
-2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`, then enter how many people you want a table for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list.
-3. **Set up Telegram.** Your messages come from your own bot. A bot is a free Telegram account that a program uses. The setup shows you each step on the screen.
-   - Install Telegram on your phone. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste.
-   - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name for your bot and a username that ends in `bot`.
+1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time. For restaurants in another city, enter that city's time zone. Your list then starts out empty, and you [add the restaurants](#add-another-restaurant) once the bot is running.
+2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`. Then enter the party sizes you want the bot to look for, such as `2` or `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list. That's also where you choose the days and times.
+3. **Set up Telegram.** Your alerts come from a bot of your own, which is a free Telegram account that a program uses. The setup shows you each step on the screen. If you'd rather do this later, type `s`.
+   - Install Telegram on your phone and sign up there. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste. Either one shows a code and tells you how to scan it with Telegram on your phone.
+   - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name first, and you can choose any name. The username it asks for next has to end in `bot`, and nobody else can have it yet. The setup suggests one you can copy.
    - It replies with a token made up of a number, a colon and a long mix of letters and digits. Copy the token and paste it into the terminal. Keep it to yourself, because anyone who has it can use your bot.
-   - Open the chat with your new bot, press "Start" and send it any message. Then go back to the terminal and press Return. When the setup asks whether the message came from you, type `yes`.
-   - A test message arrives on your phone.
-4. **Answer the last question.** The setup shows you what it will write and where. Type `yes`. It also makes the Table Sniper app, with which you start the bot.
+   - The setup shows you a link to your new bot and tells you how to open it. Press "Start" in the chat that opens. Then go back to the terminal and press Return. The setup tells you that you're connected, and a test message arrives on your phone.
+4. **Answer the last questions.** The setup shows you what it will save and where. Type `yes`. It also puts an app called Table Sniper on your computer and offers to open it. Press Return to open it.
 
 To use an app other than Telegram, or more than one app, type `o` when the setup offers Telegram. Then type the numbers of the apps you want, such as `2` or `1,3`.
 
 <details>
 <summary>Discord, step by step</summary>
 
-Discord has the same buttons as Telegram. Your messages come from your own bot on a server just for you. Install the Discord app on your phone and open Discord on this computer too. The setup asks for what it needs as you go.
+Discord has the same buttons as Telegram. Your alerts come from a bot of your own, on a Discord server that's only for you. Install the Discord app on your phone and open Discord on this computer too. The setup tells you what to enter as you go.
 
 1. Open https://discord.com/developers/applications and log in. Press "New Application" and give it a name.
 2. Open the "Bot" page, press "Reset Token" and copy the token. Discord shows it only once. Keep it to yourself, because anyone who has it can use your bot.
 3. Open the "General Information" page and copy the Application ID.
-4. In Discord itself, press + at the end of your list of servers and then "Create My Own".
+4. In Discord itself, press + at the end of your list of servers and choose "Create My Own".
 5. The setup shows you a link. Open it, choose your new server and press "Authorize" to let your bot join.
 6. In Discord's settings, open "Advanced" and turn on "Developer Mode". Right-click the channel for your alerts and press "Copy Channel ID". Then right-click your own name and press "Copy User ID". Only the person with this ID can answer the alerts.
 
@@ -102,47 +89,54 @@ At the end, a test message arrives in that channel. Once the bot is running, you
 
 ntfy shows plain notifications on your phone, and you don't need an account.
 
-1. The setup asks which server the alerts should go through. Press Return for `https://ntfy.sh` unless you run your own server.
-2. Install the ntfy app from the App Store or Google Play and let it show notifications.
-3. The setup shows a topic, which is a long mix of letters and digits and can have - and _ in it too. Press + in the app and subscribe to that exact topic. Uppercase and lowercase letters count as different letters. Keep the topic to yourself, because anyone who knows it can read your alerts.
-4. The setup sends a test message and asks whether it arrived.
+1. The setup asks which server to use for the alerts. Press Return for `https://ntfy.sh` unless you run your own server.
+2. Install the ntfy app from the App Store or Google Play and allow it to send notifications.
+3. The setup shows you a topic, which is a long string of letters and numbers that can also contain - and _. Press + in the app and subscribe to that exact topic. Uppercase and lowercase letters count as different letters. Keep the topic to yourself, because anyone who knows it can read your alerts.
+4. On an Android phone, turn on "Instant delivery" for this topic. Without it, alerts can come late.
+5. The setup sends a test message and asks whether it arrived.
 
-There are two things to know about ntfy. The server can read the text of every alert, and the notifications have no buttons. If you use only ntfy, you'll need to approve a held table on the dashboard at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
+There are three things to know about ntfy.
+
+- On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. Telegram is more reliable there.
+- The server can read the text of every alert.
+- The notifications have no buttons. If you use only ntfy, you'll need to approve a held table on the dashboard at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
 
 </details>
 
 ## 4. Start the bot
 
-Hold down Command, press the space bar, type `table sniper` and press Return.
+If you let the setup open Table Sniper, the bot is already starting. If you didn't, or whenever you want to start it again, open the app like this.
 
-This opens the Table Sniper app, which the setup has put into your Applications folder. A new Terminal window opens, in which the bot runs. The bot's own Chrome opens too, separate from the Chrome you use every day. After a few seconds, the bot's dashboard opens in your browser, and you get a message on your phone saying table-sniper has started and listing the restaurants it watches.
+**On a Mac**, hold down Command, press the space bar, type `table sniper` and press Return.
 
-From now on, this app is all you need. When the bot is already running, the app just opens the dashboard. To keep it at hand, drag Table Sniper from your Applications folder to the Dock. If it isn't there, your account isn't an administrator of this Mac, and the app is in the Applications folder inside your home folder.
+**On Windows**, press the Windows key, type `table sniper` and press Enter.
 
-A little later, the bot also tells you that its Chrome isn't logged in to Resy or DoorDash. You don't need a login for links, so there's nothing to do. You only need one if you want to [let the bot hold or book a table](#let-the-bot-hold-or-book-a-table).
+The bot runs in a new window that opens when you start the app. On a Mac, that's a Terminal window. The bot's own Chrome opens too, separate from the Chrome you use every day. After a few seconds, the bot's dashboard opens in your browser, and you get a message on your phone saying table-sniper has started and listing the restaurants it watches. You can now close the window where you answered the setup's questions.
 
-Leave the Terminal window and the bot's Chrome open. You can minimize both, but if you close the Terminal window, the bot stops. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. If you close one of the two, the bot opens it again at its next check, minimized. Please don't use this Chrome for anything else.
+Leave the bot's window and the bot's Chrome open. You can minimize both, but if you close the bot's window, the bot stops. In its Chrome, the bot opens a tab for each restaurant it watches. It also opens a second, minimized window where it looks for tables without a login. If you close one of these two Chrome windows, the bot opens it again at its next check, minimized. Please don't use this Chrome for anything else.
 
-<details>
-<summary>On Windows</summary>
+A little later, the bot also tells you that its Chrome isn't logged in to Resy or DoorDash. You don't need a login for links, so you can ignore that message. You only need one if you want to [let the bot hold or book a table](#let-the-bot-hold-or-book-a-table).
 
-Press the Windows key, type `table sniper` and press Enter. The setup has put the app into your Start menu. The bot runs in the window that opens, and if you close this window, the bot stops right away. To keep the app at hand, search for it again, right-click it and choose "Pin to taskbar".
-
-</details>
+From now on, this app is all you need. When the bot is already running, the app just opens the dashboard. To keep it at hand on a Mac, drag Table Sniper from your Applications folder to the Dock. If you don't see it there, your account isn't an administrator of this Mac, and you'll find the app in the Applications folder inside your home folder. On Windows, search for the app again, right-click it and choose "Pin to taskbar".
 
 ## 5. Say which tables you want
 
 The page that has just opened in your browser is the dashboard. If you closed it, open Table Sniper again, or go to http://127.0.0.1:8686. It opens only on the computer running the bot. You can't open it on your phone.
 
-At first, the bot looks for tables on any day and at any time, for as many people as you entered in the setup, so you may get a lot of links for one restaurant. The dashboard says "Any day, any time" under the name of such a restaurant. It sends at most three at each check, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
+At first, the bot looks for tables on any day and at any time for the party sizes you entered in the setup, so you may get a lot of links for one restaurant. The dashboard then says "Any day, any time" under the restaurant's name. At each check, the bot sends up to three links for a restaurant, starting with the nearest day and, on the same day, with the times closest to 7:00 PM. The rest follow at the next checks.
 
-To get only the tables you want, click "Any day, any time". Until you've chosen days and times somewhere, the button "Choose days, times and people" under the big countdown takes you to the same place. A panel opens at "Party sizes", which shows the number of people from the setup. To change it, enter another number and press "Save". If more than one number is fine, put a comma between them, such as `2, 4`.
+To get only the tables you want, click "Any day, any time". Until you've chosen days and times somewhere, the button "Choose days, times and people" under the big countdown takes you to the same place. The panel opens at "Party sizes", where you see what you entered in the setup. To change it, enter another number and press "Save". If more than one number is fine, put a comma between them, such as `2, 4`.
 
-Right below that, under "Wanted days and times", tick the days, enter the earliest and latest times, and press "Add". For dinner on a Friday, tick "Fri" and enter 6:00 PM and 9:00 PM. The line under the restaurant's name then says "Fri, 6:00–9:00 PM", and you can click it again to change that. Each restaurant has its own days and times, so do this for each one you watch.
+Right below that, under "Wanted days and times", check the boxes for the days you want, enter the earliest and latest times, and press "Add". For dinner on a Friday, check "Fri" and enter 6:00 PM as the earliest time and 9:00 PM as the latest. The line under the restaurant's name then says "Fri, 6:00–9:00 PM", and you can click it again to change that. Each restaurant has its own days and times, so do this for each one you watch.
 
-The bot will also tell you about Fridays in the weeks to come. If you only want a table this week, tell it which days to leave out. Further down in the panel, under "Rules", choose "Exclude". Enter the first day you no longer want and a last day some months ahead, leave the times empty and press "Add". To hear about those days again, delete the rule.
+The bot will also tell you about Fridays in the weeks to come. If only certain dates work for you, tell it which days to leave out. Further down in the panel, under "Rules", choose "Exclude". Enter the first and the last day you don't want, leave the times empty and press "Add".
 
-That was the last step. When a table opens up, you'll get a link on your phone. If you want one evening at a popular restaurant, that can take days. Until then, you can see under "Last check" on the dashboard that the bot is looking.
+- **For this week only**, leave out the days from next Monday to a day some months ahead.
+- **For one date, such as a birthday**, add two of these rules. The first goes from today to the day before your date, and the second from the day after it to a day some months ahead.
+
+To hear about those days again, delete the rule.
+
+That was the last step. When a table opens up, you'll get a link on your phone. If you want one evening at a popular restaurant, that can take days. Until then, you can see under "Last check" on the dashboard that the bot is still looking for tables, and every evening at 10 PM it sends you a summary of what it did that day.
 
 The dashboard also fits in a narrow window at the side of your screen.
 
@@ -389,6 +383,7 @@ The rest of this guide is the same for you, except where it says to paste the li
 |---|---|
 | "Possible malware, Paste blocked" | Your Mac shows this to people who rarely use Terminal and paste a command from a website, whatever the command is. Check that you copied the line from this guide, and click "Paste Anyway". |
 | "table-sniper could not be downloaded.", "Node could not be downloaded." or "The packages could not be downloaded." | This usually means the computer has no internet connection. Check the connection and paste the line again. |
+| "Sorry, this username is already taken." | @BotFather says this in Telegram when someone else has the username you sent. Send it another one that ends in `bot`. |
 | "There is already a folder with that name, and it holds something else" | The line puts the bot into a folder called `table-sniper` in your home folder, and you have a different folder with that name there. Give yours another name and paste the line again. |
 | "The new version could not be put in place." | The version you had is still there and works as before. On Windows, this usually means that another window has the bot's folder open, such as the Command Prompt in which you [connected Claude](#ask-claude-to-do-it). Close it and paste the line again. On a Mac, the line above the message tells you what was in the way. |
 | "A puzzle check or a block page appeared. The bot does not solve it and has stopped." | You can simply wait. The message tells you when the bot will try again. It waits half an hour, or a day if this is the third time within 24 hours. |
@@ -406,7 +401,8 @@ The rest of this guide is the same for you, except where it says to paste the li
 | "npm ci failed; see the lines above." | This usually means the computer has no internet connection. Check the connection and start the bot again. |
 | "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt. To open that, press the Windows key, type `cmd` and press Enter. |
 | "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
-| No message arrives on your phone. | Go [through the setup again](#pause-stop-and-update), and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
+| No message arrives on your phone. | Open the alert app on your phone and look for the test message there. If you find it, allow the app to show notifications in your phone's settings. If you don't, go [through the setup again](#pause-stop-and-update), and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, press Return at each question and type `yes` at the last one. The setup sends another test message and tells you what's wrong if it fails. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
+| Alerts through ntfy come late. | On an Android phone, turn on "Instant delivery" for the topic in the ntfy app. On an iPhone, the delay is outside the phone, so [go through the setup again](#pause-stop-and-update) and choose Telegram. |
 | The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1 AM and 7 AM. |
 | "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
 | "The bot stopped more than 10 times in an hour, so it no longer restarts." | Update the bot as described in [Pause, stop and update](#pause-stop-and-update) and start it again. |

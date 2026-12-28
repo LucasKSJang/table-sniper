@@ -1,14 +1,14 @@
 # table-sniper
 
-table-sniper watches Resy and DoorDash for hard-to-get restaurant tables and sends you the booking link.
+table-sniper is a free, open-source reservation bot for Resy and DoorDash. It watches for hard-to-get restaurant reservations and sends the booking link to your phone when a table opens. It runs on your own Mac or Windows PC, and you don't need to know how to program.
+
+**[Set it up](#quick-start)** · [See it in pictures](docs/GUIDE.md) · [Restaurants and release times](#restaurants-and-release-times) · [Questions and answers](#questions-and-answers)
 
 <a href="docs/GUIDE.md"><picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="The bot on your computer uses its own Chrome to look for tables on Resy and DoorDash. It sends a link to your phone through Telegram. You tap the link and book the table. You can also pause and resume the bot from your phone."></picture></a>
 
-As soon as the bot sees a table at a restaurant you've chosen, it sends the link to your phone. For each restaurant, you can also let it hold a table and wait for your OK, or book one under a rule you set. The bot runs on your Mac or Windows PC rather than on your phone, and that computer needs to stay on and awake while it's watching. It comes with a list of 15 New York restaurants, including Carbone, Tatiana and Lilia, and you can add any other restaurant that has a booking page on Resy or DoorDash by pasting its link. It's for booking your own table, not for reselling reservations.
+As soon as the bot finds an open table at a restaurant you've chosen, it sends a link to your phone so you can tap it and book the table. For each restaurant, you can also let the bot hold a table for you to approve, or let it book one under a rule you set. The bot comes with a list of 15 New York restaurants, including Carbone, Tatiana and Lilia. To add any other restaurant that has a booking page on Resy or DoorDash, you paste the link to that page. It's for booking your own table, not for reselling reservations.
 
 > This bot isn’t affiliated with or endorsed by Resy or DoorDash. Use it at your own risk and respect each platform’s terms. Your logins stay on your own computer. Every restaurant starts in links-only mode, so the bot sends you a link and you book the table yourself. The bot will only hold or book a table for you if you turn that feature on in that restaurant’s settings.
-
-The [picture guide](docs/GUIDE.md) shows every step on one page, from downloading the bot to booking your first table.
 
 ![On the left of the table-sniper dashboard, large yellow digits count down the 36 minutes until The Four Horsemen releases its tables. On the right, four paper tickets lie on a photo of a pizza. The front ticket says that a table at Or'esh is held for you, with the buttons Book it for me and Skip.](docs/images/dashboard.png)
 
@@ -18,7 +18,15 @@ The dashboard shows which restaurant will release its tables next and which tabl
 
 ## Quick start
 
-You need a Mac or a Windows PC with [Google Chrome](https://www.google.com/chrome/). You open a terminal, paste one line and press Return. If you've never used a terminal, follow the [setup guide](docs/SETUP.md) instead. It explains every step, starting with how to open one.
+You set the bot up on a computer, so if you're reading this on your phone, send yourself a link to this page and open it on your computer. You need three things.
+
+- **A Mac or a Windows PC.** The bot only watches while the computer is on and awake. If it's a laptop, keep the lid open.
+- **[Google Chrome](https://www.google.com/chrome/)** on that computer, even if you normally use another browser.
+- **A free app on your phone for the alerts.** You can use Telegram, Discord or ntfy. [WhatsApp and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
+
+Then you open a terminal, paste the line for your computer and press Return, which is called Enter on Windows. If you've never used a terminal, follow the [setup guide](docs/SETUP.md) instead. It explains every step, starting with how to open one.
+
+Before you run the line, here's what it does. It creates a folder called `table-sniper` in your home folder and downloads the bot into it, along with a copy of [Node](https://nodejs.org), the program that runs the bot. The setup also adds a small app called Table Sniper that starts the bot. You'll find it in your Applications folder on a Mac or in the Start menu on Windows. Nothing else on your computer changes, and nothing asks for an administrator's password. To [remove the bot](docs/SETUP.md#remove-the-bot), you delete the `table-sniper` folder and the app. [Lucas Jang](https://github.com/LucasKSJang) made the bot, and you can read the full script before you run it, in [install.sh](install.sh) for a Mac or [install.ps1](install.ps1) for Windows.
 
 On a Mac, paste this line into Terminal.
 
@@ -34,17 +42,15 @@ On Windows, paste this one into Command Prompt.
 powershell -c "irm https://raw.githubusercontent.com/LucasKSJang/table-sniper/main/install.ps1 | iex"
 ```
 
-The line downloads the bot into a new folder called `table-sniper` in your home folder, together with a copy of [Node](https://nodejs.org), the program that runs it. You don't have to install anything else, and you don't need an administrator's password. To see what the line does before you run it, read [install.sh](install.sh) or [install.ps1](install.ps1).
+The setup then starts in the same window. It asks for your time zone, which restaurants you want to watch and which alert app you want to use. It also sends a test message to your phone. None of your answers are saved until you say yes at the end. If the restaurants you want are in another city, enter that city's time zone. Your list then starts out empty, and you add the restaurants by pasting their links into the dashboard.
 
-Then the setup starts in the same window. It asks for your time zone, the restaurants you want to watch and which alert app to use, and sends a test message to your phone. Nothing is saved until you say yes at the end. If the restaurants you want are in another city, enter that city's time zone. Your list then starts empty, and you add the restaurants on the dashboard by pasting their links.
+At the end, the setup offers to open Table Sniper for you. The app starts the bot and opens its dashboard in your browser. The bot also opens a Chrome window of its own, separate from the Chrome you use every day. After that, open the Table Sniper app whenever you want to start the bot. On a Mac, press Command and the space bar, type `table sniper` and press Return. On Windows, press the Windows key, type `table sniper` and press Enter.
 
-The setup also puts an app called Table Sniper on your computer, and from then on you start the bot with that. On a Mac, press Command and the space bar, type `table sniper` and press Return. On Windows, press the Windows key, type `table sniper` and press Enter. The app starts the bot and opens its dashboard in your browser. The bot's own Chrome opens too, separate from the one you use every day.
+On the dashboard, choose the days and times you want, and then leave the bot running. It can take days for a table to open at a popular restaurant. Every evening at 10 PM, the bot sends you a summary of what it did that day, so you know it's still watching.
 
-You don't have to log in anywhere to get links. If you want the bot to hold or book a table, log in to Resy or DoorDash in the bot's Chrome, as the [setup guide](docs/SETUP.md#log-in-to-resy-or-doordash) explains. The bot never asks for your passwords.
+You don't have to log in anywhere to get links. If you want the bot to hold or book a table, log in to Resy or DoorDash in the bot's Chrome, as the [setup guide](docs/SETUP.md#log-in-to-resy-or-doordash) explains. The bot never asks for your passwords. If you use Claude Desktop, you can also [ask Claude](docs/SETUP.md#ask-claude-to-do-it) to add a restaurant or pause the bot.
 
-The bot watches only while it's running and your computer is awake. The [setup guide](docs/SETUP.md) shows how to keep it running, what an alert looks like, how to let the bot hold or book a table, and what to do when something doesn't work. If you use Claude Desktop, you can also [ask Claude](docs/SETUP.md#ask-claude-to-do-it) to add a restaurant or pause the bot.
-
-To update the bot later, close its window and paste the same line again. Your restaurants and settings stay as they are. If you no longer want the bot, the setup guide shows you how to [remove it](docs/SETUP.md#remove-the-bot).
+To update the bot later, close the window it runs in, open a new terminal and paste the same line again. Your restaurants and settings stay as they are.
 
 ### With Git
 
@@ -61,16 +67,99 @@ The demo shows the dashboard with made-up data at http://127.0.0.1:8690 without 
 
 To set the bot up, type `npm run setup`. You can then start it with the Table Sniper app, or stay in the terminal and type `./start-chrome.sh` on a Mac or `.\start-chrome.bat` on Windows, and then `npm start`. While the bot runs, its dashboard is at http://127.0.0.1:8686 on the same computer. To update a bot that you got with Git, type `git pull` and then `npm ci`.
 
+## Restaurants and release times
+
+These 15 New York restaurants come with the bot. Most of them release new tables online at set times, and the bot checks most often in the minutes around those times. From 7 AM to 1 AM, it also looks about every ten minutes for tables that people have given up.
+
+| Restaurant | What it is | You book on | New tables come out at |
+|---|---|---|---|
+| The Eighty Six | Steakhouse, West Village | DoorDash | 9 AM, 5 PM and midnight |
+| Or'esh | Mediterranean, SoHo | DoorDash | 10 AM |
+| The Corner Store | American, SoHo | DoorDash | no fixed time |
+| Straker's | Mediterranean, SoHo | Resy | midnight |
+| Torrisi | Italian, Nolita | Resy | 10 AM |
+| 4 Charles Prime Rib | Steakhouse, West Village | Resy | 9 AM |
+| Carbone | Italian, Greenwich Village | Resy | 10 AM |
+| Tatiana | Afro-Caribbean, Lincoln Center | Resy | noon |
+| HUMM | New American, West Village | Resy | noon |
+| Monkey Bar | American, Midtown East | Resy | 9 AM |
+| Bungalow | Indian, East Village | Resy | 11 AM |
+| Ramen By Ra | Japanese, East Village | Resy | 9 AM |
+| Ambassadors Clubhouse | North Indian, NoMad | Resy | midnight |
+| The Four Horsemen | New American, Williamsburg | Resy | 7 AM |
+| Lilia | Italian, Williamsburg | Resy | 10 AM |
+
+The bot starts with these times, all in New York time. Restaurants sometimes change when they release new tables, so if one of the times is no longer right, you can change it on the dashboard. To watch a restaurant that isn't on the list, in New York or anywhere else, paste the link to its page on Resy or DoorDash into the dashboard.
+
 ## Alert apps
 
-The setup suggests Telegram because it's free, works on iPhone and Android, and lets you approve a held table with one tap of a button.
+The setup suggests Telegram because it's free, works on iPhone and Android, and lets you respond to the bot with one tap. You can use the other apps instead of Telegram or alongside it.
 
-### Other apps
+| App | What to know |
+|---|---|
+| **Telegram** | The alerts have buttons, so you can approve a held table or pause the bot from your phone. |
+| **Discord** | It has the same buttons and is a good fit if you already use it. Setting it up takes a few more steps. |
+| **ntfy** | It's the quickest to set up, and you don't need an account. The alerts have no buttons, so if ntfy is your only alert app, you approve held tables on the dashboard, at your computer. The alerts go through ntfy.sh unless you run a server of your own, and that server can read their text. On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. |
 
-You can use these instead of Telegram or alongside it.
+WhatsApp, iMessage and text messages don't work with the bot.
 
-- **Discord** has the same buttons and is a good fit if you already use it. Setting it up takes a few more steps.
-- **ntfy** shows plain notifications and doesn't require an account. The server that handles them can read every alert's text. That's ntfy.sh unless you run your own server. The notifications have no buttons, so if you use ntfy alone, you approve held tables at your computer, on the dashboard.
+## Questions and answers
+
+### Is there a reservation bot for DoorDash?
+
+Yes. table-sniper is a free reservation bot that works with DoorDash as well as Resy. It watches restaurants on both at the same time and sends you the booking link the same way.
+
+### Is it free?
+
+Yes. There's no paid version, and the bot itself doesn't need an account. The code is open source under the [MIT license](LICENSE).
+
+### Do I need to know how to program?
+
+No. You paste one line and answer a few questions. After that, you use an app and a page in your browser. Some other reservation bots ask you to copy a token or a key out of your Resy account, but this one doesn't.
+
+### Does it need my Resy or DoorDash password?
+
+No. The bot looks for tables without a login, and you book on your phone as usual. You only log in if you want the bot to hold or book tables for you. You do that yourself, in the bot's own Chrome window, and the login stays on your computer.
+
+### Can I get the alerts on WhatsApp or as a text message?
+
+No. WhatsApp lets only businesses send messages with a program, and the bot can't send text messages or iMessages either. Telegram, Discord and ntfy are free and work on iPhone and Android.
+
+### Does it work outside New York?
+
+Yes. It works with any restaurant that has a booking page on Resy or DoorDash. Enter the restaurants' time zone in the setup and paste their links into the dashboard. Only the list that comes with the bot is limited to New York.
+
+### Can I run it on my phone?
+
+No. The bot needs a Mac or a Windows PC, and your phone gets the links. With Telegram or Discord, you can also pause the bot and answer it from your phone.
+
+### Can I look for a table on one certain date, such as a birthday?
+
+Yes. You tell the bot which days to leave out before and after that date, and the [setup guide](docs/SETUP.md#5-say-which-tables-you-want) shows you how.
+
+### How long does it take to get a table?
+
+There's no way to know, and the bot can't guarantee you a table. At the most popular restaurants, a table can be gone within half a minute. It helps to log in to Resy or DoorDash on your phone beforehand, so you only have to tap the link and book.
+
+### How is it different from Resy's Notify?
+
+Notify is part of Resy and doesn't need a computer. You choose a restaurant, a date and a time range, and Resy tells you when a table opens up. table-sniper watches Resy and DoorDash together, looks at every day and time you've chosen, and checks most often in the minutes when new tables come out. If you want, it also holds or books a table for you. You can use both at the same time.
+
+### Can Resy or DoorDash close my account?
+
+They can block the bot or close an account that uses one. As long as you only take links, the bot doesn't use your account at all, because it looks for tables without a login and you book them yourself. When you let it hold or book tables, it uses your account.
+
+### What happens when I close my laptop?
+
+The bot stops watching when you close the laptop and starts watching again when you open it. It keeps an open laptop from falling asleep, but it can't do anything about a closed lid. Between 1 AM and 7 AM, it only checks restaurants that release their tables then.
+
+### Does it work on Windows?
+
+Yes, on Windows 10 and 11. The bot's tests run on Windows after every change, and the whole setup has been tried on Windows Server 2025, which is closely related to Windows 11. If something looks different on your PC, please [open an issue](https://github.com/LucasKSJang/table-sniper/issues).
+
+### Where can I get help?
+
+The setup guide ends with [a list of messages](docs/SETUP.md#when-something-does-not-work) you may see and what to do about each one. If that doesn't help, [open an issue](https://github.com/LucasKSJang/table-sniper/issues). You need a free GitHub account for that.
 
 ## Responsible use
 

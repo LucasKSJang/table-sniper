@@ -216,8 +216,9 @@ const topicLines = ({ topic, server }) => [`   ${topic}`,
 // (https://github.com/binwiederhier/ntfy/issues/2249). With "Instant delivery" an Android phone has a line of its own to the server.
 const NTFY_SH_ONLY = [
   'On Android, turn on "Instant delivery" for this topic too, or alerts can come',
-  'late. On an iPhone, alerts through ntfy.sh can be late or missing around the',
-  'full hour, when many restaurants release their tables. Telegram is safer there.',
+  'late. On an iPhone, alerts through ntfy.sh can be late or missing around the top',
+  'of the hour, when many restaurants release their tables. Telegram is more',
+  'reliable there.',
 ];
 
 // The first lines of an app's steps. again: something is there from before that Enter keeps, and the steps are short.

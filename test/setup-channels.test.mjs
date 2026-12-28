@@ -371,10 +371,10 @@ test('ntfy.sh is not praised to someone with an iPhone, and someone with Android
   for (const answers of [['o', '3', ...NTFY], ['o', '3', '', '', 'no', 'r', ...NTFY]]) {
     const { words } = await steps(answers);
     assert.match(words, /On Android, turn on "Instant delivery" for this topic too/);
-    assert.match(words, /On an iPhone, alerts through ntfy\.sh can be late or missing around the full hour, when many restaurants release their tables\. Telegram is safer there\./);
+    assert.match(words, /On an iPhone, alerts through ntfy\.sh can be late or missing around the top of the hour, when many restaurants release their tables\. Telegram is more reliable there\./);
   }
   const own = await steps(['o', '3', OWN_SERVER, '', 'yes']);
-  assert.doesNotMatch(own.words, /Instant delivery|full hour/, 'the app keeps a line of its own to such a server');
+  assert.doesNotMatch(own.words, /Instant delivery|top of the hour/, 'the app keeps a line of its own to such a server');
 });
 
 test('the topic can be copied without stopping the setup', async () => {
