@@ -1,11 +1,13 @@
 // The setup wizard's part about the alert apps (runSetup in setup.mjs calls channelSteps). It leads with Telegram, the one app
-// in which everything works from the phone, names ntfy for people with Android, and lists all three for those who ask. Each app is
-// set up step by step and proves itself with a test message. No token is ever shown: not in a question, a suggestion or an error.
+// in which everything works from the phone, names what is quicker for people who have Slack, Discord or Android, and lists all four
+// for those who ask. Each app is set up step by step and proves itself with a test message. No token and no address that anyone
+// can post to is ever shown: not in a question, a suggestion or an error.
 import { randomInt } from 'node:crypto';
 import { discordInviteUrl } from './channels/discord.mjs';
 import { CHANNEL_ENV_KEYS, DISCORD_TEST_S, channelConfig, sendTest } from './channels/index.mjs';
 import { newNtfyTopic } from './channels/ntfy.mjs';
 import { telegramBotName, telegramChatIds } from './channels/telegram.mjs';
+import { discordAddress, slackAddress } from './channels/webhook.mjs';
 import { CHANNEL_LABELS, hostFor } from './messages.mjs';
 import { askText, askYesNo, numbersIn } from './setup.mjs';
 
@@ -23,8 +25,9 @@ const TELEGRAM_FIRST = [
 
 // ntfy is no advice for an iPhone (NTFY_SH_ONLY).
 const QUESTION = [
-  'Press Enter to set up Telegram. On an Android phone, you can also type ntfy.',
-  "It's quicker to set up and doesn't need an account.",
+  'Press Enter to set up Telegram. If you already use Slack or Discord, you can',
+  'type slack or discord instead. On an Android phone, you can also type ntfy,',
+  "which is the quickest to set up and doesn't need an account.",
   'Type o to see all the apps, or s to do this later.',
 ].join('\n');
 
@@ -33,16 +36,18 @@ const TEXTS = "The bot can't send iMessages, text messages or emails.";
 
 const LIST = [
   '1. Telegram: alerts with buttons, free.',
-  '2. Discord: alerts with buttons, for people who already use Discord.',
-  "3. ntfy: alerts without buttons. It's the quickest to set up and needs no",
+  '2. Slack: alerts without buttons, for people who already use Slack.',
+  '3. Discord: alerts with or without buttons, for people who already use Discord.',
+  "4. ntfy: alerts without buttons. It's the quickest to set up and needs no",
   '   account, but on an iPhone its alerts can come late or not at all.',
 ].join('\n');
 
-const PUSH_ONLY = [
+// Only a bot of the person's own has buttons: the one in Telegram, or one they make in Discord.
+const NO_BUTTONS = [
   '',
-  'ntfy has no buttons. You tap an alert and book the table yourself, which is how',
-  'every restaurant starts ("Links only"). If you let the bot hold a table for you',
-  'one day, you answer it on the dashboard, at this computer.',
+  'Your alerts have no buttons. You tap a link and book the table yourself. Every',
+  'restaurant starts out that way ("Links only"). If you ever let the bot hold a',
+  'table for you, you answer it on the dashboard, at this computer.',
 ].join('\n');
 
 // With no app the bot prints its alerts, and it lets go of a hold that it can ask nobody about (machine.mjs, approval_unsent).
@@ -97,17 +102,18 @@ export const oneLine = text => String(text).replace(/\p{Cf}/gu, '').replace(/[\s
 
 // The address of each request to Telegram holds the token, and an error's text can name that address. The half after the
 // colon is the secret one, and it reads the same when an address writes the colon as %3A. An address also writes a space,
-// a quote or an accent in its own way.
-const withoutToken = (text, token = '') => [token, token.split(':').at(-1)].flatMap(part => [part, encodeURI(part)]).filter(Boolean)
-  .reduce((t, secret) => t.replaceAll(secret, '(your token)'), text);
+// a quote or an accent in its own way. Of an address that anyone can post to, the secret is what follows the last slash.
+const without = (text, secret = '', shown) => [secret, secret.split(/[:/]/).at(-1)].flatMap(part => [part, encodeURI(part)]).filter(Boolean)
+  .reduce((t, part) => t.replaceAll(part, shown), text);
+const withoutToken = (text, token) => without(text, token, '(your token)');
 
 // The errors of a request or a connection that got no answer, or one from something in between.
-const NO_ANSWER = new RegExp(['fetch failed', 'abort', '[Tt]imeout', 'timed out', 'terminated', 'did not connect', 'no answer in', 'not valid JSON',
+const NO_ANSWER = new RegExp(['fetch failed', 'abort', '[Tt]imeout', 'timed out', 'terminated', 'did not connect', 'no answer', 'not valid JSON',
   'ENOTFOUND', 'EAI_AGAIN', 'ECONN', 'ENET', 'EHOST', 'ETIMEDOUT', 'socket'].join('|'));
 
 // What went wrong with an app, in plain words. What is not known here is shown as the service said it.
 function inWords(name, given, error, host) {
-  const said = withoutToken(oneLine(error), given.token).replace(/^(telegram \w+ failed:|ntfy answered) /, '');
+  const said = without(withoutToken(oneLine(error), given.token), given.url, '(your address)').replace(/^(telegram \w+ failed:|(Slack|Discord|ntfy) answered) /, '');
   const who = name === 'ntfy' ? hostOf(given.server) : CHANNEL_LABELS[name];
   const known = APPS[name].explain(said, given, host);
   if (known) return known.join('\n');
@@ -129,10 +135,11 @@ const serverIn = a => {
 // What a server is called on the screen: never its whole address, which can have a name and a password in it.
 const hostOf = server => URL.parse(server)?.host || 'the ntfy server';
 
-// had: the token given before, in .env or in this run. Enter keeps it, and the question says so without showing it.
-async function askToken(io, had, find, refusal) {
-  const question = had ? 'Paste the token here, or press Enter to keep the one from before:' : 'Paste the token here:';
-  const answer = await askText(io, question, { check: a => (find(a) || (had && !a) ? null : refusal) });
+// what: a token or an address, which is as secret. had: the one given before, in .env or in this run. Enter keeps it, and the question
+// says so without showing it.
+async function askSecret(io, what, had, find, refusal) {
+  const question = had ? `Paste the ${what} here, or press Enter to keep the one from before:` : `Paste the ${what} here:`;
+  const answer = await askText(io, question, { check: a => (find(a) || (had && !a) ? null : refusal.join('\n')) });
   return find(answer) ?? had;
 }
 
@@ -228,8 +235,142 @@ const opening = (label, again) => (again
   ? ['', `Setting up ${label} again. Enter keeps what is there from before, and s leaves`, `${label} out.`]
   : ['', `Setting up ${label}. To leave it out, type s at any question.`]);
 
+// Either service can ask for a pause (HTTP 429).
+const askedToWait = label => [`${label} has asked the bot to wait a moment. Give it a minute, then type t.`];
+
+// Settings that another choice takes the place of.
+const emptied = (env, keys) => Object.fromEntries(keys.filter(key => env[key]).map(key => [key, '']));
+
+// Discord can be connected in two ways. The quick one is an address, as with Slack. The other one is a bot of the person's own, and only
+// that has buttons. given.way: the one chosen in this run. Until then it is the one that the settings have.
+const wayOf = ({ way, token }) => way ?? (token ? 'bot' : 'address');
+
+async function askWay(io, had) {
+  io.say(['', 'You can connect Discord in two ways.',
+    "1. For a quick setup, copy one address from Discord. Your alerts won't have",
+    '   buttons.',
+    '2. To get alerts with buttons, create your own bot in ten steps. You can then',
+    '   answer the bot and pause it from your phone.'].join('\n'));
+  const answer = await askText(io, 'Which way would you like?', { choices: ['1', '2'], defaultValue: had === 'bot' ? '2' : '1',
+    check: a => (/^[12]$/.test(a) ? null : 'Please type 1 or 2.') });
+  return answer === '2' ? 'bot' : 'address';
+}
+
+const DISCORD_WAYS = {
+  address: {
+    async ask(io, given) {
+      const again = Boolean(given.url);
+      io.say((again ? [
+        'To find the address, open the settings of your server, choose "Integrations" and',
+        'then "Webhooks". Open the webhook and press "Copy Webhook URL".',
+      ] : [
+        '1. Install the Discord app on your phone to receive the alerts. Open Discord on',
+        '   this computer too, in its app or at https://discord.com/app.',
+        '2. To create a server for yourself, press + at the end of your list of servers',
+        '   and then "Create My Own".',
+        '3. Click the name of the server at the top, choose "Server Settings" and then',
+        '   "Integrations", and press "Create Webhook".',
+        '4. Open the new webhook in the list and press "Copy Webhook URL". Keep this',
+        '   address to yourself, because anyone who has it can post in your channel.',
+      ]).join('\n'));
+      given.url = await askSecret(io, 'address', given.url, discordAddress, [
+        "That isn't the right address. The one from Discord starts with",
+        'https://discord.com/api/webhooks/. Press "Copy Webhook URL" to copy it.',
+      ]);
+    },
+    keys: ({ url }, env) => ({ DISCORD_WEBHOOK_URL: url, ...emptied(env, ['DISCORD_BOT_TOKEN', 'DISCORD_CHANNEL_ID', 'DISCORD_OWNER_ID']) }),
+    explain(said) {
+      if (/^40[14]\b|unknown webhook|invalid webhook token/i.test(said)) {
+        return ['Discord doesn\'t recognize this address. Press "Copy Webhook URL" to copy it',
+          'again. Then type r and paste it.'];
+      }
+      if (/^429\b/.test(said)) return askedToWait('Discord');
+    },
+  },
+
+  bot: {
+    async ask(io, given, { api }) {
+      const again = Boolean(given.token);
+      io.say((again ? [
+        'Keep the token unless Discord refused it: a new one ends the one you have.',
+        'The Application ID is on the "General Information" page of',
+        'https://discord.com/developers/applications.',
+        'If your bot is gone, press "New Application" there. Its "Bot" page has a token.',
+      ] : [
+        'Your alerts will come from a bot of your own, in a server that is only for you.',
+        '1. Install the Discord app on your phone, where the alerts will reach you. Open',
+        '   Discord on this computer too, in its app or at https://discord.com/app: some',
+        '   steps need a right-click.',
+        '2. Open https://discord.com/developers/applications in your browser and log in.',
+        '3. Press "New Application" and give it a name, such as Table alerts.',
+        '4. Open the "Bot" page on the left, press "Reset Token" and confirm. Discord',
+        '   shows the token only this once: copy it. Whoever has it can use your bot, so',
+        '   keep it to yourself.',
+      ]).join('\n'));
+      given.token = await askSecret(io, 'token', given.token, discordToken,
+        ['That isn\'t a token. On the "Bot" page, press "Reset Token" and then "Copy".']);
+      if (!again) io.say('\n5. Open the "General Information" page on the left and copy the Application ID.');
+      given.applicationId = await askId(io, 'Paste the Application ID here:', given.applicationId, []);
+      given.invite = api.discordInviteUrl(given.applicationId);
+      io.say(['', ...(again ? [
+        'With this link your bot joins a server:',
+        `   ${given.invite}`,
+        'With "Developer Mode" on, a right-click on a channel or on your own name lets',
+        'you copy its ID.',
+      ] : [
+        '6. In Discord itself, make a server for yourself: press + at the end of your',
+        '   list of servers, then "Create My Own".',
+        '7. Open this link in your browser, choose that server and press "Authorize".',
+        '   Your bot then joins it:',
+        `   ${given.invite}`,
+        '8. In Discord\'s settings (the gear next to your name), open "Advanced" and turn',
+        '   on "Developer Mode". It lets you copy the next two IDs.',
+        '9. Right-click the channel that the alerts should go to, such as general, and',
+        '   press "Copy Channel ID".',
+      ])].join('\n'));
+      given.channelId = await askId(io, 'Paste the channel ID here:', given.channelId, [given.applicationId]);
+      if (!again) {
+        io.say(['', '10. Right-click your own name in the list of members and press "Copy User ID".',
+          '    Only the person with this ID can answer the alerts.'].join('\n'));
+      }
+      given.ownerId = await askId(io, 'Paste your user ID here:', given.ownerId, [given.applicationId, given.channelId]);
+    },
+    keys: ({ token, channelId, ownerId }, env) => ({
+      DISCORD_BOT_TOKEN: token, DISCORD_CHANNEL_ID: channelId, DISCORD_OWNER_ID: ownerId, ...emptied(env, ['DISCORD_WEBHOOK_URL']),
+    }),
+    explain(said, { invite }) {
+      if (/cannot find (package|module)/i.test(said)) { // discord.js: the only package the wizard itself needs
+        return ['The part of the bot that talks to Discord is not installed yet. Stop here with',
+          'Ctrl+C, type npm ci, and when that is done start the setup again. You can',
+          'paste the same token then.'];
+      }
+      if (/invalid token|unauthorized|authentication failed/i.test(said)) {
+        return ['Discord refused the token. On the "Bot" page, press "Reset Token" and then',
+          '"Copy". Then type r and paste the new token.'];
+      }
+      if (/missing access/i.test(said)) {
+        return ['Your bot is not on your server yet, or it may not see this channel.', ...(invite
+          ? ['Open this link to let it join, then type t:', `   ${invite}`] : ['Type r to go through the steps again.'])];
+      }
+      if (/unknown channel/i.test(said)) {
+        return ['Discord does not know this channel. Type r and copy the ID of the channel',
+          "itself, not the server's."];
+      }
+      if (/missing permissions/i.test(said)) {
+        return ['Your bot may not write in this channel. Let it send messages there and type t,',
+          'or type r and choose another channel.'];
+      }
+      if (/is not a text channel/i.test(said)) {
+        return ['Your bot can only write in a text channel, such as general. Type r and copy the',
+          'ID of one.'];
+      }
+    },
+  },
+};
+
 // Each app. ask puts what its settings are made of into given, where some can be from before. keys: those settings as .env
-// has them. explain: the lines that say what a failure means and what to do about it, or nothing for one it does not know.
+// has them. explain: the lines that say what a failure means and what to do about it, or nothing for one it does not know. onPhone: what
+// else to do so that the alerts ring on the phone.
 const APPS = {
   telegram: {
     async ask(io, given, services) {
@@ -259,10 +400,10 @@ const APPS = {
         "   the chat that opens. Your alerts will arrive there. The bot can't message you",
         '   until you do this. Then come back here.',
       ])].join('\n'));
-      given.token = await askToken(io, given.token, telegramToken, [
+      given.token = await askSecret(io, 'token', given.token, telegramToken, [
         "That isn't a token. A token is a number, a colon and a long string of letters",
         "and digits, all in one piece. It is in @BotFather's reply.",
-      ].join('\n'));
+      ]);
       await attempt(io, async () => {
         try { given.username = await services.api.telegramBotName(given.token); } catch (err) { return inWords('telegram', given, err.message, services.host); }
       });
@@ -286,81 +427,76 @@ const APPS = {
     },
   },
 
+  slack: {
+    async ask(io, given) {
+      const again = Boolean(given.url);
+      io.say([...opening('Slack', again), ...(again ? [
+        'To find the address, go to https://api.slack.com/apps, open your app and then',
+        '"Incoming Webhooks".',
+      ] : [
+        'Your alerts will come from a small Slack app of your own. It can only post in',
+        "the channel you choose. You create it on Slack's website, in five steps.",
+        "1. Install Slack on your phone and sign in. If your company doesn't let you add",
+        "   apps, or you'd rather keep your alerts out of its workspace, create a free",
+        '   workspace of your own at https://slack.com/get-started.',
+        '2. On this computer, open https://api.slack.com/apps, sign in and press "Create',
+        '   New App". If Slack asks how you want to start, choose "Pick features" or',
+        '   "From scratch", whichever appears. Give the app a name, such as Table alerts,',
+        '   and choose your workspace.',
+        '3. Open "Incoming Webhooks" on the left and turn on "Activate Incoming',
+        '   Webhooks".',
+        '4. Every alert notifies everyone in the channel you choose. If you share the',
+        '   workspace with others, create a private channel for yourself first. Then',
+        '   press "Add New Webhook" at the bottom of the page, choose the channel and',
+        '   confirm.',
+        '5. Slack shows you an address that starts with https://hooks.slack.com/services/',
+        '   and ends with a long string of letters and digits. Copy all of it. Keep it to',
+        '   yourself, because anyone who has it can post in your channel.',
+      ])].join('\n'));
+      given.url = await askSecret(io, 'address', given.url, slackAddress, [
+        "That isn't the right address. The one from Slack starts with",
+        'https://hooks.slack.com/services/ and ends with a long string of letters and',
+        'digits.',
+      ]);
+    },
+    keys: ({ url }) => ({ SLACK_WEBHOOK_URL: url }),
+    // Slack's own words: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/
+    explain(said) {
+      const another = ['Press "Add New Webhook" again and choose another channel. Then type r and paste', 'the new address.'];
+      if (/action_prohibited|general_channel_denied/i.test(said)) return ["Slack doesn't allow your app to post in this channel.", ...another];
+      if (/channel_(is_archived|not_found)/i.test(said)) return ['The channel for this address has been deleted or archived.', ...another];
+      if (/^404\b|no_(service|team|active_hooks)|invalid_token|team_disabled/i.test(said)) {
+        return ["Slack doesn't recognize this address. Go back to the \"Incoming Webhooks\" page of",
+          'your app and copy all of the address again. Then type r and paste it.'];
+      }
+      if (/^429\b/.test(said)) return askedToWait('Slack');
+    },
+    // By default Slack holds the phone's notifications back like this: https://slack.com/help/articles/201355156
+    onPhone: [
+      'Slack silences your phone while you use Slack on a computer, and for up to ten',
+      'minutes afterward. To get every link on your phone right away, open',
+      '"Preferences" in Slack on this computer, and then "Notifications". Under "When',
+      'I\'m not active on desktop", choose "Immediately, even if I\'m active".',
+    ],
+  },
+
   discord: {
-    async ask(io, given, { api }) {
-      const again = Boolean(given.token);
-      io.say([...opening('Discord', again), ...(again ? [
-        'Keep the token unless Discord refused it: a new one ends the one you have.',
-        'The Application ID is on the "General Information" page of',
-        'https://discord.com/developers/applications.',
-        'If your bot is gone, press "New Application" there. Its "Bot" page has a token.',
-      ] : [
-        'Your alerts will come from a bot of your own, in a server that is only for you.',
-        '1. Install the Discord app on your phone, where the alerts will reach you. Open',
-        '   Discord on this computer too, in its app or at https://discord.com/app: some',
-        '   steps need a right-click.',
-        '2. Open https://discord.com/developers/applications in your browser and log in.',
-        '3. Press "New Application" and give it a name, such as Table alerts.',
-        '4. Open the "Bot" page on the left, press "Reset Token" and confirm. Discord',
-        '   shows the token only this once: copy it. Whoever has it can use your bot, so',
-        '   keep it to yourself.',
-      ])].join('\n'));
-      given.token = await askToken(io, given.token, discordToken,
-        'That isn\'t a token. On the "Bot" page, press "Reset Token" and then "Copy".');
-      if (!again) io.say('\n5. Open the "General Information" page on the left and copy the Application ID.');
-      given.applicationId = await askId(io, 'Paste the Application ID here:', given.applicationId, []);
-      given.invite = api.discordInviteUrl(given.applicationId);
-      io.say(['', ...(again ? [
-        'With this link your bot joins a server:',
-        `   ${given.invite}`,
-        'With "Developer Mode" on, a right-click on a channel or on your own name lets',
-        'you copy its ID.',
-      ] : [
-        '6. In Discord itself, make a server for yourself: press + at the end of your',
-        '   list of servers, then "Create My Own".',
-        '7. Open this link in your browser, choose that server and press "Authorize".',
-        '   Your bot then joins it:',
-        `   ${given.invite}`,
-        '8. In Discord\'s settings (the gear next to your name), open "Advanced" and turn',
-        '   on "Developer Mode". It lets you copy the next two IDs.',
-        '9. Right-click the channel that the alerts should go to, such as general, and',
-        '   press "Copy Channel ID".',
-      ])].join('\n'));
-      given.channelId = await askId(io, 'Paste the channel ID here:', given.channelId, [given.applicationId]);
-      if (!again) {
-        io.say(['', '10. Right-click your own name in the list of members and press "Copy User ID".',
-          '    Only the person with this ID can answer the alerts.'].join('\n'));
+    async ask(io, given, services) {
+      io.say(opening('Discord', Boolean(given.token || given.url)).join('\n'));
+      if (!given.way) {
+        given.way = await askWay(io, wayOf(given));
+        io.say('');
       }
-      given.ownerId = await askId(io, 'Paste your user ID here:', given.ownerId, [given.applicationId, given.channelId]);
+      await DISCORD_WAYS[given.way].ask(io, given, services);
     },
-    keys: ({ token, channelId, ownerId }) => ({ DISCORD_BOT_TOKEN: token, DISCORD_CHANNEL_ID: channelId, DISCORD_OWNER_ID: ownerId }),
-    explain(said, { invite }) {
-      if (/cannot find (package|module)/i.test(said)) { // discord.js: the only package the wizard itself needs
-        return ['The part of the bot that talks to Discord is not installed yet. Stop here with',
-          'Ctrl+C, type npm ci, and when that is done start the setup again. You can',
-          'paste the same token then.'];
-      }
-      if (/invalid token|unauthorized|authentication failed/i.test(said)) {
-        return ['Discord refused the token. On the "Bot" page, press "Reset Token" and then',
-          '"Copy". Then type r and paste the new token.'];
-      }
-      if (/missing access/i.test(said)) {
-        return ['Your bot is not on your server yet, or it may not see this channel.', ...(invite
-          ? ['Open this link to let it join, then type t:', `   ${invite}`] : ['Type r to go through the steps again.'])];
-      }
-      if (/unknown channel/i.test(said)) {
-        return ['Discord does not know this channel. Type r and copy the ID of the channel',
-          "itself, not the server's."];
-      }
-      if (/missing permissions/i.test(said)) {
-        return ['Your bot may not write in this channel. Let it send messages there and type t,',
-          'or type r and choose another channel.'];
-      }
-      if (/is not a text channel/i.test(said)) {
-        return ['Your bot can only write in a text channel, such as general. Type r and copy the',
-          'ID of one.'];
-      }
-    },
+    keys: (given, env) => DISCORD_WAYS[wayOf(given)].keys(given, env),
+    explain: (said, given) => DISCORD_WAYS[wayOf(given)].explain(said, given),
+    // Its help pages do not mention this, but people who use it do.
+    onPhone: [
+      'Discord may delay phone notifications while you use it on a computer. To get',
+      'every link sooner, open Discord\'s settings on this computer, choose',
+      '"Notifications" and select the shortest timeout for push notifications.',
+    ],
   },
 
   ntfy: {
@@ -426,9 +562,9 @@ async function getWorking(io, name, had, services) {
   for (;;) {
     try {
       if (!keep) await APPS[name].ask(io, given, services);
-      const keys = APPS[name].keys(given, services.env);
+      const keys = APPS[name].keys(given, keep ? {} : services.env); // what is kept takes nothing away
       await attempt(io, async () => {
-        io.say(`\nSending a test message through ${label}.${name === 'discord' ? ` This can take up to ${DISCORD_TEST_S} seconds.` : ''}`);
+        io.say(`\nSending a test message through ${label}.${keys.DISCORD_BOT_TOKEN ? ` This can take up to ${DISCORD_TEST_S} seconds.` : ''}`);
         const { ok, error } = await services.api.sendTest(name, keys);
         if (!ok) return inWords(name, given, error, services.host);
         // A server takes a message for any topic, so only the person knows whether it reached their phone.
@@ -438,8 +574,9 @@ async function getWorking(io, name, had, services) {
         }
       });
       io.say(`The test message has arrived, so ${label} works.`);
-      // Both also take a message for a phone that then shows nothing. With ntfy the person has just seen it there.
+      // The others also take a message for a phone that then shows nothing. With ntfy the person has just seen it there.
       if (name !== 'ntfy') io.say(`Let ${label} show notifications on your phone, so that you notice every link.`);
+      if (APPS[name].onPhone) io.say(APPS[name].onPhone.join('\n'));
       return keys;
     } catch (err) {
       if (err !== RESTART) throw err;
@@ -509,7 +646,8 @@ export async function channelSteps({ ask, say, env = {}, installed = true, platf
       say(`\n${CHANNEL_LABELS[name]} will be switched off, because you did not choose it this time.`);
       for (const key of CHANNEL_ENV_KEYS.filter(k => k.startsWith(`${name.toUpperCase()}_`))) updates[key] = '';
     }
-    if (appsOn({ ...env, ...updates }).join() === 'ntfy') say(PUSH_ONLY);
+    const config = channelConfig({ ...env, ...updates });
+    if (!NAMES.some(name => config[name]?.token)) say(NO_BUTTONS);
     return updates;
   }
   say(before.length ? `\nYour alert apps stay as they were: ${labels(before)}.` : noApp(installed));

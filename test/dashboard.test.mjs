@@ -24,14 +24,14 @@ function req(port, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   });
 }
 
-async function start({ timeZone, channels, lookup, rules, now, status = () => [{ id: 'eightysix', phase: 'watching' }] } = {}) {
+async function start({ timeZone, channels, chats, lookup, rules, now, status = () => [{ id: 'eightysix', phase: 'watching' }] } = {}) {
   const store = createStore(seededDir('ts-dash-', rules));
   const cleared = [];
   const fleet = {
     status,
     clearBooked: id => { if (id !== 'eightysix') return false; cleared.push(id); return true; },
   };
-  const dash = createDashboard({ store, fleet, port: 0, token: 'tok', lookup, ...(timeZone ? { timeZone } : {}), ...(channels ? { channels } : {}), ...(now ? { now } : {}) });
+  const dash = createDashboard({ store, fleet, port: 0, token: 'tok', lookup, ...(timeZone ? { timeZone } : {}), ...(channels ? { channels } : {}), ...(chats ? { chats } : {}), ...(now ? { now } : {}) });
   const port = await dash.listen();
   // Writes carry the current rules revision, as the page does.
   const currentRev = async () => (await req(port, { path: '/api/rules', headers: { 'x-dashboard-token': 'tok' } })).headers['x-rules-rev'];
@@ -259,20 +259,21 @@ test('the page is served in the configured time zone, New York unless told other
   } finally { await ny.dash.close(); }
 });
 
-test('a stale save names only the chat apps set up', async () => {
-  const stale = async channels => {
-    const { dash, write } = await start({ channels });
+// chats: those among the alert apps that take commands. Someone can have changed the rules there, and in no other.
+test('a stale save names only the apps that take commands', async () => {
+  const stale = async (channels, chats) => {
+    const { dash, write } = await start({ channels, chats });
     try {
       const r = await write('PUT', '/api/rules', '{}', undefined, 'not-the-current-rev');
       assert.equal(r.status, 409);
       return JSON.parse(r.body).errors[0];
     } finally { dash.close?.(); }
   };
-  assert.equal(await stale(['telegram']),
+  assert.equal(await stale(['telegram', 'slack'], ['telegram']),
     'The rules changed meanwhile, from Telegram or another tab. The latest rules are loaded now; please make your change again.');
-  assert.equal(await stale(['ntfy']),
+  assert.equal(await stale(['slack', 'discord', 'ntfy']),
     'The rules changed meanwhile, from another tab. The latest rules are loaded now; please make your change again.');
-  assert.equal(await stale(['telegram', 'discord', 'ntfy']),
+  assert.equal(await stale(['telegram', 'slack', 'discord', 'ntfy'], ['telegram', 'discord']),
     'The rules changed meanwhile, from Telegram, Discord or another tab. The latest rules are loaded now; please make your change again.');
 });
 

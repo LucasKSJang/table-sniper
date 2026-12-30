@@ -115,7 +115,7 @@ async function supervisor(t, { settings = {}, rules, from = ROOT } = {}) {
     fs.mkdirSync(env.TS_DATA_DIR);
     fs.writeFileSync(path.join(env.TS_DATA_DIR, 'rules.json'), rules);
   }
-  const own = Object.entries(process.env).filter(([key]) => key === 'TS_APPS_DIR' || !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key)); // keep-out.mjs would make another folder
+  const own = Object.entries(process.env).filter(([key]) => key === 'TS_APPS_DIR' || !/^(TS|TELEGRAM|SLACK|DISCORD|NTFY)_/.test(key)); // keep-out.mjs would make another folder
   const child = spawn(process.execPath, [path.join(from, 'src', 'run.mjs'), '--fake'],
     { env: { ...Object.fromEntries(own), TS_ENV_FILE: path.join(dir, '.env') }, detached: process.platform !== 'win32' });
   const run = { child, alerts, port: Number(env.TS_DASHBOARD_PORT), said: '' };

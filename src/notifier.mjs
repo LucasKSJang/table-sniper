@@ -84,6 +84,9 @@ export function scopedNotifier(notifier, { scope, name }) {
   };
 }
 
+// The names of the two-way channels: where the person can answer the bot, and change its rules too.
+export const chatsOf = channels => channels.filter(c => c.listen).map(c => c.name);
+
 // Start every two-way channel listening. They stop when `signal` aborts; one that fails is logged, not fatal.
 export function startListening(channels, onUpdate, { signal, log = console.error }) {
   for (const c of channels) {

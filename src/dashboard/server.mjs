@@ -56,12 +56,13 @@ function readBody(req) {
   });
 }
 
+// channels: the names of the alert apps set up, which the page lists. chats: those among them that take commands (notifier.mjs chatsOf).
 // lookup: how a pasted link the catalog and the list do not know is looked up (src/lookup.mjs); null: no Chrome to look in.
 // timeZone: the zone the bot schedules in, which main gives at start: the page shows its times in it, and an add reads the
 // catalog's release times by it (src/adding.mjs addFromLink). None given: the page uses time.mjs's zone, and an add the
 // zone the rules name.
 export function createDashboard({ store, fleet, port = 8686, host = '127.0.0.1', token = crypto.randomBytes(24).toString('hex'), timeZone, channels = [],
-  lookup = null, now = () => new Date() }) {
+  chats = [], lookup = null, now = () => new Date() }) {
   const page = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const pageZone = timeZone ?? getTimeZone();
   let actualPort = port;
@@ -176,7 +177,7 @@ export function createDashboard({ store, fleet, port = 8686, host = '127.0.0.1',
         const rev = req.headers['x-rules-rev'];
         if (!rev) return send(428, { errors: ['Reload the page and save again.'] });
         if (rev !== store.rulesRev()) {
-          return send(409, { errors: [msg.rulesChanged(channels)] });
+          return send(409, { errors: [msg.rulesChanged(chats)] });
         }
         const v = store.writeRules(parsed, 'dashboard');
         // With the new revision, or the page's next save would be refused until it has read the rules again.

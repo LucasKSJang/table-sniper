@@ -91,7 +91,9 @@ async function setup(file) {
   const envFile = file ? path.resolve(file) : path.join(ROOT, '.env');
   const inFile = loadEnv(envFile);
   const settings = { ...inFile, ...process.env };
-  for (const env of [inFile, process.env]) secrets.push(env.TELEGRAM_BOT_TOKEN, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
+  for (const env of [inFile, process.env]) {
+    secrets.push(env.TELEGRAM_BOT_TOKEN, env.SLACK_WEBHOOK_URL, env.DISCORD_WEBHOOK_URL, env.DISCORD_BOT_TOKEN, env.NTFY_TOPIC, env.NTFY_SERVER);
+  }
   // The app starts the bot with its own settings, so there is none to make for another file.
   const place = file ? null : appPlace();
   const app = place && { file: place, isThere: isOurs({ file: place }), make: () => makeApp({ file: place }), open: () => openApp({ file: place }) };

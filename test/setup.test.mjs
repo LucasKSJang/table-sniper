@@ -1091,7 +1091,7 @@ test('the ignore file covers .env and its backup, and the Node that the installe
 // runs.
 function command(t, at, { answers = [], open = false, args = ['--env-file', at.envFile], env = {}, first = '', root = ROOT, terminal = false } = {}) {
   const [, ...words] = JSON.parse(read(path.join(ROOT, 'package.json'))).scripts.setup.split(' ');
-  const own = Object.entries(process.env).filter(([key]) => ['TS_ENV_FILE', 'TS_APPS_DIR'].includes(key) || !/^(TS|TELEGRAM|DISCORD|NTFY)_/.test(key));
+  const own = Object.entries(process.env).filter(([key]) => ['TS_ENV_FILE', 'TS_APPS_DIR'].includes(key) || !/^(TS|TELEGRAM|SLACK|DISCORD|NTFY)_/.test(key));
   const node = [process.execPath, '--import', `data:text/javascript,${encodeURIComponent(first)}`, ...words, ...args];
   // script makes the terminal. It wants a plain pipe to type from, not the socket that Node gives a child, hence the cat.
   const [file, ...rest] = terminal ? ['sh', '-c', 'cat | script -q /dev/null "$@"', 'sh', ...node] : node;
@@ -1141,7 +1141,7 @@ test('npm run setup works with piped answers', LIMIT, async t => {
   const at = files(t);
   const ntfy = await ntfyServer(t);
   const run = await command(t, at, { first: NEVER_ENDS, env: { NTFY_SERVER: ntfy.address },
-    answers: ['', '1,2', '', '', 'o', '3', '', '', 'yes', ' yes '] }).ended;
+    answers: ['', '1,2', '', '', 'o', '4', '', '', 'yes', ' yes '] }).ended;
   assert.equal(run.code, 0, run.out + run.err);
   const settings = loadEnv(at.envFile);
   assert.match(settings.NTFY_TOPIC, /^[a-z-]{19}$/);
@@ -1172,7 +1172,7 @@ test('the settings are those of the env file, and over them those of the process
     const [inFile, inEnvironment] = [settings('from the file', '8701'), settings('from the environment', '8702')];
     fs.writeFileSync(at.envFile, Object.entries(inFile).map(([key, value]) => `${key}="${value}"\n`).join(''));
     const run = await command(t, at, { env: both ? inEnvironment : { TS_DATA_DIR: undefined },
-      answers: ['', '', 'o', '3', 's', '', 's', 'yes'] }).ended; // ntfy, left out once it has named its server
+      answers: ['', '', 'o', '4', 's', '', 's', 'yes'] }).ended; // ntfy, left out once it has named its server
     assert.equal(run.code, 0, run.out + run.err);
     for (const [one, there] of [[inFile, !both], [inEnvironment, both]]) {
       assert.equal(fs.existsSync(path.join(one.TS_DATA_DIR, 'rules.json')), there, one.TS_DATA_DIR);
@@ -1303,7 +1303,7 @@ test('Ctrl+C at any question, and the end of the input, write nothing and say so
     ['How many people for Carbone? [2] ', ['', '7']],
     ['Save these settings? (yes/no) ', ['', '', ...NO_APPS]],
   ].flatMap(([last, answers]) => [[last, answers, endInput], [last, answers, ctrlC]]);
-  cases.push(['Sending a test message through ntfy.\n', ['', '', 'o', '3', '', ''], ctrlC]); // people press it while they wait too
+  cases.push(['Sending a test message through ntfy.\n', ['', '', 'o', '4', '', ''], ctrlC]); // people press it while they wait too
   const possible = cases.filter(([, , how]) => how !== ctrlC || process.platform !== 'win32'); // Windows has no signal to send
   await Promise.all(possible.map(async ([last, answers, how]) => {
     const at = files(t, { env: 'FOO=1\n' });
@@ -1352,7 +1352,7 @@ test('after Ctrl+C the wizard goes no further, whatever comes', SLOW, async t =>
   ]) {
     const at = files(t);
     const ntfy = await ntfyServer(t, { silent });
-    const run = command(t, at, { answers: [...MUCH, '', '', 'o', '3', '', '', 'yes'], open: true, env: { NTFY_SERVER: ntfy.address } });
+    const run = command(t, at, { answers: [...MUCH, '', '', 'o', '4', '', '', 'yes'], open: true, env: { NTFY_SERVER: ntfy.address } });
     run.child.stdout.pause();
     await run.until(() => ntfy.posts.length);
     await sleep(200); // it has said the last of it by now, with nobody to read that yet
@@ -1439,14 +1439,16 @@ const errorAtRestaurants = text => `const { write } = process.stdout; process.st
 
 test('an error shows no secret, wherever it was set and however it was pasted', LIMIT, async t => {
   const secrets = where => ({ TELEGRAM_BOT_TOKEN: `123456789:telegram-token-in-the-${where}`,
+    SLACK_WEBHOOK_URL: ['https://hooks.slack.com/services', 'T0', 'B0', `secretOfSlackInThe${where}`].join('/'),
+    DISCORD_WEBHOOK_URL: `https://discord.com/api/webhooks/123456789012345678/secret-of-discord-in-the-${where}`,
     DISCORD_BOT_TOKEN: `first-part-of-the-discord.token.in-the-${where}`, NTFY_TOPIC: `topic-in-the-${where}-0123456789` });
   const [inFile, inEnvironment, pasted] = [secrets('file'), secrets('environment'), '555555555:pasted-cut-short-and-then-whole'];
   const text = [...Object.values(inFile), ...Object.values(inEnvironment), pasted].join(' ');
   const at = files(t, { env: Object.entries(inFile).map(([key, value]) => `${key}=${value}\n`).join('') });
   const { out } = await command(t, at, { first: errorAtRestaurants(text), env: inEnvironment, open: true,
     answers: [pasted.slice(0, -11), pasted, ''] }).ended; // the first paste has lost its end
-  assert.equal(out.split('Setup could not finish: ')[1],
-    '123456789:(hidden) (hidden) (hidden) 123456789:(hidden) (hidden) (hidden) 555555555:(hidden)\nNothing was saved.\n');
+  const hidden = '123456789:(hidden) https://hooks.slack.com/services/T0/B0/(hidden) https://discord.com/api/webhooks/123456789012345678/(hidden) (hidden) (hidden)';
+  assert.equal(out.split('Setup could not finish: ')[1], `${hidden} ${hidden} 555555555:(hidden)\nNothing was saved.\n`);
 });
 
 // Such an address does not work with the bot, but someone can have written one. The host is no secret, and says which one it is.

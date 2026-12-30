@@ -1,7 +1,7 @@
 import { BadSetting, cdpPort, checkDataDir, dashboardPort, loadSettings, ranAsProgram } from './env.mjs';
 import { createStore, dataDir } from './store.mjs';
 import { createChannels } from './channels/index.mjs';
-import { createNotifier, scopedNotifier, startListening } from './notifier.mjs';
+import { chatsOf, createNotifier, scopedNotifier, startListening } from './notifier.mjs';
 import { createMachine } from './machine.mjs';
 import { createCommands } from './commands.mjs';
 import { createFleet } from './fleet.mjs';
@@ -477,7 +477,7 @@ export async function main({ env = loadSettings(), fake = process.argv.includes(
   const lookup = fake ? null : createLookup({ link, pace: DOORDASH_PACE, cooldown: DOORDASH_COOLDOWN, watch: DOORDASH_WATCH,
     busy: lookupBusy(fleet) });
   // The zone set above: a catalog restaurant added while the bot runs is scheduled in it (src/adding.mjs).
-  const dashboard = createDashboard({ store, fleet, port, channels: channels.map(c => c.name), lookup, timeZone: getTimeZone() });
+  const dashboard = createDashboard({ store, fleet, port, channels: channels.map(c => c.name), chats: chatsOf(channels), lookup, timeZone: getTimeZone() });
   let actualPort;
   try {
     actualPort = await dashboard.listen();

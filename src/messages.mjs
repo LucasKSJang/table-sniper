@@ -123,11 +123,8 @@ export const msg = {
     : 'Could not send the approval request: no alert app is set up in .env'),
   answerOnDashboard: (host = HOST) => `To answer, open the dashboard on the ${host.computer} the bot runs on.`,
   channelTest: () => 'This is a test message from table-sniper. Table alerts will arrive here.',
-  // names: the channels set up; the chat apps among them are where the rules could have been changed.
-  rulesChanged: (names = []) => {
-    const chats = names.filter(n => n === 'telegram' || n === 'discord').map(n => CHANNEL_LABELS[n]);
-    return `The rules changed meanwhile, from ${chats.length ? `${chats.join(', ')} or ` : ''}another tab. The latest rules are loaded now; please make your change again.`;
-  },
+  // names: the channels that take commands, where the rules could have been changed.
+  rulesChanged: (names = []) => `The rules changed meanwhile, from ${names.length ? `${names.map(n => CHANNEL_LABELS[n] ?? n).join(', ')} or ` : ''}another tab. The latest rules are loaded now; please make your change again.`,
   expiredTap: () => 'That table was already released.',
   crashed: (host = HOST) => `💥 The bot stopped more than 10 times in an hour, so it no longer restarts. Check its ${host.window} on the ${host.computer}.`,
   // problem: a sentence of env.mjs (settingProblem).

@@ -1331,6 +1331,23 @@ test('main sends its start message to the channels in .env', async () => {
   }
 });
 
+// Telegram takes commands, and Slack only brings the alerts. offline.mjs prints each request instead of sending it.
+test('main tells the dashboard which of the apps the rules can have been changed from', async () => {
+  const bot = startMain(seededDir('ts-main-chats-'), { TELEGRAM_BOT_TOKEN: '123456789:invented', TELEGRAM_CHAT_ID: '42',
+    SLACK_WEBHOOK_URL: ['https://hooks.slack.com/services', 'TINVENTED', 'BINVENTED', 'anInventedSecretOfSlack0'].join('/') },
+  ['--import', new URL('./offline.mjs', import.meta.url).href, MAIN, '--fake']);
+  try {
+    const token = /const TOKEN = '([0-9a-f]+)'/.exec((await waitForDashboard(bot)).body)[1];
+    const headers = { 'x-dashboard-token': token };
+    assert.deepEqual(JSON.parse((await get('/api/board', headers)).body).channels, ['Telegram', 'Slack']);
+    const stale = await write('PUT', '/api/rules', {}, { ...headers, 'x-rules-rev': 'an-older-one' });
+    assert.equal(stale.status, 409);
+    assert.match(JSON.parse(stale.body).errors[0], /meanwhile, from Telegram or another tab\./);
+  } finally {
+    await stop(bot);
+  }
+});
+
 // The program at another time of day, with the minute of its timers a tenth of a second long.
 const startedAt = iso => ['--import', `data:text/javascript,${encodeURIComponent(`(${ms => {
   const Real = Date;
