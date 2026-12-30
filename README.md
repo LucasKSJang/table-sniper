@@ -2,7 +2,7 @@
 
 table-sniper is a free, open-source reservation bot for Resy and DoorDash. It watches for hard-to-get restaurant reservations and sends the booking link to your phone when a table opens. It runs on your own Mac or Windows PC, and you don't need to know how to program.
 
-You'll need a computer to set it up. If you're on your phone now, send yourself a link to this page and open it on your Mac or PC later. Meanwhile, you can install the app you'll use to get links. You can use Telegram or, on Android, ntfy. You don't need an account for ntfy. The bot can't use WhatsApp or iMessage.
+You'll need a computer to set it up. If you're on your phone now, send yourself a link to this page and open it on your Mac or PC later. In the meantime, you can install the app you'll use to get booking links. The setup suggests Telegram. If you already use Slack or Discord, you can get your links there instead. On Android, you can also use ntfy, which doesn't need an account. The bot can't use WhatsApp or iMessage.
 
 **[Set it up](#quick-start)** · [See it in pictures](docs/GUIDE.md) · [Restaurants and release times](#restaurants-and-release-times) · [Questions and answers](#questions-and-answers)
 
@@ -26,7 +26,7 @@ You need three things.
 
 - **A Mac or a Windows PC.** The bot only watches while the computer is on and awake, so leave a laptop open and plugged in. If you can't do that all day, have it open around the time your restaurant [releases its tables](#restaurants-and-release-times).
 - **[Google Chrome](https://www.google.com/chrome/)** on that computer, even if you normally use another browser.
-- **A free alert app on your phone.** The setup suggests Telegram, which you join with your phone number, and shows you how to create a chat for your links. This step takes the longest, and you can do it later. On an Android phone, [ntfy](#alert-apps) is quicker to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
+- **A free alert app on your phone.** The setup suggests Telegram, which you join with your phone number, and shows you how to create a chat for your links. This step takes the longest, and you can do it later. If you already use Slack or Discord, you can get your links there instead. On an Android phone, [ntfy](#alert-apps) is the quickest to set up because it doesn't need an account. [WhatsApp, iMessage and text messages](#can-i-get-the-alerts-on-whatsapp-or-as-a-text-message) don't work.
 
 To install the bot, paste one line into a terminal, a window where you type commands. It's wise to be careful with lines from websites. Before you paste this one, you can read [what it does and who made it](#what-the-line-does). Use the button in the right corner of the box to copy the line. The box shows only part of it.
 
@@ -104,8 +104,11 @@ The setup suggests Telegram because it's free, works on iPhone and Android, and 
 | App | What to know |
 |---|---|
 | **Telegram** | The alerts have buttons, so you can approve a held table or pause the bot from your phone. |
-| **Discord** | It has the same buttons and is a good fit if you already use it. Setting it up takes a few more steps. |
-| **ntfy** | It's the quickest to set up, and you don't need an account. The alerts have no buttons, so if ntfy is your only alert app, you approve held tables on the dashboard, at your computer. The alerts go through ntfy.sh unless you run a server of your own, and that server can read their text. On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. |
+| **Slack** | It's a good fit if you already use it. You create a small app of your own on Slack's website, and the alerts arrive in the channel you choose. The alerts have no buttons. |
+| **Discord** | It's a good fit if you already use it. For a quick setup, you copy one address from your Discord server, and the alerts have no buttons. Creating a bot of your own there takes longer, but it gives you the same buttons as in Telegram. |
+| **ntfy** | It's the quickest to set up, and you don't need an account. The alerts have no buttons. They go through ntfy.sh unless you run your own server. Whichever server you use can read the text of your alerts. On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. |
+
+An alert without buttons still gives you the booking link. If you let the bot hold tables and none of your apps has buttons, you approve them on the dashboard, at your computer.
 
 WhatsApp, iMessage and text messages don't work with the bot.
 
@@ -129,7 +132,7 @@ No. The bot looks for tables without a login, and you book on your phone as usua
 
 ### Can I get the alerts on WhatsApp or as a text message?
 
-No. WhatsApp only lets businesses send messages through a program, and the bot can't send text messages, iMessages or emails either. Telegram, Discord and ntfy are free and work on iPhone and Android. On an iPhone, choose Telegram or Discord, because [alerts through ntfy](#alert-apps) can arrive late or not at all there.
+No. WhatsApp only lets businesses send messages through a program, and the bot can't send text messages, iMessages or emails either. Telegram, Slack, Discord and ntfy work on iPhone and Android, and you can use all four for free. On an iPhone, choose one of the first three, because [alerts through ntfy](#alert-apps) can arrive late or not at all there.
 
 ### Does it work outside New York?
 
@@ -137,7 +140,7 @@ Yes. It works with any restaurant that has a booking page on Resy or DoorDash. E
 
 ### Can I run it on my phone?
 
-No. The bot needs a Mac or a Windows PC, and your phone gets the links. With Telegram or Discord, you can also pause the bot and answer it from your phone.
+No. The bot needs a Mac or a Windows PC, and your phone gets the links. With Telegram, or with a bot of your own on Discord, you can also pause the bot and answer it from your phone.
 
 ### Can the bot book the table for me?
 

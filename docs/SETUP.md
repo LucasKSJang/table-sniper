@@ -22,7 +22,7 @@ Once the bot is running, you can learn more in these sections.
 
 - The bot runs on a Mac with macOS 13.5 or newer, or on a PC with Windows 10 or 11. You can't set it up on a phone. The computer has to stay on and awake while the bot watches for tables, so leave a laptop open and plugged in. If you can't do that all day, have it open around the time your restaurant [releases its tables](../README.md#restaurants-and-release-times).
 - The bot needs [Google Chrome](https://www.google.com/chrome/) on the computer it runs on, even if you normally use another browser.
-- The links come to your phone through a free app. The setup suggests Telegram. Discord works too, and so does ntfy, which doesn't need an account but is less reliable on an iPhone. The bot can't use WhatsApp, iMessage or text messages.
+- The links come to your phone through a free app. The setup suggests Telegram. If you already use Slack or Discord, you can get your links there instead. ntfy works too and doesn't need an account, but it's less reliable on an iPhone. The bot can't use WhatsApp, iMessage or text messages.
 - To book a table, you need an account with Resy or DoorDash, depending on where the restaurant takes reservations. The bot can send you links without one.
 
 ## 1. Open a terminal
@@ -67,12 +67,39 @@ When the bot is on your computer, the setup starts in the same window. When a qu
    - Go back to the terminal and paste the token. The setup shows you who pressed "Start" and asks if that's you. Type `yes`, and you'll get a test message on your phone.
 4. **Answer the last questions.** The setup shows you what it will save and where. Type `yes`. It also puts an app called Table Sniper on your computer and offers to open it. Press Return to open it.
 
-On an Android phone, you can type `ntfy` when the setup suggests Telegram. It's quicker to set up and doesn't need an account. To see all the apps or use more than one, type `o` instead. Then type the numbers of the apps you want, such as `2` or `1,3`.
+If you already use Slack or Discord, you can type `slack` or `discord` when the setup suggests Telegram. On an Android phone, you can also type `ntfy`. It's the quickest to set up and doesn't need an account. To see all the apps or use more than one, type `o` instead. Then type the numbers of the apps you want, such as `2` or `1,4`.
+
+<details>
+<summary>Slack, step by step</summary>
+
+In Slack, your alerts come from a small app of your own that can only post in the channel you choose. The alerts have no buttons, so if you ever let the bot hold tables, you'll approve them on the dashboard, at your computer.
+
+1. Install Slack on your phone and sign in. If your company doesn't let you add apps, or you'd rather keep your alerts out of its workspace, create a free workspace of your own at https://slack.com/get-started.
+2. On this computer, open https://api.slack.com/apps, sign in and press "Create New App". If Slack asks how you want to start, choose "Pick features" or "From scratch", whichever appears. Give the app a name and choose your workspace.
+3. Open "Incoming Webhooks" on the left and turn on "Activate Incoming Webhooks".
+4. Everyone in the channel you choose gets a notification for every alert. If you share the workspace with others, create a private channel for yourself first. Then press "Add New Webhook" at the bottom of the page, choose the channel and confirm.
+5. Slack shows you an address that starts with `https://hooks.slack.com/services/`. Copy the entire address and paste it into the setup. Keep it to yourself, because anyone who has it can post in your channel.
+
+At the end, a test message arrives in that channel.
+
+Slack silences notifications on your phone while you use Slack on a computer and for up to ten minutes afterward. To get every link on your phone right away, open "Preferences" in Slack on this computer, and then "Notifications". Under "When I'm not active on desktop", choose "Immediately, even if I'm active".
+
+</details>
 
 <details>
 <summary>Discord, step by step</summary>
 
-Discord has the same buttons as Telegram. Your alerts come from a bot of your own, on a Discord server that's only for you. Install the Discord app on your phone and open Discord on this computer too. The setup tells you what to enter as you go.
+There are two ways to connect Discord, and the setup asks which one you'd like to use. Either way, install the Discord app on your phone and open Discord on this computer too.
+
+For **the quick way**, you copy one address from your Discord server. The alerts have no buttons, so if you ever let the bot hold tables, you'll approve them on the dashboard, at your computer.
+
+1. Press + at the end of your list of servers and choose "Create My Own". That gives you a server just for you.
+2. Click the server's name at the top, choose "Server Settings" and then "Integrations", and press "Create Webhook".
+3. Open the new webhook in the list, press "Copy Webhook URL" and paste the address into the setup. Keep it to yourself, because anyone who has it can post in your channel.
+
+At the end, a test message arrives in that channel.
+
+With **a bot of your own**, the alerts have the same buttons as in Telegram. This takes longer, and the setup tells you what to enter as you go.
 
 1. Open https://discord.com/developers/applications and log in. Press "New Application" and give it a name.
 2. Open the "Bot" page, press "Reset Token" and copy the token. Discord shows it only once. Keep it to yourself, because anyone who has it can use your bot.
@@ -82,6 +109,8 @@ Discord has the same buttons as Telegram. Your alerts come from a bot of your ow
 6. In Discord's settings, open "Advanced" and turn on "Developer Mode". Right-click the channel for your alerts and press "Copy Channel ID". Then right-click your own name and press "Copy User ID". Only the person with this ID can answer the alerts.
 
 At the end, a test message arrives in that channel. Once the bot is running, you can also type `/status`, `/pause` and `/resume` there.
+
+Discord may delay phone notifications while you use it on a computer. To get every link sooner, open Discord's settings on this computer, choose "Notifications" and select the shortest timeout for push notifications.
 
 </details>
 
@@ -100,7 +129,7 @@ There are three things to know about ntfy.
 
 - On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. Telegram is more reliable there.
 - The server can read the text of every alert.
-- The notifications have no buttons. If you use only ntfy, you'll need to approve a held table on the dashboard at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
+- The notifications have no buttons. If none of your apps has buttons, you'll need to approve a held table on the dashboard, at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
 
 </details>
 
@@ -265,7 +294,7 @@ Everything the bot has put on your computer is in the `table-sniper` folder, apa
 1. Stop the bot by closing its Terminal window, and then close the bot's Chrome.
 2. In the Finder, press Shift-Command-H to open your home folder, and drag the `table-sniper` folder to the Trash. Your list of restaurants, your settings and the logins in the bot's Chrome go with it. If you've [moved the data folder](#your-files-and-their-copies), drag that one to the Trash too.
 3. Drag Table Sniper from your Applications folder to the Trash. If it isn't there, look in the Applications folder inside your home folder. If you've set the bot to start when you log in, open System Settings, click "General" and then "Login Items & Extensions", select it under "Open at Login" and press the − button.
-4. In Telegram, send `/deletebot` to @BotFather and choose your bot, so that its token stops working. If you used Discord, delete the bot's application at https://discord.com/developers/applications instead.
+4. In Telegram, send `/deletebot` to @BotFather and choose your bot, so that its token stops working. If you used Slack, delete your app at https://api.slack.com/apps instead. If you used Discord, open "Integrations" in your server's settings and delete the webhook there. If you created a bot of your own on Discord, delete its application at https://discord.com/developers/applications.
 
 If you've connected Claude Desktop to the bot, remove the table-sniper extension in Claude Desktop's settings as well.
 
@@ -275,7 +304,7 @@ If you've connected Claude Desktop to the bot, remove the table-sniper extension
 1. Close the bot's window, and then close the bot's Chrome.
 2. Press the Windows key, type `table sniper`, right-click the app and choose "Open file location". Delete the Table Sniper shortcut in the folder that opens. If you've set the bot to start when you log in, hold down the Windows key, press R, type `shell:startup`, press Enter and delete the shortcut there too.
 3. Open your user folder, the one with Documents and Downloads in it, and delete the `table-sniper` folder.
-4. Delete your bot in Telegram or Discord as described above.
+4. Remove the bot from Telegram, Slack or Discord too, as described above.
 
 </details>
 
@@ -313,9 +342,9 @@ Claude can also remove a restaurant that is switched off. Its rules go with it, 
 
 ## Your files and their copies
 
-The `data` folder holds your list of restaurants, the bot's log and its screenshots. The `.env` file holds your alert app's token and other settings. The `chrome-profile` folder belongs to the bot's Chrome and holds your Resy and DoorDash logins, if you logged in there. All three are private, so never share the whole `table-sniper` folder with anyone.
+The `data` folder holds your list of restaurants, the bot's log and its screenshots. The `.env` file holds your settings, including the token or address of your alert app. The `chrome-profile` folder belongs to the bot's Chrome and holds your Resy and DoorDash logins, if you logged in there. All three are private, so never share the whole `table-sniper` folder with anyone.
 
-The bot takes a screenshot of the booking page when it holds a table and when something goes wrong there. It sends the picture with the alert in Telegram or Discord, and the page can show your name and the last digits of your card. It never deletes these pictures from your computer. You'll find them in the `shots` folder inside `data`, and you can empty that folder whenever you like.
+The bot takes a screenshot of the booking page when it holds a table and when something goes wrong there. It sends the picture with the alert in Telegram, and also in Discord if you created a bot of your own there. The page can show your name and the last digits of your card. It never deletes these pictures from your computer. You'll find them in the `shots` folder inside `data`, and you can empty that folder whenever you like.
 
 The lines in this section work in that folder. Open a terminal and type `cd table-sniper` first.
 
@@ -405,7 +434,7 @@ The rest of this guide is the same for you, except where it says to paste the li
 | "npm ci failed; see the lines above." | This usually means the computer has no internet connection. Check the connection and start the bot again. |
 | "npm.ps1 cannot be loaded because running scripts is disabled on this system." | You're using PowerShell. Close it and use Command Prompt. To open that, press the Windows key, type `cmd` and press Enter. |
 | "Google Chrome did not start. Is it installed?" or "Google Chrome was not found." | Install Google Chrome from [google.com/chrome](https://www.google.com/chrome/). |
-| No message arrives on your phone. | Open the alert app on your phone and look for the test message there. If you find it, allow the app to show notifications in your phone's settings. If you don't, go [through the setup again](#pause-stop-and-update), and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, and press Return wherever the setup offers to keep what you had. It then sends another test message and tells you what's wrong if that fails. Type `yes` at the last question to save everything. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
+| No message arrives on your phone. | Open the alert app on your phone and look for the test message there. If you find it, allow the app to show notifications in your phone's settings. Slack and Discord can also delay phone notifications while you use them on a computer. [Step 3](#3-answer-the-setups-questions) shows you how to change that in both apps. In Discord, click your server's name, open "Notification Settings" and choose to be notified about all messages. If you don't find the test message, go [through the setup again](#pause-stop-and-update), and answer `no` when it asks whether to keep your alert apps. Choose the same apps as before, and press Return wherever the setup offers to keep what you had. It then sends another test message and tells you what's wrong if that fails. Type `yes` at the last question to save everything. In Telegram, also check that you pressed "Start" in the chat with your bot. In ntfy, compare the topic letter by letter. |
 | Alerts through ntfy come late. | On an Android phone, turn on "Instant delivery" for the topic in the ntfy app. On an iPhone, the delay is outside the phone, so [go through the setup again](#pause-stop-and-update) and choose Telegram. |
 | The bot is running, but no links arrive. | No tables matching your preferences have opened up. Check "Last check" on the dashboard. If the last check was no more than about ten minutes ago, everything is working. The bot rests between 1 AM and 7 AM. |
 | "The bot isn't answering. This page reconnects by itself." | The bot is either restarting, which takes about half a minute, or isn't running at all. If the message stays on the screen, open Table Sniper. |
