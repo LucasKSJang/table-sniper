@@ -11,7 +11,12 @@ const TELEGRAM = { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '42' };
 const DISCORD = { DISCORD_BOT_TOKEN: 'invented-discord-token', DISCORD_CHANNEL_ID: '123456789012345678', DISCORD_OWNER_ID: '876543210987654321' };
 const TOPIC = 'invented_topic_0123456789_abcdefghijk';
 const NTFY = { NTFY_TOPIC: TOPIC, NTFY_SERVER: 'http://ntfy.invalid' };
-const ALL = { ...TELEGRAM, ...DISCORD, ...NTFY };
+// Put together here, because GitHub refuses a push with something that looks like a real address.
+const SLACK_URL = ['https://hooks.slack.com/services', 'TINVENTED', 'BINVENTED', 'anInventedSecretOfSlack0'].join('/');
+const DISCORD_URL = ['https://discord.com/api/webhooks', '123456789012345678', 'an-Invented_secret-of-Discord-0123456789'].join('/');
+const SLACK = { SLACK_WEBHOOK_URL: SLACK_URL };
+const DISCORD_ADDRESS = { DISCORD_WEBHOOK_URL: DISCORD_URL };
+const ALL = { ...TELEGRAM, ...SLACK, ...DISCORD, ...NTFY };
 const names = r => r.channels.map(c => c.name);
 const boom = () => { throw new Error('must not be called'); };
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
@@ -22,7 +27,7 @@ function fakeFetch({ status = 200, body = { ok: true, result: {} }, error = null
   const fetchImpl = async (url, init) => {
     calls.push({ url, init, body: init?.body ? JSON.parse(init.body) : null });
     if (error) throw error;
-    return { status, statusText: '', text: async () => JSON.stringify(body), json: async () => body, ok: status < 300 };
+    return { status, statusText: '', headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body, ok: status < 300 };
   };
   return { calls, fetchImpl };
 }
@@ -48,6 +53,8 @@ test('channelConfig turns off a half-set channel with one plain line', () => {
     [{ DISCORD_BOT_TOKEN: DISCORD.DISCORD_BOT_TOKEN }, 'discord', 'Discord is off: DISCORD_CHANNEL_ID and DISCORD_OWNER_ID are missing in .env.'],
     [{ ...DISCORD, DISCORD_CHANNEL_ID: 'general' }, 'discord', "Discord is off: DISCORD_CHANNEL_ID must be the channel's id, 17 to 20 digits (Copy Channel ID, with Developer Mode on)."],
     [{ ...DISCORD, DISCORD_OWNER_ID: 'jane' }, 'discord', 'Discord is off: DISCORD_OWNER_ID must be your user id, 17 to 20 digits (Copy User ID, with Developer Mode on).'],
+    [{ SLACK_WEBHOOK_URL: SLACK_URL.slice(0, -12) }, 'slack', 'Slack is off: SLACK_WEBHOOK_URL must be the whole address that Slack gave you. It starts with https://hooks.slack.com/services/.'],
+    [{ DISCORD_WEBHOOK_URL: 'https://discord.com/channels/1/2' }, 'discord', 'Discord is off: DISCORD_WEBHOOK_URL must be the whole address from "Copy Webhook URL". It starts with https://discord.com/api/webhooks/.'],
     [{ NTFY_SERVER: 'https://ntfy.sh' }, 'ntfy', 'ntfy is off: NTFY_TOPIC is missing in .env.'],
     [{ NTFY_TOPIC: 'table-sniper-alerts' }, 'ntfy', 'ntfy is off: NTFY_TOPIC must be one that the setup made, or 32 to 64 letters, digits, - or _, so that nobody can guess it.'],
     [{ ...NTFY, NTFY_SERVER: 'ntfy.example.com' }, 'ntfy', 'ntfy is off: NTFY_SERVER must start with https:// or http://.'],
@@ -64,13 +71,35 @@ test('channelConfig turns off a half-set channel with one plain line', () => {
   // Spaces count as nothing, and a server alone does not turn ntfy on.
   assert.deepEqual(channelConfig({ ...TELEGRAM, DISCORD_BOT_TOKEN: '  ', NTFY_TOPIC: ' ' }).problems, []);
   assert.deepEqual(channelConfig({ NTFY_TOPIC: ` ${TOPIC} ` }).ntfy, { topic: TOPIC, server: 'https://ntfy.sh' });
-  assert.deepEqual(channelConfig({ NTFY_TOPIC: 'kmtr-qxdw-hvpn-brgc' }), { telegram: null, discord: null, ntfy: { topic: 'kmtr-qxdw-hvpn-brgc', server: 'https://ntfy.sh' }, problems: [] });
+  assert.deepEqual(channelConfig({ NTFY_TOPIC: 'kmtr-qxdw-hvpn-brgc' }), { telegram: null, slack: null, discord: null, ntfy: { topic: 'kmtr-qxdw-hvpn-brgc', server: 'https://ntfy.sh' }, problems: [] });
 });
 
-test('all three set up build in order, and nothing connects', () => {
-  const r = createChannels(ALL, { fetchImpl: boom, loadDiscord: boom });
-  assert.deepEqual(names(r), ['telegram', 'discord', 'ntfy']);
-  assert.deepEqual(r.problems, []);
+test('all four set up build in order, and nothing connects', () => {
+  for (const env of [ALL, { ...TELEGRAM, ...SLACK, ...DISCORD_ADDRESS, ...NTFY }]) {
+    const r = createChannels(env, { fetchImpl: boom, loadDiscord: boom });
+    assert.deepEqual(names(r), ['telegram', 'slack', 'discord', 'ntfy']);
+    assert.deepEqual(r.problems, []);
+  }
+});
+
+// The bot can do more than the address, and with both on every alert would come twice.
+test('of the two ways to Discord the bot counts, and the address when the bot is not set up right', () => {
+  const discord = env => createChannels(env).channels.filter(c => c.name === 'discord');
+  const [bot, ...more] = discord({ ...DISCORD, ...DISCORD_ADDRESS });
+  assert.deepEqual([typeof bot.listen, more], ['function', []]);
+  for (const part of [{}, { DISCORD_BOT_TOKEN: DISCORD.DISCORD_BOT_TOKEN }, { ...DISCORD, DISCORD_OWNER_ID: 'jane' }]) {
+    const env = { ...part, ...DISCORD_ADDRESS };
+    assert.deepEqual(channelConfig(env).problems, []);
+    assert.deepEqual(channelConfig(env).discord, { url: DISCORD_URL });
+    assert.deepEqual(discord(env).map(c => c.listen), [undefined]);
+  }
+});
+
+test('a line about an address does not show it', () => {
+  for (const [key, url] of [['SLACK_WEBHOOK_URL', SLACK_URL], ['DISCORD_WEBHOOK_URL', DISCORD_URL]]) {
+    const [line] = channelConfig({ [key]: url.replace('https', 'http') }).problems;
+    assert.ok(!line.includes(url.split('/').at(-1)), line);
+  }
 });
 
 test('sendTest sends one test message on the named channel only', async () => {
@@ -83,6 +112,21 @@ test('sendTest sends one test message on the named channel only', async () => {
   assert.equal(f.calls[0].body.title, 'table-sniper');
   assert.equal(f.calls[0].body.message, msg.channelTest());
   assert.equal(discord.loads(), 0);
+});
+
+test('sendTest reaches Slack and Discord at their address, once, and nothing else', async () => {
+  for (const [name, env, url] of [['slack', ALL, SLACK_URL],
+    ['discord', { ...TELEGRAM, ...SLACK, ...DISCORD_ADDRESS }, DISCORD_URL.replace('/api/', '/api/v10/')]]) {
+    const f = fakeFetch();
+    assert.deepEqual(await sendTest(name, env, { fetchImpl: f.fetchImpl, loadDiscord: boom }), { ok: true });
+    assert.deepEqual(f.calls.map(c => c.url), [url]);
+    assert.ok((f.calls[0].body.text ?? f.calls[0].body.content).startsWith(msg.channelTest()));
+    const refused = fakeFetch({ status: 404, body: { message: 'Unknown Webhook' } });
+    assert.deepEqual(await sendTest(name, env, { fetchImpl: refused.fetchImpl }), { ok: false, error: `${name === 'slack' ? 'Slack' : 'Discord'} answered 404: Unknown Webhook` });
+    const busy = fakeFetch({ status: 429, body: { message: 'slow down' } });
+    assert.match((await sendTest(name, env, { fetchImpl: busy.fetchImpl })).error, /answered 429/, 'and it does not wait for its turn');
+    assert.equal(busy.calls.length, 1);
+  }
 });
 
 test('sendTest says what failed', async () => {
@@ -99,6 +143,7 @@ test('sendTest says what failed', async () => {
   assert.deepEqual(await sendTest('discord', {}), { ok: false, error: 'Discord is not set up in .env.' });
   assert.deepEqual(await sendTest('discord', { ...DISCORD, DISCORD_OWNER_ID: '' }),
     { ok: false, error: 'Discord is off: DISCORD_OWNER_ID is missing in .env.' });
+  assert.deepEqual(await sendTest('slack', {}), { ok: false, error: 'Slack is not set up in .env.' });
   assert.deepEqual(await sendTest('signal', ALL), { ok: false, error: 'Unknown channel: signal.' });
 });
 
@@ -139,7 +184,7 @@ test('sendOnce sends to every channel and closes them', async () => {
   const discord = fakeDiscord();
   const sent = await sendOnce(ALL, 'crashed', msg.crashed(), { fetchImpl: f.fetchImpl, loadDiscord: discord.load, retryMs: [] });
   assert.ok(Array.isArray(sent) && sent.length === 1, `the first app to take it answers, got ${JSON.stringify(sent)}`);
-  assert.deepEqual(f.calls.map(c => new URL(c.url).host).sort(), ['api.telegram.org', 'ntfy.invalid']);
+  assert.deepEqual(f.calls.map(c => new URL(c.url).host).sort(), ['api.telegram.org', 'hooks.slack.com', 'ntfy.invalid']);
   assert.equal(discord.clients.length, 1);
   assert.equal(discord.clients[0].destroyed, true);
   assert.equal(discord.clients[0].sent.length, 1);

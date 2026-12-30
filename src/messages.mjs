@@ -60,7 +60,7 @@ export function handoffButtons(holdId) {
   return [[{ label: 'I booked it', action: `did:${holdId}` }, { label: "I didn't", action: `didnt:${holdId}` }]];
 }
 
-export const CHANNEL_LABELS = { telegram: 'Telegram', discord: 'Discord', ntfy: 'ntfy' };
+export const CHANNEL_LABELS = { telegram: 'Telegram', slack: 'Slack', discord: 'Discord', ntfy: 'ntfy' };
 const SITES = { DoorDash: 'doordash.com', Resy: 'resy.com' }; // what a person types to log in there
 // The regular window of the bot's Chrome is where a login goes. A person may have minimized it, and one they closed comes back so
 // (browser.mjs createChromeLink).

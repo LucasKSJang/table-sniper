@@ -1,5 +1,5 @@
-// A channel is where alerts go: Telegram, Discord, ntfy.
-//   Channel: { name: 'telegram' | 'discord' | 'ntfy', photos: boolean,
+// A channel is where alerts go: Telegram, Slack, Discord, ntfy.
+//   Channel: { name: 'telegram' | 'slack' | 'discord' | 'ntfy', photos: boolean,
 //     send(alert): Promise<void>,                    resolves once delivered, throws otherwise
 //     listen?(onUpdate, { signal }): Promise<void>,  two-way channels only; runs until signal aborts
 //     close?(): Promise<void> }

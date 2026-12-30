@@ -20,7 +20,7 @@ const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size
 
 // Parts of at most TEXT_MAX characters. Each ends at the last line end that fits, and that line end is dropped, so
 // the parts joined with '\n' give the text back. A line longer than that is cut hard, never inside an emoji.
-function splitText(text) {
+export function splitText(text) {
   const parts = [];
   let rest = text;
   while (rest.length > TEXT_MAX) {

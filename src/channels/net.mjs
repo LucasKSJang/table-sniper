@@ -2,7 +2,7 @@
 // sometimes reset (ECONNRESET, seen live), and a drop of the network lasts longer: three tries within 2
 // seconds were not enough, so a send keeps trying for about half a minute.
 export const NET_RETRY_MS = [500, 1500, 4000, 8000, 15000];
-const realSleep = ms => new Promise(r => setTimeout(r, ms));
+export const realSleep = ms => new Promise(r => setTimeout(r, ms));
 
 // attempt(signal) makes one request and reads its body; it gives up after timeoutMs. A throw (no connection,
 // no answer in time, an unreadable body) is tried again after retryMs[i]; the last error is thrown once
