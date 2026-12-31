@@ -60,7 +60,6 @@ test('one window around a time is a release at that time, and the built-in list 
     humm: { time: '12:00', days: 21 },
     monkeybar: { time: '09:00', days: 20 },
     bungalow: { time: '11:00', days: 20 },
-    ramenbyra: { time: '09:00', days: 31 }, // on the 1st and the 15th, the furthest for the 15th of the next month
     ambassadors: NOT_SET, // the whole next month at once, on no day it announces
     fourhorsemen: { time: '07:00', days: 29 },
     lilia: { time: '10:00', days: 27 },
@@ -101,7 +100,7 @@ test('saving what the fields show changes nothing, in the built-in list and wher
     asked += 1;
     assert.deepEqual(board.withRelease(x, release.time, release.days), x, x.name);
   }
-  assert.equal(asked, 13);
+  assert.equal(asked, 12);
   // Another number of days leaves the window as it is, which is longer than usual at Or'esh.
   assert.deepEqual(board.withRelease(BUILT_IN.oresh, '10:00', 14).schedule, { ...BUILT_IN.oresh.schedule, fastOffsetsDays: [14] });
   assert.deepEqual(board.withRelease(BUILT_IN.oresh, '11:00', 7).schedule.fastWindows, [{ start: '10:58', end: '11:05' }]);

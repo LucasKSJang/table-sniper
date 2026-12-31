@@ -6,10 +6,10 @@ import { validateRules } from '../src/rules.mjs';
 import { newRestaurant } from '../src/adding.mjs';
 
 const IDS = ['eightysix', 'oresh', 'cornerstore', 'strakers', 'torrisi', '4charles', 'carbone', 'tatiana', 'humm',
-  'monkeybar', 'bungalow', 'ramenbyra', 'ambassadors', 'fourhorsemen', 'lilia'];
-test('the catalog holds 15 restaurants, DoorDash first', () => {
+  'monkeybar', 'bungalow', 'ambassadors', 'fourhorsemen', 'lilia'];
+test('the catalog holds 14 restaurants, DoorDash first', () => {
   assert.deepEqual(CATALOG.map(e => e.id), IDS);
-  assert.deepEqual(CATALOG.map(e => e.platform), [...Array(3).fill('doordash'), ...Array(12).fill('resy')]);
+  assert.deepEqual(CATALOG.map(e => e.platform), [...Array(3).fill('doordash'), ...Array(11).fill('resy')]);
   assert.deepEqual(catalogEntry('eightysix').doordash, { slug: 'theeightysix', storeId: 'a0b42bce-c259-483a-bf70-1729bbc3d5e4' });
   assert.deepEqual(catalogEntry('carbone').resy, { venueId: 6194, slug: 'carbone', location: 'new-york-ny' });
   assert.ok(Object.isFrozen(CATALOG) && Object.isFrozen(CATALOG[0].schedule.fastWindows));
@@ -31,7 +31,7 @@ test("only Torrisi and 4 Charles note Resy's robot check", () => {
 test('starting rules list the whole catalog, off, links only and in test mode', () => {
   const r = startingRules();
   assert.equal(validateRules(r).ok, true);
-  assert.deepEqual([r.version, r.pauses, r.restaurants.length], [2, [], 15]);
+  assert.deepEqual([r.version, r.pauses, r.restaurants.length], [2, [], 14]);
   for (const x of r.restaurants) {
     assert.deepEqual([x.enabled, x.linkOnly, x.testMode, x.preferredTime, x.wants, x.rules], [false, true, true, '19:00', [], []], x.id);
     assert.deepEqual(x.schedule.slow, { from: '07:00', to: '01:00', everyMin: 10 });
@@ -65,7 +65,7 @@ test('restaurantLink gives the page a person would paste', () => {
 const ABOUT = {
   eightysix: 'Steakhouse · West Village', oresh: 'Mediterranean · SoHo', cornerstore: 'American · SoHo', strakers: 'Mediterranean · SoHo',
   torrisi: 'Italian · Nolita', '4charles': 'Steakhouse · West Village', carbone: 'Italian · Greenwich Village', tatiana: 'Afro-Caribbean · Lincoln Center',
-  humm: 'New American · West Village', monkeybar: 'American · Midtown East', bungalow: 'Indian · East Village', ramenbyra: 'Japanese · East Village',
+  humm: 'New American · West Village', monkeybar: 'American · Midtown East', bungalow: 'Indian · East Village',
   ambassadors: 'North Indian · NoMad', fourhorsemen: 'New American · Williamsburg', lilia: 'Italian · Williamsburg',
 };
 test('each catalog restaurant says its cuisine and neighborhood, in at most 60 characters', () => {

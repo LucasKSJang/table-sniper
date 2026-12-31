@@ -8,7 +8,7 @@ You'll need a computer to set it up. If you're on your phone now, send yourself 
 
 <a href="docs/GUIDE.md"><picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="The bot on your computer uses its own Chrome to look for tables on Resy and DoorDash. It sends a link to your phone through Telegram, Slack or Discord. You tap the link and book the table. In Telegram, you can also pause the bot from your phone."></picture></a>
 
-As soon as the bot finds an open table at a restaurant you've chosen, it sends a link to your phone so you can tap it and book the table. You can also let the bot book for you. It can ask you first, or book on its own under a rule you set. The bot comes with a list of 15 New York restaurants, including Carbone, Tatiana and Lilia. To add any other restaurant that has a booking page on Resy or DoorDash, you paste the link to that page. It's for booking your own table, not for reselling reservations.
+As soon as the bot finds an open table at a restaurant you've chosen, it sends a link to your phone so you can tap it and book the table. You can also let the bot book for you. It can ask you first, or book on its own under a rule you set. The bot comes with a list of 14 New York restaurants, including Carbone, Tatiana and Lilia. To add any other restaurant that has a booking page on Resy or DoorDash, you paste the link to that page. It's for booking your own table, not for reselling reservations.
 
 > This bot isn’t affiliated with or endorsed by Resy or DoorDash. Use it at your own risk and respect each platform’s terms. Your logins stay on your own computer. Every restaurant starts in links-only mode, so the bot sends you a link and you book the table yourself. The bot will only hold or book a table for you if you turn that feature on in that restaurant’s settings.
 
@@ -90,7 +90,6 @@ Some of New York's hardest restaurants to book are already on the bot's list. On
 | HUMM | noon, 3 weeks ahead | Resy | New American, West Village |
 | Monkey Bar | 9 AM, 3 weeks ahead | Resy | American, Midtown East |
 | Bungalow | 11 AM, 3 weeks ahead | Resy | Indian, East Village |
-| Ramen By Ra | 9 AM on the 1st and 15th | Resy | Japanese, East Village |
 | Ambassadors Clubhouse | mid-month, for all of the next month | Resy | North Indian, NoMad |
 | The Four Horsemen | 7 AM, 30 days ahead | Resy | New American, Williamsburg |
 | Lilia | 10 AM, 4 weeks ahead | Resy | Italian, Williamsburg |

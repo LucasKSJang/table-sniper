@@ -310,35 +310,6 @@
     }
   },
   {
-    "id": "ramenbyra",
-    "name": "Ramen By Ra",
-    "about": "Japanese · East Village",
-    "platform": "resy",
-    "partySize": 2,
-    "partySizes": [
-      2
-    ],
-    "daysAhead": 31,
-    "resy": {
-      "venueId": 79848,
-      "slug": "ramen-by-ra",
-      "location": "new-york-ny"
-    },
-    "schedule": {
-      "fastWindows": [
-        {
-          "start": "08:58",
-          "end": "09:05"
-        }
-      ],
-      "fastOffsetsDays": [],
-      "fastIntervalSec": {
-        "min": 12,
-        "max": 15
-      }
-    }
-  },
-  {
     "id": "ambassadors",
     "name": "Ambassadors Clubhouse",
     "about": "North Indian · NoMad",

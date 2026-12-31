@@ -438,7 +438,7 @@ test('GET /api/catalog lists the catalog and the id each has on the list', async
     const r = await req(port, { path: '/api/catalog', headers: { 'x-dashboard-token': 'tok' } });
     assert.equal(r.status, 200);
     const { restaurants } = json(r);
-    assert.equal(restaurants.length, 15);
+    assert.equal(restaurants.length, 14);
     const listed = Object.fromEntries(restaurants.map(e => [e.id, e.listed]));
     assert.deepEqual([listed.eightysix, listed.carbone, listed.lilia], ['eightysix', 'carbone', null]);
     const lilia = catalogEntry('lilia');

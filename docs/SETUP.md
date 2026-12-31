@@ -58,7 +58,7 @@ To see what the line does before you run it, read [install.sh](../install.sh), o
 When the bot is on your computer, the setup starts in the same window. When a question suggests an answer, press Return to accept it. None of your answers are saved until you say yes at the end. If you stop before that, paste the line from step 2 again, and the setup starts over.
 
 1. **Choose the time zone.** For restaurants in New York, use `America/New_York` even if you're somewhere else, because they release tables on New York time. For restaurants in another city, enter that city's time zone. Your list then starts out empty, and you [add the restaurants](#add-another-restaurant) once the bot is running.
-2. **Choose your restaurants.** The setup lists the 15 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`. Then enter your group size, such as `4`. You can also enter more than one number, such as `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list. That's also where you choose the days and times.
+2. **Choose your restaurants.** The setup lists the 14 New York restaurants that come with the bot. Type the numbers of up to five restaurants, such as `1,7`. Then enter your group size, such as `4`. You can also enter more than one number, such as `2,4`. You can change this later on the dashboard and add restaurants that aren't on the list. That's also where you choose the days and times.
 3. **Set up Telegram.** You'll get your alerts in a chat of your own, and you set it up here. The account that sends them is free. Telegram calls it a bot because a program runs it. The setup shows you each step on the screen. If you'd rather do this later, type `s`.
    - Install Telegram on your phone and sign up there. Open it on this computer too, in the app or at https://web.telegram.org, so you can copy and paste. Either one shows a code and tells you how to scan it with Telegram on your phone.
    - Search for @BotFather and press "Start". This is Telegram's own account for creating bots, and it has a blue check mark. Send it `/newbot`. It asks for a name first, and you can choose any name. The username it asks for next has to end in `bot`, and nobody else can have it yet. The setup suggests one you can copy.
@@ -256,7 +256,7 @@ The new restaurant starts switched off, with "Links only" selected and test mode
 
 Now close the panel and switch the restaurant on. Up to five restaurants can be on at the same time.
 
-The list has room for 20 restaurants, and 15 are there from the start. To make room, switch a restaurant off, open its panel and press "Remove from the list" at the very end.
+The list has room for 20 restaurants, and 14 are there from the start. To make room, switch a restaurant off, open its panel and press "Remove from the list" at the very end.
 
 ## Keep it running
 

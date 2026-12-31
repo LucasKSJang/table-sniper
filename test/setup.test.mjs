@@ -111,7 +111,7 @@ async function setup(at, answers, { channelSteps = async () => TELEGRAM, systemZ
 test('writes .env mode 600 and valid rules', async t => {
   const at = files(t, { env: 'FOO=1\n' });
   fs.chmodSync(at.envFile, 0o644);
-  const run = await setup(at, ['', '7,15', '4', '2,4', 'yes']);
+  const run = await setup(at, ['', '7,14', '4', '2,4', 'yes']);
   assert.equal(run.wrote, true);
   assertPrivate(at.envFile);
   assertPrivate(`${at.envFile}.bak`);
@@ -128,7 +128,7 @@ test('writes .env mode 600 and valid rules', async t => {
 
 test('an .env that does not change becomes private all the same, with no copy and in the same file', POSIX, async t => {
   const at = files(t, { env: 'FOO=1\n' });
-  await setup(at, ['', '7,15', '4', '2,4', 'yes']);
+  await setup(at, ['', '7,14', '4', '2,4', 'yes']);
   const { ino } = fs.statSync(at.envFile);
   for (const [platform, want] of [['darwin', 0o600], ['win32', 0o644]]) { // Windows has no such mode to set
     fs.chmodSync(at.envFile, 0o644);
@@ -217,17 +217,17 @@ test('US/Eastern counts as New York', async t => {
 test('the list says what each restaurant is, where it takes bookings and when its tables are released', async t => {
   const { screen } = await setup(files(t), ['', '', 'yes']);
   const listed = screen.split('\n').filter(line => /^[ \d]\d\. .* · /.test(line));
-  assert.equal(listed.length, 15);
+  assert.equal(listed.length, 14);
   assert.equal(listed[1], " 2. Or'esh: Mediterranean · SoHo, DoorDash at 10:00 AM");
   assert.equal(listed[2], ' 3. The Corner Store: American · SoHo, DoorDash, no set release time');
-  assert.equal(listed[14], '15. Lilia: Italian · Williamsburg, Resy at 10:00 AM');
+  assert.equal(listed[13], '14. Lilia: Italian · Williamsburg, Resy at 10:00 AM');
 });
 
 test('only numbers from the list choose restaurants, and an empty answer chooses none', async t => {
-  const refused = ['all', '16', '0', '1,16', 'Carbone', ','];
+  const refused = ['all', '15', '0', '1,15', 'Carbone', ','];
   const at = files(t);
   const run = await setup(at, ['', ...refused, '1, 7,7', '', '', 'yes']);
-  assert.equal(run.screen.split('Please type numbers from 1 to 15').length - 1, refused.length);
+  assert.equal(run.screen.split('Please type numbers from 1 to 14').length - 1, refused.length);
   assert.deepEqual(rulesIn(at).restaurants.filter(x => x.enabled).map(x => x.id), ['eightysix', 'carbone']);
   for (const none of ['', 'None']) {
     const empty = files(t);
@@ -239,7 +239,7 @@ test('only numbers from the list choose restaurants, and an empty answer chooses
 
 test('party sizes are asked in the order chosen, and the list keeps its own', async t => {
   const at = files(t);
-  const run = await setup(at, ['', '15,1', '3', '4', 'yes']);
+  const run = await setup(at, ['', '14,1', '3', '4', 'yes']);
   assert.deepEqual(run.asked.map(q => ['Lilia', 'The Eighty Six'].find(name => q.includes(name))).filter(Boolean), ['Lilia', 'The Eighty Six']);
   assert.deepEqual(rulesIn(at).restaurants.filter(x => x.enabled).map(x => [x.name, x.partySizes]), [['The Eighty Six', [4]], ['Lilia', [3]]]);
 });
@@ -249,7 +249,7 @@ test('party sizes are asked in the order chosen, and the list keeps its own', as
 test('restaurants that need too many checks at one time are chosen again, before the alert apps', async t => {
   const at = files(t);
   const channelSteps = async ({ ask }) => { await ask('Alert apps?'); return TELEGRAM; };
-  const run = await setup(at, ['', '5,7,8,15', '2,4,6', '2,4', '2', '2,4', '5,7,15', '2', '2,4', '2,4', '', 'yes'], { channelSteps });
+  const run = await setup(at, ['', '5,7,8,14', '2,4,6', '2,4', '2', '2,4', '5,7,14', '2', '2,4', '2,4', '', 'yes'], { channelSteps });
   assert.match(run.before[WHICH], /Torrisi, Carbone and Lilia/, 'those at one time, and not Tatiana');
   assert.match(run.before[WHICH], /fewer party sizes/);
   assert.doesNotMatch(run.screen, /fast watching|[Ss]witch one off/, 'the wizard can do neither');
@@ -280,9 +280,9 @@ test('a second run keeps the list unless told otherwise', async t => {
 
   const replaced = files(t, { rules: OWN });
   const old = read(replaced.rulesFile);
-  await setup(replaced, ['', 'no', '1,15', '', '', 'yes']);
+  await setup(replaced, ['', 'no', '1,14', '', '', 'yes']);
   const rules = rulesIn(replaced);
-  assert.deepEqual([rules.restaurants.length, rules.alertSameTableAgain], [15, false], "the switch is not the list's");
+  assert.deepEqual([rules.restaurants.length, rules.alertSameTableAgain], [14, false], "the switch is not the list's");
   assert.deepEqual(rules.restaurants.filter(x => x.enabled).map(x => x.id), ['eightysix', 'lilia']);
   assert.equal(read(`${replaced.rulesFile}.bak`), old);
 });
@@ -544,7 +544,7 @@ test('a list that appears while the questions are answered is copied before the 
   const run = await setup(at, ['', '7', '', 'yes'], { channelSteps: async () => { botWrites(at, OWN); return {}; } });
   assert.match(run.summary, /replaced, and kept as rules\.json\.bak\.$/m);
   assert.deepEqual(JSON.parse(read(`${at.rulesFile}.bak`)), OWN);
-  assert.equal(rulesIn(at).restaurants.length, 15);
+  assert.equal(rulesIn(at).restaurants.length, 14);
 });
 
 test('a restaurant list that cannot be read stops the wizard before its first question', async t => {
@@ -592,7 +592,7 @@ test('a folder that is not there yet is no trouble, and is made only after the l
 test('writes nothing when the answers stop early', async t => {
   const channelSteps = async ({ ask }) => { await ask('Alert apps?'); return TELEGRAM; };
   for (const [there, answers] of [
-    [{}, ['', '7,15', '', '', '', 'yes']],
+    [{}, ['', '7,14', '', '', '', 'yes']],
     [{ env: 'FOO=1\n', rules: OWN }, ['', 'no', '7', '', '', 'yes']],
   ]) {
     for (let n = 0; n < answers.length; n++) {
@@ -620,10 +620,10 @@ test('the summary says what will be written, and names the settings that change 
   const at = files(t, { env: 'FOO=my-own-value\nTELEGRAM_BOT_TOKEN=old-token\nTELEGRAM_CHAT_ID=42\n' });
   const topic = 'invented_topic_0123456789_abcdefghijk';
   const channelSteps = async () => ({ TELEGRAM_BOT_TOKEN: 'new-token', TELEGRAM_CHAT_ID: '42', NTFY_TOPIC: topic });
-  const { summary, screen } = await setup(at, ['', '7,15', '2,4,3', '1', 'yes'], { channelSteps });
+  const { summary, screen } = await setup(at, ['', '7,14', '2,4,3', '1', 'yes'], { channelSteps });
   assert.match(summary, /America\/New_York/);
   assert.match(summary, /Carbone, for 2, 4 or 3\n.*Lilia, for 1\n/);
-  assert.match(summary, /\b13\b/, 'the others are on the list');
+  assert.match(summary, /\b12\b/, 'the others are on the list');
   assert.match(summary, /Telegram and ntfy/);
   assert.match(summary, /TELEGRAM_BOT_TOKEN, NTFY_TOPIC$/m, 'the chat id stays what it was');
   for (const file of [at.envFile, '.env.bak', at.rulesFile]) assert.ok(summary.includes(file), file);

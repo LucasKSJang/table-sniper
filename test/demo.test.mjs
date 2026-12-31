@@ -46,7 +46,7 @@ test('seeded demo data validates and is invented', () => {
   const store = createStore(dir);
   const rules = store.readRules();
   assert.equal(validateRules(rules).ok, true);
-  assert.equal(rules.restaurants.length, 15);
+  assert.equal(rules.restaurants.length, 14);
   const on = rules.restaurants.filter(x => x.enabled);
   assert.equal(on.length, 5);
   const today = zonedParts(NOW).dateStr;
