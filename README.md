@@ -82,7 +82,7 @@ Some of New York's hardest restaurants to book are already on the bot's list. On
 | The Eighty Six | no time announced, 2 weeks ahead | DoorDash | Steakhouse, West Village |
 | Or'esh | 10 AM, 1 week ahead | DoorDash | Mediterranean, SoHo |
 | The Corner Store | no time announced, 2 weeks ahead | DoorDash | American, SoHo |
-| Straker's | midnight, 2 weeks ahead | Resy | Mediterranean, SoHo |
+| Straker's | 10 AM, 2 weeks ahead | Resy | Mediterranean, SoHo |
 | Torrisi | 10 AM, 30 days ahead | Resy | Italian, Nolita |
 | 4 Charles Prime Rib | 9 AM, 3 weeks ahead | Resy | Steakhouse, West Village |
 | Carbone | 10 AM, 30 days ahead | Resy | Italian, Greenwich Village |
@@ -94,7 +94,7 @@ Some of New York's hardest restaurants to book are already on the bot's list. On
 | The Four Horsemen | 7 AM, 30 days ahead | Resy | New American, Williamsburg |
 | Lilia | 10 AM, 4 weeks ahead | Resy | Italian, Williamsburg |
 
-All times are New York time. They come from the restaurants themselves, [Resy's guide](https://blog.resy.com/the-one-who-keeps-the-book/toughest-restaurant-reservations-nyc/) and [The Infatuation](https://www.theinfatuation.com/new-york/guides/toughest-restaurant-reservations-nyc), and were last checked on December 30, 2026. If a time changes, you can update it on the dashboard. To watch any other restaurant, in New York or elsewhere, paste the link to its Resy or DoorDash page into the dashboard.
+All times are New York time. They come from the restaurants themselves, [Resy's guide](https://blog.resy.com/the-one-who-keeps-the-book/toughest-restaurant-reservations-nyc/) and [The Infatuation](https://www.theinfatuation.com/new-york/guides/toughest-restaurant-reservations-nyc), and were last checked on December 30 and 31, 2026. Both guides say midnight for Straker's, but its Resy calendar opened the next date at 10 AM. If a time changes, you can update it on the dashboard. To watch any other restaurant, in New York or elsewhere, paste the link to its Resy or DoorDash page into the dashboard.
 
 ## Alert apps
 

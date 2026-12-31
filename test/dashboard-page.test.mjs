@@ -854,14 +854,14 @@ test('a pause that holds when the tables come out says so in place of the fast c
 // Its window begins the evening before, and that evening is when a person has to be ready.
 test('tables that come out at midnight are named for tonight, and a window that stands for no release is told as before', async () => {
   const says = async (x, now, nextDrop) => textOf((await runPage(listOf(x), { now: Date.parse(now), board: BOARD({ nextDrop }) })).$('drop-line'));
-  const strakers = { ...structuredClone(PRESETS.carbone), id: 'strakers', name: "Straker's", schedule: { ...PRESETS.carbone.schedule, fastWindows: [{ start: '23:58', end: '00:05' }] } };
-  const midnight = DROP('strakers', "Straker's", '2026-12-22T05:00:00Z');
-  const line = "Straker's puts out new tables on Resy tonight at 12:00 AM. The bot checks fast from 11:58 PM to 12:05 AM, so you hear about them first.";
-  assert.equal(await says(strakers, '2026-12-21T15:00:00Z', midnight), line); // Monday, 10:00
-  assert.equal(await says(strakers, '2026-12-21T05:01:00Z', midnight), line); // a minute into that Monday
-  assert.equal(await says(strakers, '2026-12-22T04:59:00Z', midnight), line); // 23:59, when the bot checks fast already
-  assert.equal(await says(strakers, '2026-12-21T15:00:00Z', { ...midnight, pause: { until: null } }),
-    "Straker's is next on Resy tonight at 12:00 AM, but the bot will be paused until you resume it, so it won't check for tables then.");
+  const nightOwl = { ...structuredClone(PRESETS.carbone), id: 'nightowl', name: 'Night Owl', schedule: { ...PRESETS.carbone.schedule, fastWindows: [{ start: '23:58', end: '00:05' }] } };
+  const midnight = DROP('nightowl', 'Night Owl', '2026-12-22T05:00:00Z');
+  const line = 'Night Owl puts out new tables on Resy tonight at 12:00 AM. The bot checks fast from 11:58 PM to 12:05 AM, so you hear about them first.';
+  assert.equal(await says(nightOwl, '2026-12-21T15:00:00Z', midnight), line); // Monday, 10:00
+  assert.equal(await says(nightOwl, '2026-12-21T05:01:00Z', midnight), line); // a minute into that Monday
+  assert.equal(await says(nightOwl, '2026-12-22T04:59:00Z', midnight), line); // 23:59, when the bot checks fast already
+  assert.equal(await says(nightOwl, '2026-12-21T15:00:00Z', { ...midnight, pause: { until: null } }),
+    "Night Owl is next on Resy tonight at 12:00 AM, but the bot will be paused until you resume it, so it won't check for tables then.");
   const byHand = { ...structuredClone(EIGHTYSIX), schedule: { ...EIGHTYSIX.schedule, fastWindows: [{ start: '08:50', end: '09:02' }] } };
   const at = '2026-12-21T13:50:00Z';
   assert.equal(await says(byHand, '2026-12-21T13:00:00Z', { id: 'eightysix', name: 'The Eighty Six', at, from: at }),

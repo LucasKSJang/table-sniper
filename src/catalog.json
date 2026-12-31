@@ -93,8 +93,8 @@
     "schedule": {
       "fastWindows": [
         {
-          "start": "23:58",
-          "end": "00:05"
+          "start": "09:58",
+          "end": "10:05"
         }
       ],
       "fastOffsetsDays": [],

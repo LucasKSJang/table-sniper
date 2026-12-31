@@ -3,7 +3,8 @@
 // user's rules.json. A fresh install starts as this catalog with every restaurant off.
 // The release times were checked on 2026-12-30: the times against the restaurants' own pages and Resy's guide to them, and
 // daysAhead on Resy against how far each calendar went. A restaurant that counts the day itself says one day more, as 4 Charles
-// does with its 21. The Eighty Six, The Corner Store and Ambassadors Clubhouse announce no time, so they have no fast window.
+// does with its 21. The guides say midnight for Straker's, but on 2026-12-31 its calendar opened the next date at 10 AM.
+// The Eighty Six, The Corner Store and Ambassadors Clubhouse announce no time, so they have no fast window.
 // Ambassadors Clubhouse puts out a whole month about two weeks before it begins, so it has 45 days, the most the bot can look ahead.
 // When a month of 31 days comes out before the 17th, its last day or two are seen a day or two later.
 // What a restaurant is (about) is its platform's own cuisine and neighborhood labels, read on 2026-12-21, but for

@@ -35,9 +35,8 @@ test('a time and a number of days become the fast window and the days ahead, on 
   assert.deepEqual([RESY, DOORDASH], before); // what it was given stays as it was
 });
 
-test('a release around midnight has its window across it, as the built-in list writes it', () => {
+test('a release around midnight has its window across it', () => {
   const windowOf = time => board.withRelease(RESY, time, 30).schedule.fastWindows;
-  assert.deepEqual(windowOf('00:00'), BUILT_IN.strakers.schedule.fastWindows);
   assert.deepEqual(windowOf('00:00'), [{ start: '23:58', end: '00:05' }]);
   assert.deepEqual(windowOf('00:01'), [{ start: '23:59', end: '00:06' }]);
   assert.deepEqual(windowOf('00:02'), [{ start: '00:00', end: '00:07' }]);
@@ -52,7 +51,7 @@ test('one window around a time is a release at that time, and the built-in list 
     eightysix: NOT_SET, // it doesn't announce a time, as The Corner Store doesn't
     oresh: { time: '10:00', days: 7 },
     cornerstore: NOT_SET,
-    strakers: { time: '00:00', days: 14 },
+    strakers: { time: '10:00', days: 14 }, // by its calendar on Resy; the guides say midnight
     torrisi: { time: '10:00', days: 30 },
     '4charles': { time: '09:00', days: 20 },
     carbone: { time: '10:00', days: 30 },
