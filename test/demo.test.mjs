@@ -10,6 +10,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createStore } from '../src/store.mjs';
 import { validateRules, modeFor, partySizesOf } from '../src/rules.mjs';
+import { catalogEntry } from '../src/catalog.mjs';
 import { summarize } from '../src/report.mjs';
 import { zonedParts, addDays } from '../src/time.mjs';
 import { createDashboard } from '../src/dashboard/server.mjs';
@@ -68,6 +69,19 @@ test('seeded demo data validates and is invented', () => {
   assert.ok(days.size >= 5, `tables on ${days.size} dates`);
   for (const d of days) assert.ok(d >= addDays(today, -7) && d <= today, d);
   for (const x of on) assert.ok(summarize(store.forRestaurant(x.id).readObservations()).appearances > 0, x.id);
+});
+
+// "Checks and tables seen" in a panel has to fit what stands above it about the release time.
+test('the demo shows tables at a release only where there is one, and elsewhere tables for the same evening', () => {
+  const dir = freshDir();
+  seedDemo(dir, NOW);
+  const store = createStore(dir);
+  for (const x of store.readRules().restaurants.filter(r => r.enabled)) {
+    const released = catalogEntry(x.id).schedule.fastWindows.length > 0;
+    const checks = store.forRestaurant(x.id).readObservations();
+    assert.deepEqual([...new Set(checks.map(o => o.mode))], [released ? 'fast' : 'slow'], x.id);
+    assert.deepEqual(Object.keys(summarize(checks).byOffset), [String(released ? x.daysAhead : 0)], x.id);
+  }
 });
 
 test('seeded rules validate for any time of day', () => {

@@ -5,6 +5,7 @@
 // daysAhead on Resy against how far each calendar went. A restaurant that counts the day itself says one day more, as 4 Charles
 // does with its 21. The Eighty Six, The Corner Store and Ambassadors Clubhouse announce no time, so they have no fast window.
 // Ambassadors Clubhouse puts out a whole month about two weeks before it begins, so it has 45 days, the most the bot can look ahead.
+// When a month of 31 days comes out before the 17th, its last day or two are seen a day or two later.
 // Ramen By Ra releases its tables only on the 1st and the 15th, up to 31 days ahead, and a window can't say that: it is there every day.
 // What a restaurant is (about) is its platform's own cuisine and neighborhood labels, read on 2026-12-21, but for
 // Straker's cuisine, which Resy calls only "Seasonal": The Infatuation lists it as Mediterranean.

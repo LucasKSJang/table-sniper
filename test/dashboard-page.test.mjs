@@ -2021,7 +2021,7 @@ test('a pasted link is added, selected, and the field cleared', async () => {
   const unknown = await runPage(baseRules(), { addReply: () => unknown.live.addFails ?? [201, { ok: true, restaurant: PASTED }] });
   unknown.$('add-link').value = 'https://resy.com/cities/new-york-ny/venues/marrowbys';
   await unknown.$('add-go').onclick();
-  for (const said of [unknown.$('toast').textContent, inSheet(unknown)]) assert.equal(said, "Marrowby's is on the list, switched off. Open it to tell the bot when its new tables come out.");
+  for (const said of [unknown.$('toast').textContent, inSheet(unknown)]) assert.equal(said, "Marrowby's is on the list, switched off. If it announces when its new tables come out, open it and enter the time.");
   // The page's note is gone in six seconds. The sheet keeps the sentence until it is opened anew or something else is said there.
   unknown.$('add-close').onclick();
   await unknown.$('add-open').onclick();
@@ -3578,7 +3578,7 @@ test('a time and a number of days are saved at once for the restaurant shown, an
   const page = await pastedPage();
   assert.equal(page.$('n-ask').hidden, false);
   assert.deepEqual(questionShows(page), ['', '']); // the 14 days it looks ahead are no answer of the person's
-  assert.equal(questionLine(page), "The bot doesn't know yet when Marrowby's puts out new tables. Its page on Resy often says so.");
+  assert.equal(questionLine(page), "The bot doesn't know when Marrowby's puts out new tables. If its website or its page on Resy lists a time, enter it above. If not, leave both fields empty. Either way, the bot checks for tables once the restaurant is switched on.");
   assert.equal(questionNote(page), null);
   page.$('n-save').focus();
   await answerRelease(page, '10:00', '30');
@@ -3637,7 +3637,7 @@ test('the line answers as soon as the bot has it, also when reading the rules ba
 test('on DoorDash it fills in the dates to check as well', async () => {
   const page = await runPage(listOf(fromCatalog(catalogEntry('cornerstore'), { enabled: true })), { now: TODAY });
   await openFor(page, 'The Corner Store');
-  assert.equal(questionLine(page), "The bot doesn't know yet when The Corner Store puts out new tables. Its page on DoorDash often says so.");
+  assert.equal(questionLine(page), "The bot doesn't know when The Corner Store puts out new tables. If its website or its page on DoorDash lists a time, enter it above. If not, leave both fields empty. The bot keeps checking for tables either way.");
   await answerRelease(page, '17:00', '14');
   assert.deepEqual(page.puts[0].body.restaurants[0].schedule.fastOffsetsDays, [14]);
   assert.deepEqual(scheduleShows(page), ['14', '16:58-17:05', '14']);
@@ -3671,7 +3671,7 @@ test('what is typed in the two fields and not saved stays through a change of an
   Object.assign(page.$('n-days'), { value: '30' });
   await page.$('m-hold').onclick();
   assert.deepEqual([page.puts.length, questionShows(page)], [1, ['10:00', '30']]);
-  assert.match(questionLine(page), /^The bot doesn't know yet/); // it was not saved, and the line does not say so
+  assert.match(questionLine(page), /^The bot doesn't know when/); // it was not saved, and the line does not say so
   page.$('panel-close').onclick();
   await answer(page, false);
   await openFor(page, "Marrowby's");

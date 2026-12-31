@@ -1809,7 +1809,7 @@ async function addRestaurant(storeId, link = $('add-link').value.trim(), pressed
       return;
     }
     const { name, schedule } = body.restaurant;
-    const added = `${name} is on the list, switched off. ${schedule.fastWindows.length ? "Switch it on when you're ready." : 'Open it to tell the bot when its new tables come out.'}`;
+    const added = `${name} is on the list, switched off. ${schedule.fastWindows.length ? "Switch it on when you're ready." : 'If it announces when its new tables come out, open it and enter the time.'}`;
     toast(added, name);
     if ($('add-link').value.trim() === link) $('add-link').value = '';
     addNote(added, { added: name }); // here it stays, and the page's note is soon gone

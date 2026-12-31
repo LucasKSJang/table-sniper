@@ -175,7 +175,7 @@ The dashboard also fits in a narrow window at the side of your screen.
 
 ## What happens at a release
 
-Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "New tables", for example `10:00 AM` and `30 days ahead` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time yet, and [Add another restaurant](#add-another-restaurant) shows where you enter it. The bot checks most often from two minutes before that time until about five minutes after it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
+Many restaurants put new tables online at a fixed time, a fixed number of days in advance. The dashboard shows both under "New tables", for example `10:00 AM` and `30 days ahead` for Carbone. The restaurant that comes next shows the time left there instead, and the line under the big countdown names its hour. "Not set" means that the bot doesn't know the time, and [Add another restaurant](#add-another-restaurant) shows where to enter it. A few restaurants, like The Eighty Six, don't announce a time. In that case, you can leave it unset. The bot checks most often from two minutes before a release until about five minutes after it. During those minutes, it checks each restaurant on Resy every 12 to 15 seconds. DoorDash allows fewer checks, so the bot makes about five checks a minute across all DoorDash restaurants.
 
 Outside those minutes, from 7 AM to 1 AM, the bot checks about every ten minutes for tables people have given up. Most tables for this week were released weeks ago, so this is how you get one at short notice. DoorDash has to be asked about each date separately. The bot puts today and tomorrow first there, because people mostly give up a table on the day itself or the day before. The later dates take turns in between, and it can take half an hour or more until the same one comes up again.
 
@@ -250,7 +250,7 @@ Press "Add a restaurant" at the top of the dashboard and paste the address of th
 
 The new restaurant starts switched off, with "Links only" selected and test mode on. Press "Close", and click the name of the restaurant under "Not watching" to open its panel. Fill in three things there, from top to bottom.
 
-1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's page on Resy or DoorDash often says so, for example that new tables come out at 10 AM every day, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
+1. Under "When new tables come out", enter the time and the number of days ahead, and press "Save". The restaurant's website or its page on Resy or DoorDash often says so, for example that new tables come out at 10 AM every day, 30 days ahead. Once the restaurant is on, the bot checks much more often in the minutes around that time. The panel then names the date whose tables come out next, so you can see whether the number of days is right. If you can't find out, leave both fields empty. The bot then checks about every ten minutes for tables in the next two weeks.
 2. At a new restaurant, the bot looks for a table for 2 at first. If you need another number, enter it under "Party sizes" and press "Save". You can enter up to three, such as `2, 4`.
 3. Under "Wanted days and times", choose the days and times you want.
 
@@ -281,7 +281,7 @@ Now hold down the Windows key and press R. Type `shell:startup` and press Enter.
 
 **To stop the bot**, close its Terminal window. When your Mac asks whether you want to terminate what's running there, click "Terminate". On Windows, close the bot's window, and the bot stops without asking. You can then close the bot's Chrome as well.
 
-**To update the bot**, stop it first. Then open a terminal and paste the line from [step 2](#2-install-table-sniper) again. It downloads the newest version and leaves your restaurants and settings as they are. At the end, it asks whether you'd like to go through the setup questions again. Press Return for no, and open Table Sniper again.
+**To update the bot**, stop it first. Then open a terminal and paste the line from [step 2](#2-install-table-sniper) again. It downloads the newest version and leaves your restaurants and settings as they are. That includes the release times on your list, so if [the table in the README](../README.md#restaurants-and-release-times) shows a newer one, enter it on the dashboard. At the end, it asks whether you'd like to go through the setup questions again. Press Return for no, and open Table Sniper again.
 
 **To go through the setup again**, for example to add another alert app, paste the same line and type `yes` at that question.
 

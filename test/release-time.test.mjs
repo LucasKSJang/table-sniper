@@ -27,7 +27,7 @@ test('a time and a number of days become the fast window and the days ahead, on 
     { ...RESY, daysAhead: 30, schedule: { ...RESY.schedule, fastWindows: [{ start: '09:58', end: '10:05' }] } });
   assert.deepEqual(board.withRelease(DOORDASH, '10:00', 30),
     { ...DOORDASH, daysAhead: 30, schedule: { ...DOORDASH.schedule, fastWindows: [{ start: '09:58', end: '10:05' }], fastOffsetsDays: [30] } });
-  // Whatever was there before: The Eighty Six has three windows and two dates, and Resy reads no such dates.
+  // Whatever was there before, here three windows and two dates. Resy reads no such dates.
   const busy = { ...THREE_TIMES, linkOnly: false, wants: [{ days: ['fri'], timeFrom: '18:00', timeTo: '21:00' }], about: 'Grill · Chelsea' };
   assert.deepEqual(board.withRelease(busy, '17:30', 0),
     { ...busy, daysAhead: 0, schedule: { ...busy.schedule, fastWindows: [{ start: '17:28', end: '17:35' }], fastOffsetsDays: [0] } });
@@ -135,9 +135,10 @@ const MORNING = { date: '2026-12-22', hm: '09:00' }; // a Tuesday
 const lineOf = (x, now = MORNING) => board.releaseLine(x, { resy: 'Resy', doordash: 'DoorDash' }[x.platform], now);
 const on = x => ({ ...x, enabled: true });
 
-test('the line says that the bot does not know yet, or from when to when it checks and for which date', () => {
-  assert.equal(lineOf(RESY), "The bot doesn't know yet when Lilia puts out new tables. Its page on Resy often says so.");
-  assert.equal(lineOf(on(DOORDASH)), "The bot doesn't know yet when Quillfish NYC puts out new tables. Its page on DoorDash often says so.");
+test('the line says that the bot does not know, or from when to when it checks and for which date', () => {
+  // Some restaurants announce no time at all, so the person learns that the fields may stay empty.
+  assert.equal(lineOf(RESY), "The bot doesn't know when Lilia puts out new tables. If its website or its page on Resy lists a time, enter it above. If not, leave both fields empty. Either way, the bot checks for tables once the restaurant is switched on.");
+  assert.equal(lineOf(on(DOORDASH)), "The bot doesn't know when Quillfish NYC puts out new tables. If its website or its page on DoorDash lists a time, enter it above. If not, leave both fields empty. The bot keeps checking for tables either way.");
   const saved = board.withRelease(RESY, '10:00', 30);
   assert.equal(lineOf(on(saved)), 'The bot checks often around 10:00 AM (9:58 to 10:05 AM), when tables for Thu, Jan 21 come out.');
   // A restaurant that is off is not checked at all, and a new one starts so.

@@ -11,8 +11,8 @@ const DEFAULT_ZONE = 'America/New_York';
 // commonly allow a call. The dashboard drops an add whose request closes before it answers.
 const ADD_TIMEOUT_MS = 55_000;
 const TOO_SLOW = 'The lookup took longer than Claude can wait, so nothing was added. Paste the link on the dashboard instead, or try again in a few minutes.';
-// For a restaurant that the bot has no release time of, as most pasted ones: no tool sets one.
-const NO_RELEASE = ' The bot doesn\'t know yet when its new tables come out. Ask the person to open it on the dashboard and enter the time and the number of days ahead under "When new tables come out". That can only be done there.';
+// For a restaurant that the bot has no release time of, as most pasted ones and those that announce none: no tool sets one.
+const NO_RELEASE = ' The bot doesn\'t know when its new tables come out. If the restaurant announces a time, ask the person to open it on the dashboard and enter that time and the number of days ahead under "When new tables come out". That can only be done there.';
 const CHANGED_AGAIN = 'The rules changed again while saving, so nothing was changed. Call the tool again.';
 
 // The list manifest.json repeats; test/extension.test.mjs checks that the two agree.

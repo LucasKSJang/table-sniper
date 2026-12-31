@@ -385,7 +385,11 @@ export const savedWithout = instead => `Saved, except for what you entered under
 export function releaseLine(x, platform, now) {
   const windows = x.schedule.fastWindows;
   const release = releaseOf(x);
-  if (release?.time === '') return `The bot doesn't know yet when ${nameOf(x)} puts out new tables. Its page on ${platform} often says so.`;
+  // Some restaurants announce no time, so the fields may stay empty for good.
+  if (release?.time === '') {
+    return `The bot doesn't know when ${nameOf(x)} puts out new tables. If its website or its page on ${platform} lists a time, enter it above. If not, leave both fields empty. `
+      + (x.enabled ? 'The bot keeps checking for tables either way.' : 'Either way, the bot checks for tables once the restaurant is switched on.');
+  }
   if (!release) {
     const times = windows.map(releaseTime);
     const when = times.every(Boolean) ? `at ${andList.format(times.map(t => clock12(t)))}` : andList.format(windows.map(w => `between ${clock12(w.start)} and ${clock12(w.end)}`));

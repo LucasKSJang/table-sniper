@@ -93,21 +93,23 @@ export function seedDemo(dir, now) {
   fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map(e => `${JSON.stringify(e)}\n`).join(''));
 
   // Observations: seven days back, each restaurant checked around its release time. Tables open at the release and go
-  // within minutes, except on two days, so most dates show some.
+  // within minutes, except on two days, so most dates show some. Where no time is announced, a table for the same evening
+  // comes back around noon.
   const observations = [];
   for (const x of restaurants.filter(r => r.enabled)) {
-    const release = CATALOG.find(e => e.id === x.id).schedule.fastWindows[0]?.start ?? '09:58';
+    const release = CATALOG.find(e => e.id === x.id).schedule.fastWindows[0]?.start;
     const last = x.id === BOOKED ? Date.parse(bookedAt) : nowMs;
     for (let back = 7; back >= 0; back--) {
       const day = addDays(today, -back);
-      const dates = [addDays(day, x.daysAhead)];
+      const dates = [addDays(day, release ? x.daysAhead : 0)];
       const bare = back === 3 || back === 5;
-      const base = zonedToDate(`${day}T${release}`).getTime() + 2 * MIN;
-      const steps = [[0, []], [4_000, bare ? [] : ['19:30', '20:00']], [90_000, bare ? [] : ['20:00']], [20 * MIN, []]];
+      const base = zonedToDate(`${day}T${release ?? '11:48'}`).getTime() + 2 * MIN;
+      const steps = release ? [[0, []], [4_000, bare ? [] : ['19:30', '20:00']], [90_000, bare ? [] : ['20:00']], [20 * MIN, []]]
+        : [[0, []], [10 * MIN, bare ? [] : ['21:15']], [20 * MIN, []]];
       for (const [offset, times] of steps) {
         if (base + offset > last) continue;
         observations.push({
-          restaurant: x.id, at: iso(base + offset), mode: 'fast', dates, status: 'ok', http: 200, ms: 180 + (offset % 90),
+          restaurant: x.id, at: iso(base + offset), mode: release ? 'fast' : 'slow', dates, status: 'ok', http: 200, ms: 180 + (offset % 90),
           slots: times.map(time => ({ date: dates[0], time, partySize: 2 })),
         });
       }

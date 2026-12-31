@@ -205,7 +205,7 @@ const QUILLFISH = '22222222-2222-4222-8222-222222222222';
 const STEAK = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
 
 // A pasted restaurant has no release time, and no tool can give it one: Claude is told where the person does.
-const NO_RELEASE = 'The bot doesn\'t know yet when its new tables come out. Ask the person to open it on the dashboard and enter the time and the number of days ahead under "When new tables come out". That can only be done there.';
+const NO_RELEASE = 'The bot doesn\'t know when its new tables come out. If the restaurant announces a time, ask the person to open it on the dashboard and enter that time and the number of days ahead under "When new tables come out". That can only be done there.';
 
 test('add_restaurant asks for the release time of a restaurant only where the bot has none', async () => {
   const { dash, tools } = await start();
