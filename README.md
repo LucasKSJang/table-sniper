@@ -1,6 +1,6 @@
 # table-sniper
 
-table-sniper is a free, open-source reservation bot for Resy and DoorDash. It watches for hard-to-get restaurant reservations and sends the booking link to your phone when a table opens. It runs on your own Mac or Windows PC, and you don't need to know how to program.
+table-sniper is a free, open-source reservation bot for Resy and DoorDash. It watches for hard-to-get restaurant reservations and sends the booking link to your phone when a table opens. It works in New York, Los Angeles, Chicago, San Francisco, Miami and anywhere else restaurants take reservations on Resy or DoorDash. It runs on your own Mac or Windows PC, and you don't need to know how to program.
 
 You'll need a computer to set it up. If you're on your phone now, send yourself a link to this page and open it on your Mac or PC later. In the meantime, you can install the app you'll use to get booking links. The setup suggests Telegram. If you already use Slack or Discord, you can get your links there instead. On Android, you can also use ntfy, which doesn't need an account. The bot can't use WhatsApp or iMessage.
 
@@ -8,7 +8,7 @@ You'll need a computer to set it up. If you're on your phone now, send yourself 
 
 <a href="docs/GUIDE.md"><picture><source media="(max-width: 700px)" srcset="docs/images/how-it-works-phone.png"><img src="docs/images/how-it-works.png" alt="The bot on your computer uses its own Chrome to look for tables on Resy and DoorDash. It sends a link to your phone through Telegram, Slack or Discord. You tap the link and book the table. In Telegram, you can also pause the bot from your phone."></picture></a>
 
-As soon as the bot finds an open table at a restaurant you've chosen, it sends a link to your phone so you can tap it and book the table. You can also let the bot book for you. It can ask you first, or book on its own under a rule you set. The bot comes with a list of 14 New York restaurants, including Carbone, Tatiana and Lilia. To add any other restaurant that has a booking page on Resy or DoorDash, you paste the link to that page. It's for booking your own table, not for reselling reservations.
+As soon as the bot finds an open table at a restaurant you've chosen, it sends a link to your phone so you can tap it and book the table. You can also let the bot book for you. It can ask you first, or book on its own under a rule you set. The bot comes with a list of 14 New York restaurants, including Carbone, Tatiana and Lilia. New York was just the starting point because it's so hard to get a table there. To add a restaurant in any city, paste the link to its Resy or DoorDash page into the dashboard. It's for booking your own table, not for reselling reservations.
 
 > This bot isn’t affiliated with or endorsed by Resy or DoorDash. Use it at your own risk and respect each platform’s terms. Your logins stay on your own computer. Every restaurant starts in links-only mode, so the bot sends you a link and you book the table yourself. The bot will only hold or book a table for you if you turn that feature on in that restaurant’s settings.
 

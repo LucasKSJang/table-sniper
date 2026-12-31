@@ -111,6 +111,15 @@ test('the web page has the same lines to paste, restaurants and questions as the
   assert.deepEqual(asked, questionsOf(read('README.md')));
 });
 
+// The list that comes with the bot has New York restaurants only. A person in another city sees at once that the bot is for them too.
+test('the README and the web page begin with the cities the bot works in, and say why its list is from New York', () => {
+  const first = read('README.md').split('\n').find(line => line.startsWith('table-sniper is'));
+  const top = page().match(/<p class="what">([^<]+)<\/p>/)[1];
+  const cities = 'It works in New York, Los Angeles, Chicago, San Francisco, Miami and anywhere else restaurants take reservations on Resy or DoorDash.';
+  for (const [where, text] of Object.entries({ 'the README': first, 'the web page': top })) assert.ok(text.includes(cities), `${where}: ${text}`);
+  for (const file of ['README.md', 'docs/index.html']) assert.match(read(file), /New York was just the starting point because it[\u2019']s so hard to get a table there\./, file);
+});
+
 test('what the web page tells a search engine about itself is what it says', () => {
   const [app, faq] = JSON.parse(page().match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'];
   assert.deepEqual([app['@type'], app.name, app.offers.price], ['SoftwareApplication', 'table-sniper', '0']);
