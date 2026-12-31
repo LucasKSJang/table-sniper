@@ -218,7 +218,7 @@ test('the list says what each restaurant is, where it takes bookings and when it
   const { screen } = await setup(files(t), ['', '', 'yes']);
   const listed = screen.split('\n').filter(line => /^[ \d]\d\. .* · /.test(line));
   assert.equal(listed.length, 15);
-  assert.equal(listed[0], ' 1. The Eighty Six: Steakhouse · West Village, DoorDash at 9:00 AM, 5:00 PM, 12:00 AM');
+  assert.equal(listed[1], " 2. Or'esh: Mediterranean · SoHo, DoorDash at 10:00 AM");
   assert.equal(listed[2], ' 3. The Corner Store: American · SoHo, DoorDash, no set release time');
   assert.equal(listed[14], '15. Lilia: Italian · Williamsburg, Resy at 10:00 AM');
 });

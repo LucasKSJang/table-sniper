@@ -75,27 +75,27 @@ To set the bot up, type `npm run setup`. You can then start it with the Table Sn
 
 ## Restaurants and release times
 
-These 15 New York restaurants come with the bot. The list shows when each restaurant releases new tables online and roughly how far in advance. Count back from your date to find the day its tables come out. At Carbone, for example, tables for February 13 come out around January 13. The bot checks most often in the minutes around those times. If the tables for your day are already out, the bot can still find one that someone gives up. It looks for those about every ten minutes from 7 AM to 1 AM.
+Some of New York's hardest restaurants to book are already on the bot's list. Once you switch one on, the bot checks it all day. If a time is listed below, the bot watches most closely then, because that's when new tables come out.
 
 | Restaurant | When new tables come out | You book on | What it is |
 |---|---|---|---|
-| The Eighty Six | 9 AM, 5 PM and midnight, 2 weeks ahead | DoorDash | Steakhouse, West Village |
+| The Eighty Six | no time announced, 2 weeks ahead | DoorDash | Steakhouse, West Village |
 | Or'esh | 10 AM, 1 week ahead | DoorDash | Mediterranean, SoHo |
-| The Corner Store | no fixed time, 2 weeks ahead | DoorDash | American, SoHo |
-| Straker's | midnight, 30 days ahead | Resy | Mediterranean, SoHo |
-| Torrisi | 10 AM, 31 days ahead | Resy | Italian, Nolita |
-| 4 Charles Prime Rib | 9 AM, 30 days ahead | Resy | Steakhouse, West Village |
-| Carbone | 10 AM, 31 days ahead | Resy | Italian, Greenwich Village |
+| The Corner Store | no time announced, 2 weeks ahead | DoorDash | American, SoHo |
+| Straker's | midnight, 2 weeks ahead | Resy | Mediterranean, SoHo |
+| Torrisi | 10 AM, 30 days ahead | Resy | Italian, Nolita |
+| 4 Charles Prime Rib | 9 AM, 3 weeks ahead | Resy | Steakhouse, West Village |
+| Carbone | 10 AM, 30 days ahead | Resy | Italian, Greenwich Village |
 | Tatiana | noon, 4 weeks ahead | Resy | Afro-Caribbean, Lincoln Center |
-| HUMM | noon, 31 days ahead | Resy | New American, West Village |
+| HUMM | noon, 3 weeks ahead | Resy | New American, West Village |
 | Monkey Bar | 9 AM, 3 weeks ahead | Resy | American, Midtown East |
 | Bungalow | 11 AM, 3 weeks ahead | Resy | Indian, East Village |
-| Ramen By Ra | 9 AM, 45 days ahead | Resy | Japanese, East Village |
-| Ambassadors Clubhouse | midnight, 45 days ahead | Resy | North Indian, NoMad |
+| Ramen By Ra | 9 AM on the 1st and 15th | Resy | Japanese, East Village |
+| Ambassadors Clubhouse | mid-month, for all of the next month | Resy | North Indian, NoMad |
 | The Four Horsemen | 7 AM, 30 days ahead | Resy | New American, Williamsburg |
 | Lilia | 10 AM, 4 weeks ahead | Resy | Italian, Williamsburg |
 
-The bot starts with these times, all in New York time. Restaurants sometimes change when they release new tables, so if one of the times is no longer right, you can change it on the dashboard. To watch a restaurant that isn't on the list, in New York or anywhere else, paste the link to its page on Resy or DoorDash into the dashboard.
+All times are New York time. They come from the restaurants themselves, [Resy's guide](https://blog.resy.com/the-one-who-keeps-the-book/toughest-restaurant-reservations-nyc/) and [The Infatuation](https://www.theinfatuation.com/new-york/guides/toughest-restaurant-reservations-nyc), and were last checked on December 30, 2026. If a time changes, you can update it on the dashboard. To watch any other restaurant, in New York or elsewhere, paste the link to its Resy or DoorDash page into the dashboard.
 
 ## Alert apps
 

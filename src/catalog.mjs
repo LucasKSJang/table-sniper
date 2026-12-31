@@ -1,6 +1,11 @@
 // The restaurants the bot ships with (src/catalog.json): what each one is, where it is on Resy or DoorDash and when its
 // tables tend to open. Nothing personal lives here: who wants which table, and what is switched on, is the
 // user's rules.json. A fresh install starts as this catalog with every restaurant off.
+// The release times were checked on 2026-12-30: the times against the restaurants' own pages and Resy's guide to them, and
+// daysAhead on Resy against how far each calendar went. A restaurant that counts the day itself says one day more, as 4 Charles
+// does with its 21. The Eighty Six, The Corner Store and Ambassadors Clubhouse announce no time, so they have no fast window.
+// Ambassadors Clubhouse puts out a whole month about two weeks before it begins, so it has 45 days, the most the bot can look ahead.
+// Ramen By Ra releases its tables only on the 1st and the 15th, up to 31 days ahead, and a window can't say that: it is there every day.
 // What a restaurant is (about) is its platform's own cuisine and neighborhood labels, read on 2026-12-21, but for
 // Straker's cuisine, which Resy calls only "Seasonal": The Infatuation lists it as Mediterranean.
 import data from './catalog.json' with { type: 'json' };

@@ -4235,7 +4235,9 @@ test('a second tap while it is being saved sends nothing, and the button keeps t
 });
 
 test('a restaurant with one release shows it in the two fields, and one with three has a sentence and no fields', async () => {
-  const page = await runPage(listOf(fromCatalog(catalogEntry('eightysix'), { enabled: true }), fromCatalog(catalogEntry('oresh'), { enabled: true }), PRESETS.carbone), { now: TODAY });
+  const once = fromCatalog(catalogEntry('eightysix'), { enabled: true });
+  const thrice = { ...once, schedule: { ...once.schedule, fastWindows: [['08:58', '09:05'], ['16:58', '17:05'], ['23:58', '00:05']].map(([start, end]) => ({ start, end })), fastOffsetsDays: [0, 14] } };
+  const page = await runPage(listOf(thrice, fromCatalog(catalogEntry('oresh'), { enabled: true }), PRESETS.carbone), { now: TODAY });
   await openFor(page, "Or'esh");
   assert.deepEqual([page.$('n-ask').hidden, questionShows(page)], [false, ['10:00', '7']]);
   assert.equal(questionLine(page), 'The bot checks often around 10:00 AM (9:58 to 10:10 AM), when tables for Mon, Dec 28 come out.');

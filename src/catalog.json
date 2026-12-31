@@ -14,24 +14,8 @@
       "storeId": "a0b42bce-c259-483a-bf70-1729bbc3d5e4"
     },
     "schedule": {
-      "fastWindows": [
-        {
-          "start": "08:58",
-          "end": "09:05"
-        },
-        {
-          "start": "16:58",
-          "end": "17:05"
-        },
-        {
-          "start": "23:58",
-          "end": "00:05"
-        }
-      ],
-      "fastOffsetsDays": [
-        0,
-        14
-      ],
+      "fastWindows": [],
+      "fastOffsetsDays": [],
       "fastIntervalSec": {
         "min": 25,
         "max": 30
@@ -100,7 +84,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 30,
+    "daysAhead": 14,
     "resy": {
       "venueId": 97120,
       "slug": "strakers-nyc",
@@ -129,7 +113,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 31,
+    "daysAhead": 30,
     "resy": {
       "venueId": 64593,
       "slug": "torrisi",
@@ -159,7 +143,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 30,
+    "daysAhead": 20,
     "resy": {
       "venueId": 834,
       "slug": "4-charles-prime-rib",
@@ -189,7 +173,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 31,
+    "daysAhead": 30,
     "resy": {
       "venueId": 6194,
       "slug": "carbone",
@@ -218,7 +202,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 28,
+    "daysAhead": 27,
     "resy": {
       "venueId": 65452,
       "slug": "tatiana",
@@ -247,7 +231,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 31,
+    "daysAhead": 21,
     "resy": {
       "venueId": 97038,
       "slug": "humm",
@@ -276,7 +260,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 21,
+    "daysAhead": 20,
     "resy": {
       "venueId": 60058,
       "slug": "monkey-bar-nyc",
@@ -305,7 +289,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 21,
+    "daysAhead": 20,
     "resy": {
       "venueId": 80201,
       "slug": "bungalow-ny",
@@ -334,7 +318,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 45,
+    "daysAhead": 31,
     "resy": {
       "venueId": 79848,
       "slug": "ramen-by-ra",
@@ -370,12 +354,7 @@
       "location": "new-york-ny"
     },
     "schedule": {
-      "fastWindows": [
-        {
-          "start": "23:58",
-          "end": "00:05"
-        }
-      ],
+      "fastWindows": [],
       "fastOffsetsDays": [],
       "fastIntervalSec": {
         "min": 12,
@@ -392,7 +371,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 30,
+    "daysAhead": 29,
     "resy": {
       "venueId": 2492,
       "slug": "the-four-horsemen",
@@ -421,7 +400,7 @@
     "partySizes": [
       2
     ],
-    "daysAhead": 28,
+    "daysAhead": 27,
     "resy": {
       "venueId": 418,
       "slug": "lilia",

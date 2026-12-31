@@ -17,11 +17,13 @@ const PAGES = ['README.md', 'CONTRIBUTING.md', 'docs/SETUP.md', 'docs/GUIDE.md']
 const spoken = time => ({ '00:00': 'midnight', '12:00': 'noon' }[time]
   ?? `${Number(time.slice(0, 2)) % 12 || 12}${time.endsWith(':00') ? '' : time.slice(2)} ${time < '12:00' ? 'AM' : 'PM'}`);
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' }); // without a comma before "and"
+// How far ahead, as people say it. A restaurant that counts the day itself calls 20 days 21, and 29 days 30.
+const ahead = days => ([29, 30].includes(days) ? '30 days' : days === 7 ? '1 week' : `${Math.ceil(days / 7)} weeks`);
+// Two restaurants put out new tables by the month, which a number of days can't say.
+const BY_THE_MONTH = { ramenbyra: time => `${time} on the 1st and 15th`, ambassadors: () => 'mid-month, for all of the next month' };
 const RESTAURANTS = CATALOG.map(e => {
-  const times = e.schedule.fastWindows.map(dropTime).map(spoken);
-  const weeks = e.daysAhead / 7;
-  const ahead = !Number.isInteger(weeks) ? `${e.daysAhead} days` : weeks === 1 ? '1 week' : `${weeks} weeks`;
-  return [e.name, `${times.length ? list.format(times) : 'no fixed time'}, ${ahead} ahead`,
+  const time = list.format(e.schedule.fastWindows.map(dropTime).map(spoken));
+  return [e.name, BY_THE_MONTH[e.id]?.(time) ?? `${time || 'no time announced'}, ${ahead(e.daysAhead)} ahead`,
     e.platform === 'resy' ? 'Resy' : 'DoorDash', e.about.replace(' \u00b7 ', ', ')];
 });
 

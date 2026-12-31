@@ -16,6 +16,8 @@ const RESY = newRestaurant({ platform: 'resy', name: 'Lilia', resy: { venueId: 4
 const DOORDASH = newRestaurant({ platform: 'doordash', name: 'Quillfish NYC', doordash: { slug: 'quillfishny', storeId: '22222222-2222-4222-8222-222222222222' } }, new Set());
 const BUILT_IN = Object.fromEntries(CATALOG.map(e => [e.id, fromCatalog(e)]));
 const watched = (x, fastWindows, extra = {}) => ({ ...x, schedule: { ...x.schedule, fastWindows, ...extra } });
+// A restaurant with three times a day, which is more than one time and one number can say.
+const THREE_TIMES = watched(BUILT_IN.eightysix, [['08:58', '09:05'], ['16:58', '17:05'], ['23:58', '00:05']].map(([start, end]) => ({ start, end })), { fastOffsetsDays: [0, 14] });
 const refusals = (...restaurants) => validateRules({ version: 2, pauses: [], restaurants }).errors ?? [];
 const everyMinute = Array.from({ length: 1440 }, (_, m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 
@@ -26,7 +28,7 @@ test('a time and a number of days become the fast window and the days ahead, on 
   assert.deepEqual(board.withRelease(DOORDASH, '10:00', 30),
     { ...DOORDASH, daysAhead: 30, schedule: { ...DOORDASH.schedule, fastWindows: [{ start: '09:58', end: '10:05' }], fastOffsetsDays: [30] } });
   // Whatever was there before: The Eighty Six has three windows and two dates, and Resy reads no such dates.
-  const busy = { ...BUILT_IN.eightysix, linkOnly: false, wants: [{ days: ['fri'], timeFrom: '18:00', timeTo: '21:00' }], about: 'Grill · Chelsea' };
+  const busy = { ...THREE_TIMES, linkOnly: false, wants: [{ days: ['fri'], timeFrom: '18:00', timeTo: '21:00' }], about: 'Grill · Chelsea' };
   assert.deepEqual(board.withRelease(busy, '17:30', 0),
     { ...busy, daysAhead: 0, schedule: { ...busy.schedule, fastWindows: [{ start: '17:28', end: '17:35' }], fastOffsetsDays: [0] } });
   assert.deepEqual(board.withRelease(watched(RESY, [], { fastOffsetsDays: [3] }), '10:00', 30).schedule.fastOffsetsDays, [3]);
@@ -47,23 +49,23 @@ const oneWindow = (start, end, x = RESY) => board.releaseOf(watched(x, [{ start,
 
 test('one window around a time is a release at that time, and the built-in list reads so', () => {
   assert.deepEqual(Object.fromEntries(CATALOG.map(e => [e.id, board.releaseOf(BUILT_IN[e.id])])), {
-    eightysix: null, // three times a day: more than one time and one number can say
+    eightysix: NOT_SET, // it doesn't announce a time, as The Corner Store doesn't
     oresh: { time: '10:00', days: 7 },
     cornerstore: NOT_SET,
-    strakers: { time: '00:00', days: 30 },
-    torrisi: { time: '10:00', days: 31 },
-    '4charles': { time: '09:00', days: 30 },
-    carbone: { time: '10:00', days: 31 },
-    tatiana: { time: '12:00', days: 28 },
-    humm: { time: '12:00', days: 31 },
-    monkeybar: { time: '09:00', days: 21 },
-    bungalow: { time: '11:00', days: 21 },
-    ramenbyra: { time: '09:00', days: 45 },
-    ambassadors: { time: '00:00', days: 45 },
-    fourhorsemen: { time: '07:00', days: 30 },
-    lilia: { time: '10:00', days: 28 },
+    strakers: { time: '00:00', days: 14 },
+    torrisi: { time: '10:00', days: 30 },
+    '4charles': { time: '09:00', days: 20 },
+    carbone: { time: '10:00', days: 30 },
+    tatiana: { time: '12:00', days: 27 },
+    humm: { time: '12:00', days: 21 },
+    monkeybar: { time: '09:00', days: 20 },
+    bungalow: { time: '11:00', days: 20 },
+    ramenbyra: { time: '09:00', days: 31 }, // on the 1st and the 15th, the furthest for the 15th of the next month
+    ambassadors: NOT_SET, // the whole next month at once, on no day it announces
+    fourhorsemen: { time: '07:00', days: 29 },
+    lilia: { time: '10:00', days: 27 },
   });
-  assert.deepEqual([RESY, DOORDASH].map(board.releaseOf), [NOT_SET, NOT_SET]);
+  assert.deepEqual([RESY, DOORDASH, THREE_TIMES].map(board.releaseOf), [NOT_SET, NOT_SET, null]);
 });
 
 test('a window that ends five to ten minutes after the time reads as a release, a longer one than Save writes only at a full five minutes', () => {
@@ -78,7 +80,7 @@ test('a window that ends five to ten minutes after the time reads as a release, 
 });
 
 test('whatever is saved reads back the same, the bot accepts it, and saved once more it changes nothing', () => {
-  for (const x of [RESY, DOORDASH, BUILT_IN.eightysix]) {
+  for (const x of [RESY, DOORDASH, THREE_TIMES]) {
     for (const [i, time] of everyMinute.entries()) {
       const days = i % 46;
       const saved = board.withRelease(x, time, days);
@@ -93,13 +95,13 @@ test('saving what the fields show changes nothing, in the built-in list and wher
   const byHand = watched({ ...DOORDASH, daysAhead: 21 }, [{ start: '09:58', end: '10:05' }], { fastOffsetsDays: [0, 14] });
   assert.deepEqual(board.releaseOf(byHand), { time: '10:00', days: 14 });
   let asked = 0;
-  for (const x of [...Object.values(BUILT_IN), byHand]) {
+  for (const x of [...Object.values(BUILT_IN), THREE_TIMES, byHand]) {
     const release = board.releaseOf(x);
     if (!release?.time) continue;
     asked += 1;
     assert.deepEqual(board.withRelease(x, release.time, release.days), x, x.name);
   }
-  assert.equal(asked, 14);
+  assert.equal(asked, 13);
   // Another number of days leaves the window as it is, which is longer than usual at Or'esh.
   assert.deepEqual(board.withRelease(BUILT_IN.oresh, '10:00', 14).schedule, { ...BUILT_IN.oresh.schedule, fastOffsetsDays: [14] });
   assert.deepEqual(board.withRelease(BUILT_IN.oresh, '11:00', 7).schedule.fastWindows, [{ start: '10:58', end: '11:05' }]);
@@ -111,7 +113,7 @@ test('on DoorDash a window without a date to check is not set, and saving fills 
   assert.deepEqual(half.schedule.fastOffsetsDays, []);
   assert.deepEqual(board.releaseOf(half), NOT_SET);
   assert.deepEqual(board.withRelease(half, '10:00', 14).schedule.fastOffsetsDays, [14]);
-  assert.deepEqual(board.releaseOf(watched(BUILT_IN.eightysix, BUILT_IN.eightysix.schedule.fastWindows, { fastOffsetsDays: [] })), NOT_SET);
+  assert.deepEqual(board.releaseOf(watched(THREE_TIMES, THREE_TIMES.schedule.fastWindows, { fastOffsetsDays: [] })), NOT_SET);
   // Told to look less far ahead than the tables come out, it has two numbers of days, and the two fields can show only one.
   assert.equal(board.releaseOf({ ...BUILT_IN.oresh, daysAhead: 3 }), null);
   // Resy reads every date at once, whatever its list of dates says.
@@ -173,7 +175,7 @@ test('the date in the line is the one that the bot looks for from the release un
 
 test('what the two fields cannot show is said with its own times and number', () => {
   const change = 'You can change that under Watching schedule.';
-  assert.equal(lineOf(BUILT_IN.eightysix), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead. ${change}`);
+  assert.equal(lineOf(THREE_TIMES), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead. ${change}`);
   const by = (days, ...windows) => lineOf({ ...watched(RESY, windows.map(([start, end]) => ({ start, end }))), daysAhead: days });
   assert.equal(by(30, ['08:55', '09:05']), `Lilia puts out new tables between 8:55 AM and 9:05 AM, 30 days ahead. ${change}`);
   assert.equal(by(1, ['09:58', '10:05'], ['16:58', '17:05']), `Lilia puts out new tables at 10:00 AM and 5:00 PM, 1 day ahead. ${change}`);
@@ -186,7 +188,7 @@ test('a bot that looks less far ahead than the tables come out is said to miss t
   assert.equal(says(BUILT_IN.oresh, 3), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only 3 days ahead and doesn't see them. ${place}`);
   assert.equal(says(BUILT_IN.oresh, 1), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only 1 day ahead and doesn't see them. ${place}`);
   assert.equal(says(BUILT_IN.oresh, 0), `Or'esh puts out new tables at 10:00 AM, 7 days ahead, but the bot looks only at today and doesn't see them. ${place}`);
-  assert.equal(says(BUILT_IN.eightysix, 7), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead, but the bot looks only 7 days ahead and doesn't see them. ${place}`);
+  assert.equal(says(THREE_TIMES, 7), `The Eighty Six puts out new tables at 9:00 AM, 5:00 PM and 12:00 AM, 14 days ahead, but the bot looks only 7 days ahead and doesn't see them. ${place}`);
 });
 
 // The bot leaves a date out that an Exclude rule covers for the whole day (src/rules.mjs wantsDay).
