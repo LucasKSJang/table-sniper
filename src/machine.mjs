@@ -1253,7 +1253,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
           event('slot_found', { slot: brief(s), mode: decision.mode });
           notifier.send('slotFound', msg.slotFound(s, link,
             { auto: decision.mode === 'auto', cap: decision.maxChargeUsd, testMode: rules.testMode, holdIsReal: rules.holdIsReal !== false }), button ? toBook(s, link) : { link })
-            .then(ok => { if (ok) markLinked(s); else first.button = false; });
+            .then(ok => { if (ok) markLinked(s); else if (button) first.button = false; }); // this link's own: sayNotYet may have brought one since
         }
         const outcome = await attempt(s, decision, link);
         if (outcome !== 'lost') break; // one hold per tick; a lost race tries the next candidate

@@ -2923,7 +2923,7 @@ test('a try of a rule that the site puts off leaves the person a link with [I bo
     await books.machine.tick();
     assert.deepEqual(kinds(books.sent), ['slotFound', ...site, 'notYet'], reason);
     const last = books.sent.at(-1);
-    assert.equal(last.text, `⚠ The bot could not book it just now: Wed 10/21 7:00 PM · for 4\nBook it yourself: ${last.link}\nThe bot tries again as soon as it can, unless you tell it that you have booked.`);
+    assert.equal(last.text, `⚠ The bot could not book it just now: Wed 10/21 7:00 PM · for 4\nBook it yourself: ${last.link}\nThe bot tries again as soon as it can. Once you've booked it yourself, tell the bot, or it may book a second table.`);
     assert.deepEqual(under(last), ['mine:carbone:2026-10-21:19:00:4']);
     assert.equal(last.noButtons, 'To tell it, turn this restaurant off on the dashboard.');
     const taps = tapping(setupCarbone, { over, adapterPlan: tap => puts(reason, { hold: async () => { await tap(); return { ok: false, reason }; } }) });
@@ -2957,6 +2957,20 @@ test('that link comes once for each first link, and again if it did not arrive',
   }
   assert.deepEqual(told, ['slotFound notYet', 'notYet', '', '', 'slotFound notYet']);
   assert.equal(adapter.calls.filter(c => c[0] === 'hold').length, 5);
+});
+
+// An app tries a few times before it gives a message up, and the next message can get through meanwhile.
+test('a first link that fails after that link has arrived does not bring it again', async () => {
+  let t = NOON.getTime();
+  let giveUp;
+  const first = new Promise(resolve => { giveUp = () => resolve(null); });
+  const { machine, sent } = setupCarbone({ over: { rules: [ruleUpTo(null)] }, clock: () => new Date(t), notify: kind => (kind === 'slotFound' ? first : {}),
+    adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: { ok: false, reason: 'rate_limited' } } });
+  await machine.tick();
+  giveUp();
+  t += 2 * 60_000;
+  await machine.tick();
+  assert.deepEqual(kinds(sent), ['slotFound', 'blocked', 'notYet', 'blocked']);
 });
 
 // On a platform without a hand-off, [❌ Cancel] gives the table back, and the links go on.

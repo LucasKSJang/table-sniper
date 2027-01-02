@@ -372,7 +372,7 @@ test("decideReply and handoffReply keep the chat's words", () => {
     ['confirm', 'unknown', 'That table was already released.'], ['cancel', 'expired', 'That table was already released.'],
   ];
   for (const [d, r, text] of decide) assert.equal(decideReply(d, r), text, `${d} ${r}`);
-  const locked = "Nothing changed, because a booking that the bot made is already recorded for this restaurant. If that one is gone, press 'Forget this booking' on the dashboard first.";
+  const locked = "Nothing changed, because the bot has already recorded a booking of its own for this restaurant. If you don't have that reservation, press 'Forget this booking' on the dashboard first.";
   const still = "A booking is still recorded for this restaurant. To start watching again, tap [Watch again] under the bot's answer, or press 'Forget this booking' on the dashboard.";
   const nothing = 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, tap [I booked it] under the link of that table, or switch the restaurant off on the dashboard.';
   const handoff = [

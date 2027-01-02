@@ -270,7 +270,7 @@ test('a tap that records or ends nothing says so, and why', async () => {
   const booked = only(bookedButtons('carbone', { date: '2027-01-15', time: '19:30', partySize: 2 }));
   assert.equal(await says({ bookedResult: 'over' }, booked), 'That day is over, so nothing was recorded.');
   assert.equal(await says({ bookedResult: 'locked' }, booked),
-    "Nothing changed, because a booking that the bot made is already recorded for this restaurant. If that one is gone, press 'Forget this booking' on the dashboard first.");
+    "Nothing changed, because the bot has already recorded a booking of its own for this restaurant. If you don't have that reservation, press 'Forget this booking' on the dashboard first.");
   assert.equal(await says({ bookedResult: 'unknown' }, booked), 'Nothing was recorded, because this restaurant is no longer on the list.');
   const again = only(watchAgainButtons('carbone', '2027-01-01T17:00:00.123Z'));
   assert.equal(await says({ againResult: 'none' }, again), 'No booking is recorded for this restaurant any more.');

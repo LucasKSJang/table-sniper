@@ -148,7 +148,7 @@ export const msg = {
     `▶ table-sniper started. ${names.length ? `Watching: ${names.join(', ')}` : 'No restaurant is switched on.'}${off ? `\n${msg.offCount(off)}` : ''}`,
   offCount: n => `${plural(n, 'restaurant is', 'restaurants are')} switched off and can be turned on from the dashboard.`,
   // A table that an auto-book rule wanted, and whose try the site has put off. tellBySwitch is for an app without buttons.
-  notYet: (slot, url) => `⚠ The bot could not book it just now: ${fmtSlot(slot)}\nBook it yourself: ${url}\nThe bot tries again as soon as it can, unless you tell it that you have booked.`,
+  notYet: (slot, url) => `⚠ The bot could not book it just now: ${fmtSlot(slot)}\nBook it yourself: ${url}\nThe bot tries again as soon as it can. Once you've booked it yourself, tell the bot, or it may book a second table.`,
   tellBySwitch: () => 'To tell it, turn this restaurant off on the dashboard.',
   refused: (slot, url, label = 'DoorDash') => `🚨 A table opened up, but ${label} refused the bot's hold: ${fmtSlot(slot)}\nTry to book it yourself now: ${url}\nFor the next 30 minutes the bot only sends links when tables open up.`,
   slotAlert: (slot, url) => `🍽 Table open: ${fmtSlot(slot)}\nBook it: ${url}`,
@@ -264,7 +264,7 @@ export function decideReply(decision, result) {
 // The answer to [I booked it] / [I didn't], in the order the checks have always run.
 export function handoffReply(booked, result) {
   if (result === 'locked') {
-    return booked ? "Nothing changed, because a booking that the bot made is already recorded for this restaurant. If that one is gone, press 'Forget this booking' on the dashboard first."
+    return booked ? "Nothing changed, because the bot has already recorded a booking of its own for this restaurant. If you don't have that reservation, press 'Forget this booking' on the dashboard first."
       : "A booking is still recorded for this restaurant. To start watching again, tap [Watch again] under the bot's answer, or press 'Forget this booking' on the dashboard.";
   }
   if (result === 'over') return 'That day is over, so nothing was recorded.';
