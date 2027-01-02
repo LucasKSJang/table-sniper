@@ -147,6 +147,9 @@ export const msg = {
   started: (names = [], off = 0) =>
     `▶ table-sniper started. ${names.length ? `Watching: ${names.join(', ')}` : 'No restaurant is switched on.'}${off ? `\n${msg.offCount(off)}` : ''}`,
   offCount: n => `${plural(n, 'restaurant is', 'restaurants are')} switched off and can be turned on from the dashboard.`,
+  // A table that an auto-book rule wanted, and whose try the site has put off. tellBySwitch is for an app without buttons.
+  notYet: (slot, url) => `⚠ The bot could not book it just now: ${fmtSlot(slot)}\nBook it yourself: ${url}\nThe bot tries again as soon as it can, unless you tell it that you have booked.`,
+  tellBySwitch: () => 'To tell it, turn this restaurant off on the dashboard.',
   refused: (slot, url, label = 'DoorDash') => `🚨 A table opened up, but ${label} refused the bot's hold: ${fmtSlot(slot)}\nTry to book it yourself now: ${url}\nFor the next 30 minutes the bot only sends links when tables open up.`,
   slotAlert: (slot, url) => `🍽 Table open: ${fmtSlot(slot)}\nBook it: ${url}`,
   // A line below an alert whose link the bot made itself.

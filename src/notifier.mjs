@@ -12,7 +12,7 @@
 const MUTE_MS = 30 * 60_000;
 export const ALWAYS_SEND = new Set([
   'approval', 'booked', 'testStop', 'released', 'confirmFailed', 'crashed', 'status', 'refused', 'slotAlert',
-  'uncertain', 'holdError', 'slotFound', 'handoff', 'manualBooked', 'watchAgain', 'captcha', 'alreadyBooked',
+  'uncertain', 'holdError', 'slotFound', 'handoff', 'manualBooked', 'watchAgain', 'notYet', 'captcha', 'alreadyBooked',
 ]);
 
 const reason = err => String(err?.message ?? err);

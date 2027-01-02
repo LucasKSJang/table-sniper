@@ -156,7 +156,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   // latest in a row did so because they could not be read, not because others came first.
   const unreadFor = new Map();
   const dayLinkedAt = new Map(); // date -> when its last day link went out (ms)
-  const linkedAt = new Map(); // table -> { at, button }: when its link last went out ahead of a hold (ms), and whether [I booked it] was under it
+  const linkedAt = new Map(); // table -> { at, button }: when its link last went out ahead of a hold (ms), and whether the person has one with [I booked it]
   const asked = new Map(); // 'date time' -> when the user was last asked about it, or a try ended (ms)
   const handoffs = new Map(); // hold id -> { slot, at, declined? } after [📱 I'll book it]; [I didn't] hides it from status
   let sweep = createSweep(); // which dates a paced platform's slow checks read next (2026-10-22)
@@ -622,6 +622,17 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     return 'failed';
   }
 
+  // The bot tries again by itself once the site lets it. Under a rule the first link has no button, so a person who books through it
+  // meanwhile could not say so, and the rule would book a second table. The link comes once more, with the button, after each first link
+  // that has none or did not arrive.
+  async function sayNotYet(slot, link) {
+    const first = linkedAt.get(slotKey(slot));
+    if (!first || first.button) return;
+    if (!await tellTable('notYet', msg.notYet(slot, link), { ...toBook(slot, link), noButtons: msg.tellBySwitch() })) return;
+    first.button = true;
+    markLinked(slot);
+  }
+
   async function holdAndDecide(slot, decision, link) {
     const foundAt = now().getTime();
     phase = 'holding';
@@ -644,9 +655,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (h.reason === 'no_card') { await tellTable('noCard', msg.noCard(slot, link), toBook(slot, link)); return 'stop'; }
       // 'wait': the session or the site is the problem, not the slot, so the slot is tried again as
       // soon as the bot can.
-      if (h.reason === 'rate_limited') { await blocked(now(), { status: 'rate_limited', httpStatus: 429, retryAfterSec: h.retryAfterSec }); return 'wait'; }
-      if (h.reason === 'logged_out') { await loggedOut(now(), 'hold'); return 'wait'; }
-      if (h.reason === 'challenge') { await challenge(now()); return 'wait'; }
+      if (h.reason === 'rate_limited') { await blocked(now(), { status: 'rate_limited', httpStatus: 429, retryAfterSec: h.retryAfterSec }); await sayNotYet(slot, link); return 'wait'; }
+      if (h.reason === 'logged_out') { await loggedOut(now(), 'hold'); await sayNotYet(slot, link); return 'wait'; }
+      if (h.reason === 'challenge') { await challenge(now()); await sayNotYet(slot, link); return 'wait'; }
       if (h.reason === 'ui_changed') {
         const shot = await safeShot('ui-changed');
         await tellTable('uiChanged', msg.uiChanged(slot, link), { photo: shot, ...toBook(slot, link) });
@@ -1176,9 +1187,10 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // same table every couple of seconds: once per 10 minutes.
     const firstSighting = (s, button) => {
       const last = linkedAt.get(slotKey(s));
-      if (last && t.getTime() - last.at < LIMITS.linkRealertMs) return false;
-      linkedAt.set(slotKey(s), { at: t.getTime(), button });
-      return true;
+      if (last && t.getTime() - last.at < LIMITS.linkRealertMs) return null;
+      const first = { at: t.getTime(), button };
+      linkedAt.set(slotKey(s), first);
+      return first;
     };
     // A table read before the check ended in a 429, a block, a challenge or a lost login is not
     // dropped: its link goes out before the bot backs off.
@@ -1223,13 +1235,14 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
         // While the bot books by itself, a tap on [I booked it] by mistake would cost the table. Whatever goes wrong then brings the link
         // again, with the button.
         const button = decision.mode !== 'auto' || rules.testMode;
-        if (firstSighting(s, button)) {
+        const first = firstSighting(s, button);
+        if (first) {
           // The link goes out now, beside the hold: the person has it at once, and can book the
           // table in their own browser if the bot cannot. The hold does not wait for the chat app.
           event('slot_found', { slot: brief(s), mode: decision.mode });
           notifier.send('slotFound', msg.slotFound(s, link,
             { auto: decision.mode === 'auto', cap: decision.maxChargeUsd, testMode: rules.testMode, holdIsReal: rules.holdIsReal !== false }), button ? toBook(s, link) : { link })
-            .then(ok => { if (ok) markLinked(s); });
+            .then(ok => { if (ok) markLinked(s); else first.button = false; });
         }
         const outcome = await attempt(s, decision, link);
         if (outcome !== 'lost') break; // one hold per tick; a lost race tries the next candidate

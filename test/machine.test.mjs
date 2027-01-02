@@ -2900,6 +2900,55 @@ test('the link ahead of a hold has [I booked it] unless a rule books the table, 
   assert.deepEqual([testing.sent[0].kind, under(testing.sent[0])], ['slotFound', [table]]); // it says to use the link
 });
 
+// The site can put a try off: too many questions, a login that is out, a puzzle. The bot then tries again by itself. Whoever books through
+// the link meanwhile has to be able to say so, or the rule books a second table.
+test('a try of a rule that the site puts off leaves the person a link with [I booked it]', async () => {
+  const puts = (reason, more = {}) => ({ listSlots: found([cslot('2026-10-21', '19:00')]), hold: { ok: false, reason }, ...more });
+  const over = { rules: [ruleUpTo(null)] };
+  for (const [reason, site] of [['rate_limited', ['blocked']], ['logged_out', []], ['challenge', ['challenge']]]) {
+    const asks = setupCarbone({ adapterPlan: puts(reason) });
+    await asks.machine.tick();
+    assert.deepEqual(kinds(asks.sent), ['slotFound', ...site], reason); // its first link has the button
+    const books = setupCarbone({ over, adapterPlan: puts(reason) });
+    await books.machine.tick();
+    assert.deepEqual(kinds(books.sent), ['slotFound', ...site, 'notYet'], reason);
+    const last = books.sent.at(-1);
+    assert.equal(last.text, `⚠ The bot could not book it just now: Wed 10/21 7:00 PM · for 4\nBook it yourself: ${last.link}\nThe bot tries again as soon as it can, unless you tell it that you have booked.`);
+    assert.deepEqual(under(last), ['mine:carbone:2026-10-21:19:00:4']);
+    assert.equal(last.noButtons, 'To tell it, turn this restaurant off on the dashboard.');
+    const taps = tapping(setupCarbone, { over, adapterPlan: tap => puts(reason, { hold: async () => { await tap(); return { ok: false, reason }; } }) });
+    await taps.machine.tick();
+    assert.deepEqual(kinds(taps.sent), ['slotFound', 'manualBooked', ...site], reason); // what the site said still counts
+  }
+  // A first link that did not arrive has no button either. The second one counts as given, also where the next check ends early.
+  let t = NOON.getTime();
+  const open = found([cslot('2026-10-21', '19:00')]);
+  const lost = setupCarbone({ clock: () => new Date(t), notify: kind => (kind === 'slotFound' ? null : {}),
+    adapterPlan: puts('rate_limited', { listSlots: [open, { ...open, status: 'rate_limited', httpStatus: 429 }] }) });
+  await lost.machine.tick();
+  t += 2 * 60_000;
+  await lost.machine.tick();
+  assert.deepEqual([kinds(lost.sent), lost.adapter.calls.filter(c => c[0] === 'listSlots').length], [['slotFound', 'blocked', 'notYet'], 2]);
+});
+
+// The bot tries for a table every few minutes while the site puts it off.
+test('that link comes once for each first link, and again if it did not arrive', async () => {
+  let t = NOON.getTime();
+  let online = false;
+  const { machine, sent, adapter } = setupCarbone({ over: { rules: [ruleUpTo(null)] }, clock: () => new Date(t), notify: kind => (kind === 'notYet' && !online ? null : {}),
+    adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: { ok: false, reason: 'rate_limited' } } });
+  const told = [];
+  for (const minutes of [0, 2, 2, 2, 5]) {
+    t += minutes * 60_000;
+    sent.length = 0;
+    await machine.tick();
+    told.push(kinds(sent).filter(k => k !== 'blocked').join(' '));
+    online = true;
+  }
+  assert.deepEqual(told, ['slotFound notYet', 'notYet', '', '', 'slotFound notYet']);
+  assert.equal(adapter.calls.filter(c => c[0] === 'hold').length, 5);
+});
+
 // On a platform without a hand-off, [❌ Cancel] gives the table back, and the links go on.
 test('the question sends a person who has booked already to the button under the link, if there is one', async () => {
   const [there, here] = ['tap [I booked it] under that link instead.', "tap [📱 I'll book it] and then [I booked it]."];
@@ -2915,6 +2964,7 @@ test('the question sends a person who has booked already to the button under the
   };
   assert.equal(await last({}), there);
   assert.equal(await last({ hasButtons: false }), here); // Slack or ntfy: these buttons are on the dashboard
+  assert.equal(await last({ notify: kind => (kind === 'slotFound' ? null : {}) }), here); // the link did not arrive
   assert.equal(await last({ over: { rules: [ruleUpTo(50)] } }), here); // the price is over the limit of the rule
   assert.equal(await last({ over: { testMode: true, rules: [ruleUpTo(50)] } }), there);
   // Found while a rule applied, lost, and seen again within minutes: no new link goes out, and the one in the chat has no button.
