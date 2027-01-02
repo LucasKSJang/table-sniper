@@ -214,7 +214,7 @@ test('a newly open date is read before dates whose reading has only expired', as
 });
 
 // Resy may stop showing times on a network that asks for them very often, and most questions were about days that stayed open with the same
-// times (2026-12-26). So a day waits a tenth of the time its times have stood still, one minute at least and ten at most (2027-01-01).
+// times (2026-12-26). So the longer the times of a day stand still, the longer it waits, one minute at least and ten at most (2027-01-01).
 const OPEN_DAY = '2026-10-17';
 const START = Date.parse('2026-10-14T13:00:00Z');
 const MIN = 60_000;
@@ -268,20 +268,82 @@ test('in a fast window a day is read every minute, however long its times have s
   assert.equal(finds(p).length, 5);
 });
 
-// A restaurant with many open days, or several restaurants, would still ask very often. So the days that are read again take turns, 60 an
-// hour for all Resy restaurants together, and turns that nobody took are kept for an hour (2027-01-01).
-const takeAll = (turns, t) => {
+// A restaurant with many open days, or several restaurants, would still ask very often. So all Resy restaurants together share 60 re-reads
+// an hour, and those that nobody used are kept for an hour (2027-01-01).
+const takeAll = (rereads, t) => {
   let n = 0;
-  while (turns.take(t)) n += 1;
+  while (n < 1000 && rereads.take(t)) n += 1;
   return n;
 };
-test('there are 60 turns an hour to read a day again; an hour\'s worth is kept, and a clock set back takes none away', () => {
-  const turns = createRereads();
-  assert.equal(takeAll(turns, START), 60);
-  assert.equal(takeAll(turns, START + 10 * MIN), 10);
-  assert.equal(takeAll(turns, START + 600 * MIN), 60);
-  assert.equal(takeAll(turns, START + 540 * MIN), 0);
-  assert.equal(takeAll(turns, START + 550 * MIN), 10);
+test('there are 60 re-reads an hour: an hour\'s worth is kept, a part of one is none yet, and a clock set back takes none away', () => {
+  const rereads = createRereads();
+  assert.equal(takeAll(rereads, START), 60);
+  assert.equal(takeAll(rereads, START + MIN / 2), 0);
+  assert.equal(takeAll(rereads, START + 10 * MIN), 10);
+  assert.equal(takeAll(rereads, START + 600 * MIN), 60);
+  assert.equal(takeAll(rereads, START + 540 * MIN), 0);
+  assert.equal(takeAll(rereads, START + 550 * MIN), 10);
+});
+
+test('no day waits longer while 20 re-reads or more are left; with 10 left each waits four times as long, and with 5 left 16 times', () => {
+  const rereads = createRereads();
+  const longer = [rereads.longer(START)]; // by how many were used
+  for (let used = 1; used <= 55; used++) {
+    rereads.take(START);
+    longer.push(rereads.longer(START));
+  }
+  assert.deepEqual(longer.slice(0, 41), Array(41).fill(1));
+  assert.ok(longer[41] > 1);
+  assert.deepEqual([longer[50], longer[55]], [4, 16]);
+});
+
+test('when re-reads are short, every day waits that many times longer, also one whose times have just changed', async () => {
+  for (const [quiet, waits] of [[0, [1, 4, 16]], [30, [4, 14, 54]], [120, [10, 40, 160]]]) { // how long its times had stood still, in minutes
+    const waited = [];
+    for (const times of [1, 4, 16]) {
+      let t = START;
+      let longer = 1;
+      const p = pages({ calendar: cal([OPEN_DAY, 'available']) });
+      const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t, rereads: { longer: () => longer, take: () => true } });
+      const reads = async () => {
+        const before = finds(p).length;
+        await a.listSlots({ dates: [OPEN_DAY], partySize: 2 });
+        return finds(p).length > before;
+      };
+      await reads();
+      t += quiet * MIN;
+      if (quiet) assert.equal(await reads(), true);
+      longer = times;
+      let minutes = 0;
+      do {
+        minutes += 1;
+        t += MIN;
+      } while (!await reads() && minutes < 300);
+      waited.push(minutes);
+    }
+    assert.deepEqual(waited, waits, `${quiet} minutes`);
+  }
+});
+
+test('each find for a day read before uses up a re-read, also when Resy shows no times or does not answer; the others use none', async () => {
+  let t = START;
+  let used = 0;
+  let findStatus = 200;
+  const p = pages({ calendar: cal([OPEN_DAY, 'available']), find: () => findOf(), findStatus: () => findStatus });
+  const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t,
+    rereads: { longer: () => 1, take: () => { used += 1; return true; } } });
+  const check = async (fastMs = 0) => {
+    const before = [finds(p).length, used];
+    await a.listSlots({ dates: [OPEN_DAY], partySize: 2, fastUntil: fastMs && t + fastMs });
+    t += MIN;
+    return [finds(p).length - before[0], used - before[1]];
+  };
+  assert.deepEqual(await check(), [1, 0]); // the first reading
+  assert.deepEqual(await check(), [1, 1]);
+  assert.deepEqual(await check(5 * MIN), [1, 0]); // a fast window
+  findStatus = 500;
+  for (let i = 0; i < 3; i++) assert.deepEqual(await check(), [1, 1]);
+  assert.deepEqual(await check(), [0, 0]); // the finds are paused now
 });
 
 // Times that are new at every look, so that each day wants to be read at every check.
@@ -297,7 +359,7 @@ const watching = ({ rereads, days, every = 1, sizes = [2], find = dinnerAt, now 
   return { p, every, check: async () => { for (const partySize of sizes) await adapter.listSlots({ dates: days, partySize }); } };
 };
 
-test('the restaurants that share the turns read their days again 60 times an hour together', async () => {
+test('the restaurants that share the re-reads read their days again 60 times an hour together', async () => {
   let t = START;
   const rereads = createRereads();
   const two = ['2026-10-14', '2026-10-21'].map(first => watching({ rereads, days: daysFrom(first, 3), find: restless, now: () => t }));
@@ -306,7 +368,7 @@ test('the restaurants that share the turns read their days again 60 times an hou
   assert.ok(again >= 300 && again <= 360, `${again} in five hours`); // 60 were there at the start, and 300 came
 });
 
-test('a day that was never read does not wait for a turn, and neither does one in a fast window', async () => {
+test('with no re-read left, a day that was never read is still asked for, and so is every day in a fast window', async () => {
   let t = START;
   const rereads = createRereads();
   const three = daysFrom('2026-10-15', 3);
@@ -321,15 +383,15 @@ test('a day that was never read does not wait for a turn, and neither does one i
   await check();
   t += MIN;
   takeAll(rereads, t);
-  assert.deepEqual(await check(), [[], three, [], []]); // no turn: the last readings stand
+  assert.deepEqual(await check(), [[], three, [], []]); // the last readings stand
   open = [...three, '2026-11-13'];
   assert.deepEqual(await check(), [['2026-11-13'], open, [], []]);
   assert.deepEqual(await check({ fastUntil: t + MIN }), [three, open, [], []]);
 });
 
-// Were a turn to go to whoever asks first, the second party size of a restaurant would hardly ever get one, and neither would a restaurant
-// that is checked every ten minutes beside one that is checked every minute. So when turns run short, every day waits longer.
-test('when turns are short, each party size and each restaurant still gets its share', async () => {
+// Were they to go to whoever asks first, the second party size of a restaurant would hardly ever get a re-read, and neither would a
+// restaurant that is checked every ten minutes beside one that is checked every minute. So when they run short, every day waits longer.
+test('when re-reads are short, the days of each party size and each restaurant are still read again', async () => {
   let t = START;
   const rereads = createRereads();
   const often = watching({ rereads, days: daysFrom('2026-10-14', 10), sizes: [2, 4], now: () => t });
@@ -1186,6 +1248,21 @@ test('a slot that is gone has its date read again at the next check', async () =
   assert.deepEqual(finds(watch), ['2026-10-21', '2026-10-21']);
 });
 
+// Resy can also say so only once the time was clicked. Until the day is read again, each check would take the table for one that is still
+// there. Any other failure says nothing about the table.
+test('a day is read again at the next check also when its table turns out to be gone at the click on its time', async () => {
+  for (const [status, reads] of [[404, 2], [409, 2], [410, 2], [412, 2], [403, 1], [500, 1]]) {
+    let t = Date.parse('2026-10-17T15:00:00Z');
+    const watch = pages({ calendar: cal(['2026-10-21', 'available']) });
+    const a = createResyAdapter({ page: bookingPage({ details: { status, body: {} } }), watchPage: watch.watchPage, getTarget: target, now: () => t });
+    await a.listSlots({ dates: ['2026-10-21'], partySize: 2 });
+    assert.equal((await a.hold(SLOT)).reason === 'gone', reads === 2);
+    t += 5_000;
+    await a.listSlots({ dates: ['2026-10-21'], partySize: 2 });
+    assert.equal(finds(watch).length, reads, `after HTTP ${status}`);
+  }
+});
+
 test('a table after midnight is held on the evening it stands under, and that evening is read again once it is gone', async () => {
   const late = { ...SLOT, date: '2026-10-22', time: '00:15', day: '2026-10-21' };
   const { p, a } = booker({ buttons: ['7:30 PM Dining Room', '12:15 AM Dining Room'] }); // the window it opens is for 10/21
@@ -1203,6 +1280,44 @@ test('a table after midnight is held on the evening it stands under, and that ev
   t += 5_000;
   await gone.listSlots({ dates: ['2026-10-21'], partySize: 2 });
   assert.deepEqual(finds(watch), ['2026-10-21', '2026-10-21']);
+});
+
+// The adapter together with the machine, where the bot may hold tables. A table the person turned down is asked about again after half an
+// hour, as soon as a check reads its day: the reading that shows it can be some minutes old (rereadAfter).
+test('a table turned down before is asked about again only when its day is read and it is still there', async () => {
+  const lilia = newRestaurant({ platform: 'resy', name: 'Lilia', resy: { venueId: 418, slug: 'lilia', location: 'new-york-ny' } }, new Set());
+  const store = createStore(seededDir('ts-again-', { version: 2, pauses: [], restaurants: [{ ...lilia, enabled: true, testMode: false, linkOnly: false,
+    wants: [{ days: ['wed'], timeFrom: '19:00', timeTo: '20:00' }], schedule: { ...lilia.schedule, fastWindows: [] } }] })).forRestaurant('lilia');
+  const start = Date.parse('2026-10-14T13:00:00Z'); // 09:00 in New York
+  let t = start;
+  const buttons = ['7:30 PM Dining Room', '9:45 PM Dining Room']; // the later one is not wanted, and keeps the day open
+  const watch = pages({ calendar: cal(['2026-10-21', 'available']), find: d => findOf(...buttons.map(b => `${d} ${b.startsWith('7') ? '19:30' : '21:45'}:00`)) });
+  const page = bookingPage({ buttons, details: { status: 201, body: { ...DETAILS, book_token: { value: 'never-logged', date_expires: '2026-10-21T00:00:00Z' } } } });
+  const adapter = createResyAdapter({ page, watchPage: watch.watchPage, getTarget: () => store.readRules().target, now: () => t });
+  const sent = [];
+  const send = async kind => {
+    sent.push(kind);
+    if (kind === 'approval') setImmediate(() => machine.decide(machine.status().awaiting.holdId, 'cancel'));
+    return {};
+  };
+  const machine = createMachine({ adapter, store, notifier: { send }, now: () => new Date(t), rand: () => 0.5 });
+  // What the check at a minute reads, which times' pages it opens to hold a table, and what it tells.
+  const at = async minute => {
+    t = start + minute * 60_000;
+    const before = [finds(watch).length, page.calls.filter(c => c[0] === 'goto').length, sent.length];
+    await machine.tick();
+    return { read: finds(watch).length - before[0], tried: page.calls.filter(c => c[0] === 'goto').length - before[1], told: sent.slice(before[2]) };
+  };
+  const asked = ['slotFound', 'approval', 'released'];
+  assert.deepEqual(await at(0), { read: 1, tried: 1, told: asked });
+  assert.deepEqual(await at(100), { read: 1, tried: 1, told: asked });
+  assert.deepEqual(await at(125), { read: 1, tried: 0, told: [] });
+  assert.deepEqual(await at(131), { read: 0, tried: 0, told: [] }); // half an hour is over, and the day is not due yet
+  assert.deepEqual(await at(135), { read: 1, tried: 1, told: asked });
+  assert.deepEqual(await at(160), { read: 1, tried: 0, told: [] });
+  buttons.shift(); // it leaves right after that reading
+  assert.deepEqual(await at(166), { read: 0, tried: 0, told: [] });
+  assert.deepEqual(await at(170), { read: 1, tried: 0, told: [] });
 });
 
 // [✅ Bot books it] must book the slot the approval showed, not another one.

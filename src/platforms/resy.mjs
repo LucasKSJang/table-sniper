@@ -180,12 +180,13 @@ export const MAX_TIME_READS = 3; // finds per check; the other open days keep th
 // Until a date's times are read again, its last reading stands, so a date that stays open (lunch only, say) never becomes a
 // "times unknown" link once it has been read. A find that is refused or answers without times leaves it
 // standing too (2026-12-09); the calendar closing the date drops it.
-// A date waits a tenth of the time its times have stood still (quietMs), one minute at least and ten at most: every minute until ten
-// minutes after a change, every ten minutes once an hour and forty minutes have brought none. Resy may stop showing times on a network
-// that asks for them very often, and a date that was open all day used to be asked for at every check (2027-01-01).
+// How long a date waits after a reading: a ninth of the time that its times had stood still by then (quietMs), one minute at least and ten
+// at most. So it is read every minute until ten minutes after a change, and every ten minutes once an hour and forty minutes have brought
+// none. Resy may stop showing times on a network that asks for them very often, and a date that was open all day used to be asked for at
+// every check (2027-01-01).
 const REREAD_MIN_MS = 60_000;
 const REREAD_MAX_MS = 10 * 60_000;
-const rereadAfter = quietMs => Math.min(REREAD_MAX_MS, Math.max(REREAD_MIN_MS, quietMs / 10));
+const rereadAfter = quietMs => Math.min(REREAD_MAX_MS, Math.max(REREAD_MIN_MS, quietMs / 9));
 // What an answer said, to see whether it changed: each time with its seating, '' for none. A new booking token is no new table.
 const timesIn = slots => (slots ?? []).map(s => `${s.date} ${s.time} ${s.seatingType}`).sort().join('|');
 // Resy does not answer every find. After this many in a row without an answer no find is sent for FIND_PAUSE_MS
@@ -196,8 +197,8 @@ const FIND_PAUSE_MS = 10 * 60_000;
 // days (2026-12-27).
 export const RESY_SILENCE = { finds: 0 };
 
-// The turns to read a date again in slow watching, for all Resy restaurants together: 60 an hour. Turns that nobody took are kept, an hour's
-// worth at most (2027-01-01).
+// Re-reads: how often slow watching may ask for the times of dates it has read before, all Resy restaurants together. There are 60 an hour,
+// and those that nobody used are kept, an hour's worth at most (2027-01-01).
 // When they run short, every date waits longer (longer: how many times as long), four times with 10 left and 16 times with 5. Were they to go
 // to whoever asks first, the second party size of a restaurant would get hardly any, and so would a restaurant checked every ten minutes
 // beside one checked every minute.
@@ -207,7 +208,7 @@ export function createRereads() {
   let left = REREADS_PER_HOUR;
   let at = -Infinity;
   const refill = t => {
-    // A clock that was set back takes no turns away.
+    // A clock that was set back takes none away.
     left = Math.min(REREADS_PER_HOUR, left + Math.max(0, t - at) * REREADS_PER_HOUR / 3_600_000);
     at = t;
   };
@@ -236,6 +237,8 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
   const cfg = () => getTarget();
   // `${partySize}:${date}` -> { at, slots: Slot[] | null (answered, but never with times), times: what the last answer said, since when it says that }
   const timesRead = new Map();
+  // A table that was gone when the bot wanted to hold it: the reading that showed it is out of date, so the next check reads its day afresh.
+  const readAfresh = slot => timesRead.delete(`${slot.partySize}:${listedOn(slot)}`);
   let refusals = 0; // finds in a row that Resy did not answer, all party sizes together; a pause starts the count again
   let pausedUntil = 0; // no find before this (ms), except in a fast window
 
@@ -330,7 +333,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
       const longer = rereads.longer(t);
       const due = d => {
         const c = timesRead.get(key(d));
-        return !c || t - c.at >= (fast ? REREAD_MIN_MS : rereadAfter(t - c.since) * longer);
+        return !c || t - c.at >= (fast ? REREAD_MIN_MS : rereadAfter(c.at - c.since) * longer);
       };
       // Dates never read (a new release, a fresh cancellation) go first, then the oldest readings.
       const age = d => timesRead.get(key(d))?.at ?? -Infinity;
@@ -344,7 +347,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
           silent = true;
           break;
         }
-        // The dates never read come first and take no turn, so once the turns are used up, nothing is left to read.
+        // The dates never read come first and use no re-read, so once those are used up, nothing is left to ask for.
         if (!fast && timesRead.has(key(date)) && !rereads.take(t)) break;
         tried.add(date);
         // A page that never answered (a closed tab, a stuck renderer) says nothing about Resy: it neither counts as
@@ -418,8 +421,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
         const photo = await photoWithin(page, SESSION_SETTLE_MS - TIME_BUTTON_MS).catch(() => false);
         if (!photo && await showsLogin(page)) return { ok: false, reason: 'logged_out' };
         if (RESY_BLOCK.test(await page.content().catch(() => ''))) return { ok: false, reason: 'challenge' };
-        // The reading that showed this slot is stale; read the date again next check.
-        timesRead.delete(`${slot.partySize}:${listedOn(slot)}`);
+        readAfresh(slot);
         return { ok: false, reason: 'gone' };
       }
       // Armed only now, so the 25 s are not spent on the page load.
@@ -442,6 +444,7 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
       if (status < 200 || status >= 300) {
         const fail = { ok: false, reason: detailsFailure(status, await r.text().catch(() => '')), detail: `HTTP ${status}` };
         if (status === 429) fail.retryAfterSec = parseRetryAfter(r.headers()['retry-after']);
+        if (fail.reason === 'gone') readAfresh(slot);
         await closeWindow();
         return fail;
       }

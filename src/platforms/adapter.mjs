@@ -2,8 +2,9 @@
  * The contract every platform adapter implements. Each platform is a file in this folder with the same methods, and
  * another one would be another file.
  *
- * @typedef {{ date: string, time: string, partySize: number, storeId: string, seatingId: string, url: string, viaButton?: true }} Slot
+ * @typedef {{ date: string, time: string, partySize: number, storeId: string, seatingId: string, url: string, viaButton?: true, day?: string }} Slot
  *   viaButton: the site gave no link for this table, only a button, and the url is the bot's own. Such a table is not held.
+ *   day: the date whose list shows this table, where that is another one (Resy lists a table after midnight under the evening before).
  * @typedef {{ id: string, expiresAt: Date|null, slot: Slot, raw?: object }} Hold
  * @typedef {{ chargeNowUsd: number|null, requireCard: boolean, seating: string, policyText: string, dashpassExclusive: boolean }} Checkout
  *   chargeNowUsd: null when the price could not be read (money.mjs); priceSeen then says what was there, for the log.
@@ -23,7 +24,8 @@
  * @property {() => Promise<{found: boolean, label: string|null, enabled: boolean}>} findConfirm  locate the final button, never click
  *
  * listSlots may also answer fresh: string[], the dates it read now (Resy answers the others from their last
- * reading); without it, every asked date counts as read now. A linked table goes missing only in those.
+ * reading); without it, every asked date counts as read now. Only those dates tell that a linked table is gone, or that a table the
+ * person knows of is still there to be held.
  * openDays: string[], the dates that are open but whose times it could not read, which the machine tells the person after a
  * few checks. unanswered: string[], those of them that the site gave no answer about while it gives none about any date, which the
  * machine tells at once. waiting: string[], those that are open and have yet to be read, which nobody hears of until then, unless

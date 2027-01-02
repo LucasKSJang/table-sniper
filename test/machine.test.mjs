@@ -2544,6 +2544,67 @@ test('a slot asked about is not asked again for 30 minutes, whatever the answer'
   assert.deepEqual(counts, [1, 1, 2]);
 });
 
+// Resy answers from a day's last reading until the day is due again, and by then a table that the person knows of may have left: they would
+// hear that it is open, and a moment later that it is gone. So slow watching waits for a check that reads its day. Tried at once are a table
+// nobody has heard of, one whose last try was put off, and every table in a fast window, where a reading is a minute old at most.
+test('slow watching tries a table the person knows of again only at a check that reads its day', async () => {
+  const day = '2026-10-21';
+  const opens = at => ({ ok: true, hold: { id: 'h1', expiresAt: new Date(at + 290_000), slot: null } });
+  const beforeWindow = Date.parse('2026-10-12T15:19:00Z'); // 11:19 ET, 31 minutes before Carbone's second window opens
+  const seven = cslot(day, '19:00'), nine = cslot(day, '21:00');
+  const afterMidnight = cslot('2026-10-22', '00:15'), listedOnTheEvening = { ...afterMidnight, day }; // the evening's page is the one that shows it
+  for (const [what, tried, { start = ONE_PM, tables = [seven], first = opens(start), fresh = [], linkOnly = false, notify }] of [
+    ['its day was not read again', [], {}],
+    ['its day was read again', ['19:00'], { fresh: [day] }],
+    ['another day was read', [], { fresh: ['2026-10-22'] }],
+    ['it is after midnight on the list of the evening, which was read again', ['00:15'], { tables: [listedOnTheEvening], fresh: [day] }],
+    ['it is after midnight on the list of the evening, and only the next day was read', [], { tables: [listedOnTheEvening], fresh: ['2026-10-22'] }],
+    ['it is after midnight on the list of its own date, which was read again', ['00:15'], { tables: [afterMidnight], fresh: ['2026-10-22'] }],
+    ['only the question came, and its day was not read again', [], { notify: kind => (kind === 'slotFound' ? null : {}) }],
+    ['only its link came, and its day was not read again', [], { linkOnly: true }],
+    ['only its link came, and its day was read again', ['19:00'], { linkOnly: true, fresh: [day] }],
+    ['the login was out at the last try', ['19:00'], { first: { ok: false, reason: 'logged_out' } }],
+    ['the site refused to answer at the last try', ['19:00'], { first: { ok: false, reason: 'rate_limited' } }],
+    ['a fast window is open', ['19:00'], { start: beforeWindow }],
+    ['another table was asked about, and nobody has heard of this one', ['21:00'], { tables: [seven, nine] }],
+  ]) {
+    const c = ticking(start);
+    const answer = read => ({ ...found(tables), fresh: read });
+    const { machine, sent, store, adapter } = setupCarbone({ over: { wants: [] }, clock: c.clock, notify,
+      adapterPlan: { listSlots: [answer([day]), answer(fresh)], hold: linkOnly ? { ok: false, reason: 'gone' } : [first, { ok: false, reason: 'gone' }], checkSession: 'ok' } });
+    if (linkOnly) store.writeState({ holdCooldownUntil: new Date(start + 30 * 60_000).toISOString() });
+    const check = machine.tick();
+    if (!linkOnly && first.ok) {
+      await until(() => kinds(sent).includes('approval'));
+      machine.decide('h1', 'cancel');
+    }
+    await check;
+    const holds = () => adapter.calls.filter(x => x[0] === 'hold').map(x => x[1].time);
+    const [before, soFar] = [holds().length, sent.length];
+    assert.equal(before, linkOnly ? 0 : 1, what);
+    c.step(31 * 60_000);
+    await machine.tick();
+    assert.deepEqual(holds().slice(before), tried, what);
+    assert.deepEqual(kinds(sent).slice(soFar), tried.length ? ['slotFound', 'lost'] : [], what);
+  }
+});
+
+// DoorDash reads every date it is asked about, so nothing it shows is from an earlier reading. That goes for a table after midnight too: it
+// stands on the list of the evening, under a date that this check did not ask about.
+test('a DoorDash table after midnight is tried at the next check that shows it, also when its link came before', async () => {
+  const c = ticking(NOON.getTime());
+  const minute = () => (c.clock() - NOON) / 60_000;
+  const { machine, sent } = setup({ rules: testModeOff, clock: c.clock, state: { holdCooldownUntil: new Date(NOON.getTime() + 30 * 60_000).toISOString() },
+    adapterPlan: { listSlots: ({ dates }) => found(dates.join() === '2026-10-12,2026-10-13' ? [slot('2026-10-14', '00:15')] : []), hold: { ok: false, reason: 'gone' } } });
+  const told = [];
+  for (; minute() < 36; c.step(2 * 60_000)) {
+    const before = sent.length;
+    await machine.tick();
+    if (sent.length > before) told.push([minute(), ...kinds(sent).slice(before)]);
+  }
+  assert.deepEqual(told, [[0, 'slotAlert'], [34, 'slotFound', 'lost']]); // for half an hour the bot only sent links
+});
+
 // No saved card on Resy means the link, and a reminder at most every 30 minutes.
 test('a Resy account without a card gets the link and a card reminder', async () => {
   const { machine, sent, store } = setupCarbone({ adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: { ok: false, reason: 'no_card' } } });
@@ -3620,7 +3681,7 @@ test('a table missing for a few seconds is not linked again', async () => {
   assert.equal(linksFor(sent, '19:00'), 1);
 });
 
-// Resy reads a day's times at most once a minute and between readings answers from the last one: only a
+// Between two readings of a day's times Resy answers from the last one, for up to ten minutes and longer: only a
 // fresh reading can miss a table.
 test('a reading reused from the cache does not count as the table missing again', async () => {
   const c = ticking();

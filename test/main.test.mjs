@@ -736,8 +736,10 @@ test('what Resy leaves unanswered at one restaurant counts for the others too', 
   assert.deepEqual([await unanswered(first), await unanswered(first), await unanswered(second)], [[], [], ['2026-10-17']]);
 });
 
-test('all Resy restaurants of the bot share the turns to read a day again', async t => {
+test('all Resy restaurants of the bot share the re-reads of an hour', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-14T13:00:00Z') });
+  RESY_REREADS.longer(Date.now());
+  t.mock.timers.tick(3_600_000); // those that another test used are back
   let finds = 0;
   const page = { on: () => {}, url: () => 'https://resy.com/cities/new-york-ny/venues/carbone',
     evaluate: async (_fn, arg) => {
@@ -756,7 +758,7 @@ test('all Resy restaurants of the bot share the turns to read a day again', asyn
   t.mock.timers.tick(61_000);
   assert.equal(await check(), 2);
   t.mock.timers.tick(61_000);
-  while (RESY_REREADS.take(Date.now())); // as if other restaurants had used up the hour's turns
+  for (let i = 0; i < 60; i++) RESY_REREADS.take(Date.now()); // as if other restaurants had used them up
   assert.equal(await check(), 0);
 });
 

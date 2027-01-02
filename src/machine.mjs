@@ -899,7 +899,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       }
     }
     const out = { status: 'ok', httpStatus: 200, slots: [], openDays: [], unanswered: [], waiting: [], ms: 0, horizon: null, retryAfterSec: null, unread: [], counted: null,
-      fresh: [], answered: [], unasked: [] };
+      fresh: [], earlier: new Set(), answered: [], unasked: [] };
     for (const [i, r] of answers.entries()) {
       const partySize = sizes[i];
       if (r.status === 'ok') out.answered.push(partySize);
@@ -913,6 +913,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       for (const date of r.unasked ?? []) out.unasked.push({ date, partySize });
       // The dates read afresh; an adapter that reads every date at every call need not say.
       for (const date of r.fresh ?? dates) out.fresh.push({ date, partySize });
+      // The tables it knows only from an earlier reading.
+      if (r.fresh) for (const s of r.slots ?? []) if (!r.fresh.includes(s.day ?? s.date)) out.earlier.add(s);
       if (r.horizon) out.horizon = r.horizon;
       if (r.status !== 'ok' && WORSE.indexOf(r.status) >= WORSE.indexOf(out.status)) {
         Object.assign(out, { status: r.status, httpStatus: r.httpStatus, retryAfterSec: r.retryAfterSec ?? null, watchTab: r.watchTab === true });
@@ -1233,9 +1235,14 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const at = asked.get(slotKey(s));
       return at !== undefined && t.getTime() - at < LIMITS.askAgainMs;
     };
+    // In slow watching a table that the person was asked about, or whose link came while the bot only sent links, is tried only at a
+    // check that reads its day. In between, Resy answers from the day's last reading, and the table may have left since. A try that was
+    // put off is made again at once: that table's link went out ahead of the hold (linkedAt), and nobody was asked about it.
+    const knownOf = key => asked.has(key) || (announced.has(key) && !linkedAt.has(key));
+    const mayHaveLeft = s => plan.mode !== 'fast' && res.earlier.has(s) && knownOf(slotKey(s));
     await sendRest(byLink(res.slots));
     if (!linkOnly) {
-      for (const s of best(res.slots.filter(x => !x.viaButton && isWanted(x) && !recentlyAsked(x)))) {
+      for (const s of best(res.slots.filter(x => !x.viaButton && isWanted(x) && !recentlyAsked(x) && !mayHaveLeft(x)))) {
         if (memBooked) break;
         let decision = modeFor(s, rules);
         if (decision.mode === 'auto' && othersBooked()) {

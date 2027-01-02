@@ -9,7 +9,7 @@ table-sniper watches Resy and DoorDash for tables at restaurants that are hard t
 - Never commit or print a secret: `.env`, logins, tokens or card data.
 - Users log in themselves, in the bot's own Chrome. Nothing asks for a password.
 - DoorDash gets five checks a minute, burst four, for all its restaurants together (`createPacer` in `src/platforms/doordash.mjs`), and none while it answers with 429 (too many requests). Don't raise the pace, and don't make it a setting.
-- Resy may stop showing times on a network that asks for them very often. Outside release windows, a day that the bot has read waits longer the longer its times stay the same (`rereadAfter` in `src/platforms/resy.mjs`), and all Resy restaurants together get 60 turns an hour to read such days again (`createRereads`). Don't raise either, and don't make them a setting.
+- Resy may stop showing times on a network that asks for them very often. Outside release windows, a day that the bot has read waits longer the longer its times stay the same (`rereadAfter` in `src/platforms/resy.mjs`), and all Resy restaurants together read such days again about 60 times an hour at most (`createRereads`). Don't raise either, and don't make them a setting.
 - At most five restaurants are on and 20 are on the list (`ON_MAX` and `ROSTER_MAX` in `src/rules.mjs`).
 - `src/` stays in English (`test/english.test.mjs`).
 - Tests never touch a real Chrome or a real account, and fixtures hold no personal data.
