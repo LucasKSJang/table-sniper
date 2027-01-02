@@ -102,12 +102,12 @@ The setup suggests Telegram because it's free, works on iPhone and Android, and 
 
 | App | What to know |
 |---|---|
-| **Telegram** | The alerts have buttons, so you can approve a held table or pause the bot from your phone. |
+| **Telegram** | The alerts have buttons, so you can tell the bot that you've booked, approve a held table or pause the bot from your phone. |
 | **Slack** | It's a good fit if you already use it. You create a small app of your own on Slack's website, and the alerts arrive in the channel you choose. The alerts have no buttons. |
 | **Discord** | It's a good fit if you already use it. For a quick setup, you copy one address from your Discord server, and the alerts have no buttons. Creating a bot of your own there takes longer, but it gives you the same buttons as in Telegram. |
 | **ntfy** | It's the quickest to set up, and you don't need an account. The alerts have no buttons. They go through ntfy.sh unless you run your own server. Whichever server you use can read the text of your alerts. On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. |
 
-An alert without buttons still gives you the booking link. If you let the bot hold tables and none of your apps has buttons, you approve them on the dashboard, at your computer.
+An alert without buttons still gives you the booking link. If none of your apps has buttons, you use the dashboard at your computer instead. That's where you turn off a restaurant once you've booked a table there, and where you approve tables if you let the bot hold them.
 
 WhatsApp, iMessage and text messages don't work with the bot.
 
@@ -152,6 +152,10 @@ Yes. You tell the bot which days to leave out before and after that date. For a 
 ### What happens when I tap a link?
 
 It opens the restaurant's page on Resy or DoorDash for that day and party size. You book the table there as usual. Log in to both on your phone beforehand, in your browser and in the app if you have it. At the most popular restaurants, a table can be gone within half a minute.
+
+### How does the bot know that I've booked a table?
+
+It can't see what you book through a link, so you need to tell it. Tap "I booked it" under the link, and you won't get any more links for that restaurant until the day of your reservation is over. If you tapped it by mistake, tap "Watch again" under the bot's answer. When an alert has no buttons, turn off the restaurant on the dashboard instead. The [setup guide](docs/SETUP.md#after-you-book-a-table) also says what to do if you still want another day there.
 
 ### How long does it take to get a table?
 
@@ -200,7 +204,7 @@ table-sniper uses plain JavaScript for Node and needs no build step. It controls
 
 - The bot looks for tables in a window that isn't logged in, so its checks never use your account. It uses the window you can log in to only to check whether you're logged in and to hold or book a table. That's why each restaurant you watch also has a tab open there.
 - All DoorDash checks share one queue and run at a rate of five a minute, with bursts of up to four. A restaurant releasing tables goes first.
-- After booking a table, the bot stops checking that restaurant until the booking date has passed. If it can't tell whether the final button worked, even because it was closed at that very moment, it assumes the booking went through and asks you to check so it doesn't book a second table.
+- After booking a table, or once you've told it that you booked one, the bot stops checking that restaurant until the booking date has passed. If it can't tell whether the final button worked, even because it was closed at that very moment, it assumes the booking went through and asks you to check so it doesn't book a second table.
 - A small supervisor restarts the bot after a crash. You get an alert on your phone when the bot's Chrome stays closed, when a restaurant's loop gets stuck and when the supervisor gives up.
 - The dashboard is a single page of HTML and JavaScript with no framework. It's served only on 127.0.0.1:8686. Each call it makes requires a token from the page, which changes every time the bot starts, so no other website can control the bot.
 - The bot needs two packages, playwright-core and discord.js, each at an exact version.

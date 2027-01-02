@@ -8,6 +8,7 @@ Once the bot is running, you can learn more in these sections.
 
 - [What happens at a release](#what-happens-at-a-release)
 - [What an alert looks like](#what-an-alert-looks-like)
+- [After you book a table](#after-you-book-a-table)
 - [Let the bot hold or book a table](#let-the-bot-hold-or-book-a-table)
 - [Add another restaurant](#add-another-restaurant)
 - [Keep it running](#keep-it-running)
@@ -72,7 +73,7 @@ If you already use Slack or Discord, you can type `slack` or `discord` when the 
 <details>
 <summary>Slack, step by step</summary>
 
-In Slack, your alerts come from a small app of your own that can only post in the channel you choose. The alerts have no buttons, so if you ever let the bot hold tables, you'll approve them on the dashboard, at your computer.
+In Slack, your alerts come from a small app of your own that can only post in the channel you choose. The alerts have no buttons. So once you've booked a table, you turn off that restaurant on the dashboard, at your computer. If you ever let the bot hold tables, you'll approve them there too.
 
 1. Install Slack on your phone and sign in. If your company doesn't let you add apps, or you'd rather keep your alerts out of its workspace, create a free workspace of your own at https://slack.com/get-started.
 2. On this computer, open https://api.slack.com/apps, sign in and press "Create New App". If Slack asks how you want to start, choose "Pick features" or "From scratch", whichever appears. Give the app a name and choose your workspace.
@@ -91,7 +92,7 @@ Slack silences notifications on your phone while you use Slack on a computer and
 
 There are two ways to connect Discord, and the setup asks which one you'd like to use. Either way, install the Discord app on your phone and open Discord on this computer too.
 
-For **the quick way**, you copy one address from your Discord server. The alerts have no buttons, so if you ever let the bot hold tables, you'll approve them on the dashboard, at your computer.
+For **the quick way**, you copy one address from your Discord server. The alerts have no buttons. So once you've booked a table, you turn off that restaurant on the dashboard, at your computer. If you ever let the bot hold tables, you'll approve them there too.
 
 1. Press + at the end of your list of servers and choose "Create My Own". That gives you a server just for you.
 2. Click the server's name at the top, choose "Server Settings" and then "Integrations", and press "Create Webhook".
@@ -129,7 +130,7 @@ There are three things to know about ntfy.
 
 - On an iPhone, alerts through ntfy.sh can arrive late or not at all around the top of the hour, when many restaurants release their tables. Telegram is more reliable there.
 - The server can read the text of every alert.
-- The notifications have no buttons. If none of your apps has buttons, you'll need to approve a held table on the dashboard, at your computer. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
+- The notifications have no buttons. If none of your apps has buttons, you use the dashboard at your computer to turn off a restaurant once you've booked a table there, and to approve a held table. Every restaurant starts in "Links only" mode, which never holds a table, so at first there's nothing to approve.
 
 </details>
 
@@ -186,17 +187,27 @@ When a release is due, it helps to be ready. At the most popular restaurants, a 
 ```text
 [Carbone] 🍽 Table open: Fri 1/15 7:30 PM · for 2
 Book it: https://resy.com/cities/new-york-ny/venues/carbone?date=2027-01-15&seats=2
+
+[ I booked it ]
 ```
 
-The alert names the restaurant, the day, the time and the number of people. Open the link and book the table as usual.
-
-The bot can't tell when you've booked through a link. Once you have your table, turn off that restaurant on the dashboard so the links stop coming. If you still want another day there, keep it on and [leave out the days](#5-say-which-tables-you-want) you no longer want.
+The alert names the restaurant, the day, the time and the number of people. Open the link and book the table as usual. Then tap the button "I booked it" below the link, so that [the links stop](#after-you-book-a-table).
 
 If a table disappears and comes back, the bot sends the link again. If that's too much, open "Settings" on the dashboard and switch off "Alert again for the same table".
 
 DoorDash keeps some tables for DashPass members, and the alert says so when it is one of those. If you don't have DashPass, you can switch off "Tables for DashPass members" in the same place, and the bot leaves them out.
 
 The buttons under the chat in Telegram work at any time. "Status" tells you what the bot is doing. "Pause" stops it from watching for tables, and "Resume" starts it again. Every evening at 10 PM, the bot also sends a summary of its day. If the summary doesn't arrive, either the bot has stopped or your computer was off or asleep between 10 PM and midnight.
+
+## After you book a table
+
+The bot can't see what you book through a link, so you need to tell it. Tap "I booked it" under the link. The bot answers with the table it has recorded, and you won't get any more links for that restaurant until the day of your reservation is over. It keeps watching your other restaurants.
+
+If you tapped the button by mistake, or if you cancel your reservation later, tap "Watch again" under the bot's answer. The links for that restaurant then start again. Neither button changes your reservation. You can only change or cancel it on Resy or DoorDash.
+
+Telegram shows these buttons, and so does Discord if you created a bot of your own there. The alerts in the other apps have no buttons. If you use one of those, turn off the restaurant on the dashboard once you have your table.
+
+If you still want a table on another day at the same restaurant, don't tap "I booked it". Keep the restaurant on and [leave out the days](#5-say-which-tables-you-want) you no longer want.
 
 ## Let the bot hold or book a table
 
@@ -238,8 +249,9 @@ Here are a few things to know before you switch test mode off.
 - A rule doesn't choose between kinds of seats. The bot may book a table at the bar or outside, and the message about the booking names the seating.
 - "Add auto-book" in the chat creates a rule for one date with no cap.
 - When you tap "I'll book it" in an alert, the bot sends you the link and leaves the booking to you. Tap "I booked it" afterwards, or the bot may book a second table.
+- If you've already booked through the link when the bot asks you about a table, tap "I booked it" under the link instead of answering. The bot then lets its table go and books nothing.
 - While the bot holds or books a table, its Chrome comes to the front. Leave it alone until the next message arrives.
-- After a booking, the bot stops watching that restaurant until the date has passed. Press "Forget this booking" in the restaurant's panel to start watching again sooner. If one of your rules there still covers days to come, delete it first, or the bot books another table. Your reservation stays either way, and you cancel it yourself on Resy or DoorDash.
+- After a booking, the bot stops watching that restaurant until the date has passed. To start watching again sooner, press "Forget this booking" in the restaurant's panel, or "Watch again" in the chat if you booked the table yourself. If one of your rules there still covers days to come, delete it first, or the bot books another table. Your reservation stays either way, and you cancel it yourself on Resy or DoorDash.
 - Your rules for two restaurants can cover the same evening. Once a table is booked at one DoorDash restaurant, your rules at the other DoorDash restaurants ask you first. Two restaurants on Resy don't wait for each other, and neither do one on Resy and one on DoorDash, so the bot can book both. Give those different days.
 - To book on Resy, the bot needs a card in your Resy account. You can add one in the Resy app under Account and then Payment Methods.
 - Some restaurants on Resy, such as Torrisi and 4 Charles Prime Rib, ask for a robot check before booking. The bot never solves it. It sends you the link, and you finish the booking yourself.

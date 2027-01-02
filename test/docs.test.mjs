@@ -8,6 +8,7 @@ import { CATALOG } from '../src/catalog.mjs';
 import { dropTime } from '../src/dashboard/board.mjs';
 import { DIGEST_AT } from '../src/digest.mjs';
 import { isNtfyTopic } from '../src/channels/ntfy.mjs';
+import { bookedButtons, msg, watchAgainButtons } from '../src/messages.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8').replaceAll('\r\n', '\n');
@@ -109,6 +110,19 @@ test('the web page has the same lines to paste, restaurants and questions as the
   const asked = each(page().split('id="questions"')[1].split('</section>')[0], 'article')
     .map(a => [wordsOf(each(a, 'h3')[0]), each(a, 'p').map(wordsOf).join(' ')].map(plainly));
   assert.deepEqual(asked, questionsOf(read('README.md')));
+});
+
+// Someone who has booked through a link looks for the button that they see, and after a tap by mistake for the way back.
+test('the guides name the two buttons for a booking through a link by the words that are on them', () => {
+  const labels = [bookedButtons('carbone', { date: '2027-01-15' }), watchAgainButtons('carbone', '2027-01-10T15:00:00.000Z')].map(([[button]]) => button.label);
+  for (const file of ['README.md', 'docs/SETUP.md', 'docs/index.html']) assert.deepEqual(labels.filter(label => !plainly(read(file)).includes(`"${label}"`)), [], file);
+});
+
+test('the alert in the setup guide is one that the bot sends, with the button that is under it', () => {
+  const table = { date: '2027-01-15', time: '19:30', partySize: 2 };
+  const [[button]] = bookedButtons('carbone', table);
+  const alert = `[Carbone] ${msg.slotAlert(table, 'https://resy.com/cities/new-york-ny/venues/carbone?date=2027-01-15&seats=2')}`;
+  assert.ok(read('docs/SETUP.md').includes(`\n${alert}\n\n[ ${button.label} ]\n`), alert);
 });
 
 // The list that comes with the bot has New York restaurants only. A person in another city sees at once that the bot is for them too.
