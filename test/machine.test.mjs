@@ -3039,6 +3039,17 @@ test('[Watch again] at a restaurant that is switched off says that it has to be 
   assert.equal(sent.at(-1).text, '🔓 Tue 10/20 7:00 PM no longer counts as booked, so the bot watches this restaurant again once you turn it on from the dashboard.');
 });
 
+// Somebody may have broken rules.json by hand. What is booked stands in another file, and a tap that is met with silence looks as if it
+// had not arrived.
+test('[Watch again] ends the booking also while the list of restaurants cannot be read', async () => {
+  const { machine, sent, store } = setup({ linkOnly: true });
+  await machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+  fs.writeFileSync(path.join(store.dir, 'rules.json'), '{');
+  assert.equal(await machine.watchAgain(store.readState().booked.at), 'accepted');
+  assert.equal(store.readState().booked, null);
+  assert.equal(sent.at(-1).text, '🔓 Tue 10/20 7:00 PM no longer counts as booked, so watching resumes.');
+});
+
 // Each answer keeps its button in the chat. The one of a booking taken back long ago must not take back a later one, least of all the bot's.
 test('an old [Watch again] changes nothing about a later booking', async () => {
   let t = NOON.getTime();

@@ -354,14 +354,18 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     return 'accepted';
   }
 
+  // rules.json may be unreadable just now, which the loop tells the person.
+  const switchedOff = () => {
+    try { return store.readRules().enabled === false; } catch { return false; }
+  };
+
   // [Watch again] under the answer to [I booked it]. It ends the booking it was sent for (at) and no other.
   async function watchAgain(at) {
     const booked = booking();
     if (!booked) return 'none';
     if (booked.via !== 'manual' || booked.at !== at) return 'other';
-    const on = store.readRules().enabled !== false;
     clearBooked();
-    await notifier.send('watchAgain', msg.watchAgain(booked.slot, { on }));
+    await notifier.send('watchAgain', msg.watchAgain(booked.slot, { on: !switchedOff() }));
     return 'accepted';
   }
 
