@@ -13,7 +13,7 @@ import { bounded } from './bounded.mjs';
 import { createDailyDigest } from './digest.mjs';
 import { setTimeZone, getTimeZone } from './time.mjs';
 import { createDoorDashAdapter, restaurantPage, DOORDASH_PACE, DOORDASH_COOLDOWN, DOORDASH_WATCH } from './platforms/doordash.mjs';
-import { createResyAdapter, venuePage, RESY_SILENCE } from './platforms/resy.mjs';
+import { createResyAdapter, venuePage, RESY_SILENCE, RESY_REREADS } from './platforms/resy.mjs';
 import { createFakeAdapter } from './platforms/adapter.mjs';
 import { msg } from './messages.mjs';
 import { isRunning, openPage } from './open-page.mjs';
@@ -167,7 +167,7 @@ export function attachDoorDash({ store, link, onLost = () => {}, previous = null
 }
 
 export function attachResy({ store, link, onLost = () => {}, previous = null, limitMs }) {
-  const makeAdapter = opts => createResyAdapter({ ...opts, silence: RESY_SILENCE });
+  const makeAdapter = opts => createResyAdapter({ ...opts, silence: RESY_SILENCE, rereads: RESY_REREADS });
   return attachTabs({ store, home: venuePage, makeAdapter, link, onLost, previous, limitMs });
 }
 

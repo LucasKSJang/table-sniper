@@ -764,7 +764,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
 
   // After a check that answered. A link whose day the check covered (asked for, wanted, its party size) and could tell
   // about was looked at; seen (a table: in the seating linked), it starts over. Not seen in a fresh reading (Resy
-  // answers from a day's last reading for up to a minute), it has missed once more, and LIMITS.linkGoneMisses misses,
+  // answers from a day's last reading until the day is due again), it has missed once more, and LIMITS.linkGoneMisses misses,
   // the last at least LIMITS.linkGoneMs after it was last seen, end it. A day whose times were unknown or not asked for
   // yet, or with tables the bot could not read, tells nothing about its tables; DashPass-only tables are understood, so
   // they leave nothing unknown. With alerts again off (again false), a table linked once is not news again until its date

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createResyAdapter } from '../src/platforms/resy.mjs';
+import { createResyAdapter, createRereads } from '../src/platforms/resy.mjs';
 import { createFakeAdapter } from '../src/platforms/adapter.mjs';
 import { createMachine } from '../src/machine.mjs';
 import { createStore } from '../src/store.mjs';
@@ -211,6 +211,147 @@ test('a newly open date is read before dates whose reading has only expired', as
   const r = await a.listSlots({ dates: [...three, '2026-11-13'], partySize: 2 });
   assert.deepEqual(finds(p), ['2026-11-13', '2026-10-15', '2026-10-16']);
   assert.deepEqual(r.openDays, []); // 10/17 keeps its last reading
+});
+
+// Resy may stop showing times on a network that asks for them very often, and most questions were about days that stayed open with the same
+// times (2026-12-26). So a day waits a tenth of the time its times have stood still, one minute at least and ten at most (2027-01-01).
+const OPEN_DAY = '2026-10-17';
+const START = Date.parse('2026-10-14T13:00:00Z');
+const MIN = 60_000;
+const tables = (...list) => ({ results: { venues: [{ slots: list.map(([time, type = 'Dining Room', token = 'rgs://x']) => ({ date: { start: `${OPEN_DAY} ${time}:00` }, config: { type, token } })) }] } });
+// One check a minute of a day that stays open. says: Resy's answer at that minute. Answers the minutes at which the times were asked for.
+async function minutesRead(until, says = () => tables(['19:00'])) {
+  let minute = 0;
+  const p = pages({ calendar: cal([OPEN_DAY, 'available']), find: () => says(minute) });
+  const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => START + minute * MIN });
+  const read = [];
+  for (; minute <= until; minute++) {
+    const before = finds(p).length;
+    await a.listSlots({ dates: [OPEN_DAY], partySize: 2 });
+    if (finds(p).length > before) read.push(minute);
+  }
+  return read;
+}
+const QUIET = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 23, 26, 29, 33, 37, 42, 47, 53, 59, 66, 74, 83, 93, 103, 113];
+
+test('a day whose times stay the same is read every minute at first, then less and less often, and every ten minutes in the end', async () => {
+  assert.deepEqual(await minutesRead(122), QUIET);
+});
+
+test('the same times in another order, or with new booking tokens, have not changed', async () => {
+  const two = [['19:00'], ['20:00', 'Bar']];
+  assert.deepEqual(await minutesRead(122, minute => tables(...(minute % 2 ? two : two.toReversed()).map(([time, type]) => [time, type, `rgs://${minute}`]))), QUIET);
+});
+
+test('a day that Resy answers without times is asked for less and less often too', async () => {
+  assert.deepEqual(await minutesRead(122, () => tables()), QUIET);
+});
+
+test('once the times of a day change, it is read every minute again', async () => {
+  const before = [['19:00'], ['20:00']];
+  const changes = { 'a time more': [['19:00'], ['20:00'], ['21:00']], 'a time less': [['20:00']], 'another seating': [['19:00', 'Bar'], ['20:00']], 'no times': [] };
+  for (const [what, after] of Object.entries(changes)) {
+    // Two hours after the first reading the times change. The day is looked at every ten minutes by then, so that is seen at 123.
+    const read = await minutesRead(137, minute => tables(...(minute < 120 ? before : after)));
+    assert.deepEqual(read, [...QUIET, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 135, 137], what);
+  }
+});
+
+test('in a fast window a day is read every minute, however long its times have stood still', async () => {
+  let t = START;
+  const p = pages({ calendar: cal([OPEN_DAY, 'available']) });
+  const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t });
+  for (; t < START + 125 * MIN; t += MIN) await a.listSlots({ dates: [OPEN_DAY], partySize: 2 });
+  p.calls.length = 0;
+  const fastUntil = t + 5 * MIN;
+  for (; t < fastUntil; t += 15_000) await a.listSlots({ dates: [OPEN_DAY], partySize: 2, fastUntil });
+  assert.equal(finds(p).length, 5);
+});
+
+// A restaurant with many open days, or several restaurants, would still ask very often. So the days that are read again take turns, 60 an
+// hour for all Resy restaurants together, and turns that nobody took are kept for an hour (2027-01-01).
+const takeAll = (turns, t) => {
+  let n = 0;
+  while (turns.take(t)) n += 1;
+  return n;
+};
+test('there are 60 turns an hour to read a day again; an hour\'s worth is kept, and a clock set back takes none away', () => {
+  const turns = createRereads();
+  assert.equal(takeAll(turns, START), 60);
+  assert.equal(takeAll(turns, START + 10 * MIN), 10);
+  assert.equal(takeAll(turns, START + 600 * MIN), 60);
+  assert.equal(takeAll(turns, START + 540 * MIN), 0);
+  assert.equal(takeAll(turns, START + 550 * MIN), 10);
+});
+
+// Times that are new at every look, so that each day wants to be read at every check.
+let looks = 0;
+const restless = day => {
+  const minutes = looks++ % 300;
+  return findOf(`${day} ${18 + Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:00`);
+};
+const daysFrom = (first, count) => Array.from({ length: count }, (_, i) => addDays(first, i));
+const watching = ({ rereads, days, every = 1, sizes = [2], find = dinnerAt, now }) => {
+  const p = pages({ calendar: cal(...days.map(d => [d, 'available'])), find });
+  const adapter = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now, rereads });
+  return { p, every, check: async () => { for (const partySize of sizes) await adapter.listSlots({ dates: days, partySize }); } };
+};
+
+test('the restaurants that share the turns read their days again 60 times an hour together', async () => {
+  let t = START;
+  const rereads = createRereads();
+  const two = ['2026-10-14', '2026-10-21'].map(first => watching({ rereads, days: daysFrom(first, 3), find: restless, now: () => t }));
+  for (; t <= START + 300 * MIN; t += MIN) for (const r of two) await r.check();
+  const again = two.reduce((n, r) => n + finds(r.p).length, 0) - 6; // without the first reading of each day
+  assert.ok(again >= 300 && again <= 360, `${again} in five hours`); // 60 were there at the start, and 300 came
+});
+
+test('a day that was never read does not wait for a turn, and neither does one in a fast window', async () => {
+  let t = START;
+  const rereads = createRereads();
+  const three = daysFrom('2026-10-15', 3);
+  let open = three;
+  const p = pages({ calendar: () => cal(...open.map(d => [d, 'available'])) });
+  const a = createResyAdapter({ page: p.page, watchPage: p.watchPage, getTarget: target, now: () => t, rereads });
+  const check = async opts => {
+    p.calls.length = 0;
+    const r = await a.listSlots({ dates: [...three, '2026-11-13'], partySize: 2, ...opts });
+    return [finds(p), r.slots.map(s => s.date), r.openDays, r.waiting];
+  };
+  await check();
+  t += MIN;
+  takeAll(rereads, t);
+  assert.deepEqual(await check(), [[], three, [], []]); // no turn: the last readings stand
+  open = [...three, '2026-11-13'];
+  assert.deepEqual(await check(), [['2026-11-13'], open, [], []]);
+  assert.deepEqual(await check({ fastUntil: t + MIN }), [three, open, [], []]);
+});
+
+// Were a turn to go to whoever asks first, the second party size of a restaurant would hardly ever get one, and neither would a restaurant
+// that is checked every ten minutes beside one that is checked every minute. So when turns run short, every day waits longer.
+test('when turns are short, each party size and each restaurant still gets its share', async () => {
+  let t = START;
+  const rereads = createRereads();
+  const often = watching({ rereads, days: daysFrom('2026-10-14', 10), sizes: [2, 4], now: () => t });
+  const seldom = watching({ rereads, days: daysFrom('2026-10-14', 3), every: 10, now: () => t });
+  const last = new Map();
+  let longest = 0;
+  for (let minute = 0; minute <= 720; minute++, t += MIN) {
+    for (const r of [often, seldom]) {
+      if (minute % r.every) continue;
+      r.p.calls.length = 0;
+      await r.check();
+      for (const [, url] of r.p.calls.filter(c => c[0] === 'fetch' && c[1].includes('/4/find'))) {
+        const q = new URL(url).searchParams;
+        const key = `${r.every} ${q.get('party_size')} ${q.get('day')}`;
+        longest = Math.max(longest, minute - (last.get(key) ?? minute));
+        last.set(key, minute);
+      }
+    }
+  }
+  assert.equal(last.size, 23);
+  for (const minute of last.values()) longest = Math.max(longest, 720 - minute);
+  assert.ok(longest <= 60, `one day was not read for ${longest} minutes`);
 });
 
 // Only the answer for the asked day counts, and "open but no times" is a link.

@@ -177,11 +177,17 @@ const photoWithin = (p, ms) => p.locator(PROFILE_MARK).first().waitFor({ state: 
 });
 
 export const MAX_TIME_READS = 3; // finds per check; the other open days keep their last reading, or wait for their first
-// A date's times are read again at most once a minute. Until then, and while this check's reads go to
-// other dates, its last reading stands, so a date that stays open (lunch only, say) never becomes a
+// Until a date's times are read again, its last reading stands, so a date that stays open (lunch only, say) never becomes a
 // "times unknown" link once it has been read. A find that is refused or answers without times leaves it
 // standing too (2026-12-09); the calendar closing the date drops it.
-const TIMES_TTL_MS = 60_000;
+// A date waits a tenth of the time its times have stood still (quietMs), one minute at least and ten at most: every minute until ten
+// minutes after a change, every ten minutes once an hour and forty minutes have brought none. Resy may stop showing times on a network
+// that asks for them very often, and a date that was open all day used to be asked for at every check (2027-01-01).
+const REREAD_MIN_MS = 60_000;
+const REREAD_MAX_MS = 10 * 60_000;
+const rereadAfter = quietMs => Math.min(REREAD_MAX_MS, Math.max(REREAD_MIN_MS, quietMs / 10));
+// What an answer said, to see whether it changed: each time with its seating, '' for none. A new booking token is no new table.
+const timesIn = slots => (slots ?? []).map(s => `${s.date} ${s.time} ${s.seatingType}`).sort().join('|');
 // Resy does not answer every find. After this many in a row without an answer no find is sent for FIND_PAUSE_MS
 // (2026-12-12). After the pause, the count starts again.
 const FIND_REFUSALS_PAUSE = 3;
@@ -190,14 +196,46 @@ const FIND_PAUSE_MS = 10 * 60_000;
 // days (2026-12-27).
 export const RESY_SILENCE = { finds: 0 };
 
+// The turns to read a date again in slow watching, for all Resy restaurants together: 60 an hour. Turns that nobody took are kept, an hour's
+// worth at most (2027-01-01).
+// When they run short, every date waits longer (longer: how many times as long), four times with 10 left and 16 times with 5. Were they to go
+// to whoever asks first, the second party size of a restaurant would get hardly any, and so would a restaurant checked every ten minutes
+// beside one checked every minute.
+const REREADS_PER_HOUR = 60;
+const REREADS_SHORT = 20;
+export function createRereads() {
+  let left = REREADS_PER_HOUR;
+  let at = -Infinity;
+  const refill = t => {
+    // A clock that was set back takes no turns away.
+    left = Math.min(REREADS_PER_HOUR, left + Math.max(0, t - at) * REREADS_PER_HOUR / 3_600_000);
+    at = t;
+  };
+  return {
+    longer(t) {
+      refill(t);
+      return Math.max(1, REREADS_SHORT / left) ** 2;
+    },
+    take(t) {
+      refill(t);
+      if (left < 1) return false;
+      left -= 1;
+      return true;
+    },
+  };
+}
+export const RESY_REREADS = createRereads();
+
 // page: the logged-in tab, for the booking window only. watchPage: a tab in an anonymous context for
 // the calendar and the slot times, which needs no login.
 // newTab: opens the session check's tab; the bot opens it in the background (browser.mjs).
-// silence: shared by every Resy restaurant in the bot (RESY_SILENCE); the default keeps a lone adapter (tests, scripts) on its own.
+// silence, rereads: shared by every Resy restaurant in the bot (RESY_SILENCE, RESY_REREADS); the defaults keep a lone adapter (tests,
+// scripts) on its own.
 export function createResyAdapter({ page, watchPage = page, getTarget, log = () => {}, now = () => Date.now(),
-  newTab = () => page.context().newPage(), silence = { finds: 0 } }) {
+  newTab = () => page.context().newPage(), silence = { finds: 0 }, rereads = createRereads() }) {
   const cfg = () => getTarget();
-  const timesRead = new Map(); // `${partySize}:${date}` -> { at, slots: Slot[] | null (never read) }
+  // `${partySize}:${date}` -> { at, slots: Slot[] | null (answered, but never with times), times: what the last answer said, since when it says that }
+  const timesRead = new Map();
   let refusals = 0; // finds in a row that Resy did not answer, all party sizes together; a pause starts the count again
   let pausedUntil = 0; // no find before this (ms), except in a fast window
 
@@ -289,9 +327,10 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
       // The finds of a fast window are not paused: a pause would outlast the whole window (2026-12-12). A 429 or a
       // block page still ends the check and starts the rest.
       const fast = fastUntil > t;
+      const longer = rereads.longer(t);
       const due = d => {
         const c = timesRead.get(key(d));
-        return !c || t - c.at >= TIMES_TTL_MS;
+        return !c || t - c.at >= (fast ? REREAD_MIN_MS : rereadAfter(t - c.since) * longer);
       };
       // Dates never read (a new release, a fresh cancellation) go first, then the oldest readings.
       const age = d => timesRead.get(key(d))?.at ?? -Infinity;
@@ -305,17 +344,21 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
           silent = true;
           break;
         }
+        // The dates never read come first and take no turn, so once the turns are used up, nothing is left to read.
+        if (!fast && timesRead.has(key(date)) && !rereads.take(t)) break;
         tried.add(date);
         // A page that never answered (a closed tab, a stuck renderer) says nothing about Resy: it neither counts as
         // a refusal nor ends a run of them.
         const got = await readDay(date, partySize).catch(() => ({ unreadable: true, noAnswer: true }));
         if (got.stop) return { ...got.stop, ms: r.ms };
-        // A find Resy answered waits a minute for its next try, and keeps the last times read when it had none. One
+        // A find Resy answered waits for its next try, and keeps the last times read when it had none. One
         // it did not answer leaves the date as it was, for the next check to read.
         if (!got.refused && !got.noAnswer) {
           answered = true;
           silence.finds = 0;
-          timesRead.set(key(date), { at: t, slots: got.slots ?? timesRead.get(key(date))?.slots ?? null });
+          const last = timesRead.get(key(date));
+          const times = timesIn(got.slots);
+          timesRead.set(key(date), { at: t, slots: got.slots ?? last?.slots ?? null, times, since: last?.times === times ? last.since : t });
         }
         if (got.slots) readNow.add(date);
         if (!got.refused) {

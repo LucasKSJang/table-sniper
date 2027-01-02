@@ -22,8 +22,8 @@
  * @property {() => string} targetUrl
  * @property {() => Promise<{found: boolean, label: string|null, enabled: boolean}>} findConfirm  locate the final button, never click
  *
- * listSlots may also answer fresh: string[], the dates it read now (Resy answers the others from a reading up to
- * a minute old); without it, every asked date counts as read now. A linked table goes missing only in those.
+ * listSlots may also answer fresh: string[], the dates it read now (Resy answers the others from their last
+ * reading); without it, every asked date counts as read now. A linked table goes missing only in those.
  * openDays: string[], the dates that are open but whose times it could not read, which the machine tells the person after a
  * few checks. unanswered: string[], those of them that the site gave no answer about while it gives none about any date, which the
  * machine tells at once. waiting: string[], those that are open and have yet to be read, which nobody hears of until then, unless

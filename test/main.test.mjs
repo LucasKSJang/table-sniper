@@ -703,7 +703,7 @@ test('a check that ends after its restaurant was removed and added back leaves t
 });
 
 import { attachResy, ATTACH } from '../src/main.mjs';
-import { RESY_SILENCE } from '../src/platforms/resy.mjs';
+import { RESY_SILENCE, RESY_REREADS } from '../src/platforms/resy.mjs';
 
 test('attachResy reads the calendar from its tab in the watch window, not the logged-in tab', async () => {
   const fetches = [];
@@ -734,6 +734,30 @@ test('what Resy leaves unanswered at one restaurant counts for the others too', 
   const [first, second] = [await attach(), await attach()];
   const unanswered = async ({ adapter }) => (await adapter.listSlots({ dates: ['2026-10-17'], partySize: 2 })).unanswered;
   assert.deepEqual([await unanswered(first), await unanswered(first), await unanswered(second)], [[], [], ['2026-10-17']]);
+});
+
+test('all Resy restaurants of the bot share the turns to read a day again', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-14T13:00:00Z') });
+  let finds = 0;
+  const page = { on: () => {}, url: () => 'https://resy.com/cities/new-york-ny/venues/carbone',
+    evaluate: async (_fn, arg) => {
+      if (new URL(arg.url).pathname !== '/4/find') return { status: 200, text: JSON.stringify({ scheduled: [{ date: '2026-10-17', inventory: { reservation: 'available' } }] }), ms: 1 };
+      finds += 1;
+      return { status: 200, text: JSON.stringify({ results: { venues: [{ slots: [{ date: { start: '2026-10-17 19:00:00' }, config: { type: 'Dining Room', token: 'rgs://x' } }] }] } }), ms: 1 };
+    } };
+  const attach = () => attachResy({ store: carboneStore, link: linkTo({ on: () => {}, contexts: () => [{ pages: () => [page] }] }, { watchTab: () => page }) });
+  const two = [await attach(), await attach()];
+  const check = async () => {
+    finds = 0;
+    for (const { adapter } of two) await adapter.listSlots({ dates: ['2026-10-17'], partySize: 2 });
+    return finds;
+  };
+  assert.equal(await check(), 2);
+  t.mock.timers.tick(61_000);
+  assert.equal(await check(), 2);
+  t.mock.timers.tick(61_000);
+  while (RESY_REREADS.take(Date.now())); // as if other restaurants had used up the hour's turns
+  assert.equal(await check(), 0);
 });
 
 // 2026-10-18: the bot's booking tabs stayed blank until a slot came, and a blank tab cannot be found

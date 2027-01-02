@@ -193,7 +193,8 @@ The setup guide ends with [a list of messages](docs/SETUP.md#when-something-does
 
 - When Resy or DoorDash refuses a check, the bot waits before it checks that restaurant again. The wait starts at a minute and doubles with every further refusal, up to half an hour, and it's never shorter than the site asks for. If Resy only refuses to show the times for a day, the bot asks for them again at one of its next checks.
 - When Resy or DoorDash shows a puzzle or a robot check, the bot leaves that restaurant alone for at least half an hour and tells you. It never solves one or looks for a way around it.
-- The bot checks DoorDash no more than about five times a minute, all its restaurants together. No setting can speed this up. It checks a restaurant on Resy every 12 to 15 seconds in the few minutes around its release and about every ten minutes the rest of the time, with one to four requests per check.
+- The bot checks DoorDash no more than about five times a minute, all its restaurants together. No setting can speed this up. It checks a restaurant on Resy every 12 to 15 seconds in the few minutes around its release and about every ten minutes the rest of the time, with one to four requests per party size at each check.
+- Resy may stop showing times on a network that asks for them very often. So the longer a day's times stay the same, the less often the bot asks for them again. Outside release times, it does so no more than about once a minute on average, all Resy restaurants together. No setting can speed this up.
 - The bot watches at most five restaurants at a time.
 - Please book only tables you'll use and cancel any you can't use. On DoorDash, a table the bot holds for you is out of reach for everyone else for up to five minutes.
 - Resy or DoorDash may block the bot or close an account that uses one.

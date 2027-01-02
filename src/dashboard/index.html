@@ -649,7 +649,7 @@ const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 const NOTE = {
   doordash: 'The bot checks DoorDash about 5 times a minute, for all its restaurants together, however short the intervals are. Fast watching can be set to at most 40 checks a minute (dates × party sizes × 60 ÷ shortest interval).',
-  resy: 'Resy loads the calendar once per party size on each check. Fast watching can be set to at most 30 checks a minute (party sizes × 60 ÷ shortest interval), and Resy restaurants whose fast watching overlaps share those 30. Slow watching can go down to every minute, but ten minutes is the better choice: Resy may stop showing times on your network, even on its own page, if it is asked very often.',
+  resy: 'Resy loads the calendar once per party size on each check. Fast watching can be set to at most 30 checks a minute (party sizes × 60 ÷ shortest interval), and Resy restaurants whose fast watching overlaps share those 30. Slow watching can go down to every minute, but ten minutes is the better choice: Resy may stop showing times on your network, even on its own page, if it is asked very often. For the same reason, the bot looks at a day that already has tables less and less often while its times stay the same, whatever you set here.',
 };
 // The shortest slow interval each platform accepts (the server checks it too).
 const SLOW_MIN = { doordash: 1, resy: 1 };
