@@ -54,10 +54,24 @@ test('[I booked it] goes to the machine that sent the hand-off', async () => {
   assert.equal(await f.handoff('zzz', false), 'unknown');
 });
 
+// The buttons under a link, and under the answer to them, name the restaurant.
+test('[I booked it] under a link, and [Watch again], go to the restaurant they name and to no other', async () => {
+  const asked = [];
+  const withBooking = (id, answer) => ({ ...machine(id), bookedByHand: async slot => { asked.push([id, slot]); return answer; }, watchAgain: async at => { asked.push([id, at]); return answer; } });
+  const f = createFleet([{ id: 'eightysix', machine: withBooking('eightysix', 'accepted') }, { id: 'carbone', machine: withBooking('carbone', 'locked') }]);
+  const slot = { date: '2027-01-15', time: '19:30', partySize: 2 };
+  assert.equal(await f.bookedByHand('carbone', slot), 'locked');
+  assert.equal(await f.watchAgain('eightysix', '2027-01-01T12:00:00.000Z'), 'accepted');
+  assert.deepEqual(asked, [['carbone', slot], ['eightysix', '2027-01-01T12:00:00.000Z']]);
+  assert.equal(await f.bookedByHand('oresh', slot), 'unknown');
+  assert.equal(await f.watchAgain('oresh', '2027-01-01T12:00:00.000Z'), 'unknown');
+});
+
 // A restaurant removed on the dashboard keeps its entry until its loop has ended, and the same one can be back on the list by
 // then: what the old machine knows is not the new one's.
 test('a restaurant just removed answers nothing while its loop ends', async () => {
-  const knows = { status: () => ({ id: 'carbone', phase: 'booked' }), decide: () => 'accepted', handoffDone: async () => 'accepted', clearBooked: () => { throw new Error('asked'); } };
+  const knows = { status: () => ({ id: 'carbone', phase: 'booked' }), decide: () => 'accepted', handoffDone: async () => 'accepted', clearBooked: () => { throw new Error('asked'); },
+    bookedByHand: async () => 'accepted', watchAgain: async () => 'accepted' };
   const removed = { id: 'carbone', store: { removed: AbortSignal.abort() }, machine: knows };
   const f = createFleet([removed, { id: 'eightysix', store: { removed: new AbortController().signal }, machine: { ...machine('eightysix'), handoffDone: async () => 'unknown' } }]);
   assert.deepEqual(f.status().map(s => s.id), ['eightysix']);
@@ -65,4 +79,6 @@ test('a restaurant just removed answers nothing while its loop ends', async () =
   assert.equal(f.decide('h1', 'confirm'), 'unknown');
   assert.equal(await f.handoff('h1', true), 'unknown'); // "Nothing was recorded" in the chat, which is so
   assert.equal(f.clearBooked('carbone'), false);
+  assert.equal(await f.bookedByHand('carbone', { date: '2027-01-15', time: '19:30', partySize: 2 }), 'unknown');
+  assert.equal(await f.watchAgain('carbone', '2027-01-01T12:00:00.000Z'), 'unknown');
 });

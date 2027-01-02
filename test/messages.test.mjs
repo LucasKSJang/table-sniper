@@ -306,11 +306,9 @@ test('bookedHeld says why the restaurant stays locked and how to unlock it', () 
     "🔒 The booking date Fri 11/20 7:00 PM has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.");
 });
 
-test('the lock messages say watching comes back by itself after the booked day', () => {
-  const s = { date: '2026-11-20', time: '19:00', partySize: 2 };
-  for (const text of [msgs.manualBooked(s), msgs.uncertain(s, 'https://x')]) {
-    assert.match(text, /resumes after the booked date\. To resume sooner,[\s\S]*'Forget this booking'/);
-  }
+test('the message of an unclear booking says watching comes back by itself after the booked day', () => {
+  assert.match(msgs.uncertain({ date: '2026-11-20', time: '19:00', partySize: 2 }, 'https://x'),
+    /resumes after the booked date\. To resume sooner,[\s\S]*'Forget this booking'/);
 });
 
 // The link of a day whose times the bot could not read says which day it is and no more, and so does a booking made through it.
@@ -384,7 +382,7 @@ test("decideReply and handoffReply keep the chat's words", () => {
   const locked = "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard.";
   const nothing = 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, switch that restaurant off on the dashboard.';
   const handoff = [
-    [true, 'accepted', 'Recorded as booked.'], [true, 'locked', locked], [true, 'unknown', nothing],
+    [true, 'accepted', 'Recorded as booked.'], [true, 'locked', locked], [true, 'unknown', nothing], [true, 'over', 'That day is over, so nothing was recorded.'],
     [false, 'accepted', 'Got it. The bot keeps watching.'], [false, 'locked', locked], [false, 'unknown', 'Got it. The bot keeps watching.'],
   ];
   for (const [b, r, text] of handoff) assert.equal(handoffReply(b, r), text, `${b} ${r}`);

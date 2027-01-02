@@ -61,6 +61,11 @@ export function handoffButtons(holdId) {
   return [[{ label: 'I booked it', action: `did:${holdId}` }, { label: "I didn't", action: `didnt:${holdId}` }]];
 }
 
+// Under the answer to [I booked it]. at: when that booking was recorded, so that an old button ends no later one.
+export function watchAgainButtons(id, at) {
+  return [[{ label: 'Watch again', action: `again:${id}:${at}` }]];
+}
+
 export const CHANNEL_LABELS = { telegram: 'Telegram', slack: 'Slack', discord: 'Discord', ntfy: 'ntfy' };
 const SITES = { DoorDash: 'doordash.com', Resy: 'resy.com' }; // what a person types to log in there
 // The regular window of the bot's Chrome is where a login goes. A person may have minimized it, and one they closed comes back so
@@ -168,7 +173,12 @@ export const msg = {
   // 2026-12-05: a booking locks its restaurant only until its day has passed.
   bookedOver: slot => `🔓 The booking date ${fmtWhen(slot.date, slot.time)} has passed, so watching resumes.`,
   bookedHeld: slot => `🔒 The booking date ${fmtWhen(slot.date, slot.time)} has passed, but an auto-book rule is still running, so the bot keeps resting rather than booking again by itself. To watch again, press 'Forget this booking' on the dashboard.`,
-  manualBooked: slot => `🔒 Recorded that you booked it yourself: ${fmtSlot(slot)}\nWatching has stopped, and it resumes after the booked date. To resume sooner, press 'Forget this booking' on the dashboard.`,
+  // The answer to [I booked it], with [Watch again] under it. An app without buttons gets undoOnDashboard in its place.
+  manualBooked: slot => `🔒 Recorded: you booked ${fmtWhen(slot.date, slot.time)} yourself.\nYou won't get any more links for this restaurant until that day is over.`,
+  undoOnDashboard: () => "To resume sooner, press 'Forget this booking' on the dashboard.",
+  // on: whether the restaurant is switched on.
+  watchAgain: (slot, { on = true } = {}) => `🔓 ${fmtWhen(slot.date, slot.time)} no longer counts as booked, so ${
+    on ? 'watching resumes.' : 'the bot watches this restaurant again once you turn it on from the dashboard.'}`,
   captcha: (slot, url, label = 'Resy') => `🧩 ${label} put a robot check on booking this restaurant. The bot does not solve it: ${fmtSlot(slot)}\nBook it yourself: ${url}\nFor the next 30 minutes the bot only sends links when tables open up.`,
   alreadyBooked: slot => `⚠ Not confirmed, because a booking is already recorded: ${fmtSlot(slot)}`,
   noCard: (slot, url) => `💳 Resy has no card on file, so the bot cannot book: ${fmtSlot(slot)}\nBook it yourself: ${url}\nAdd a card in the Resy app under Account → Payment Methods.`,
@@ -243,6 +253,7 @@ export function decideReply(decision, result) {
 // The answer to [I booked it] / [I didn't], in the order the checks have always run.
 export function handoffReply(booked, result) {
   if (result === 'locked') return "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard.";
+  if (result === 'over') return 'That day is over, so nothing was recorded.';
   if (!booked) return 'Got it. The bot keeps watching.';
   return result === 'accepted' ? 'Recorded as booked.'
     : 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, switch that restaurant off on the dashboard.';

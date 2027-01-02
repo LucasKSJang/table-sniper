@@ -2458,7 +2458,7 @@ test("[I booked it] locks the restaurant as booked by hand; [I didn't] changes n
   assert.equal(await yes.machine.handoffDone('h1', true), 'accepted');
   assert.equal(yes.store.readState().booked.via, 'manual');
   assert.deepEqual(yes.store.readState().booked.slot, { date: '2026-10-21', time: '19:00', partySize: 4 });
-  assert.match(yes.sent.find(x => x.kind === 'manualBooked').text, /Recorded that you booked it yourself/);
+  assert.match(yes.sent.find(x => x.kind === 'manualBooked').text, /^🔒 Recorded: you booked Wed 10\/21 7:00 PM yourself\./);
   assert.equal((await yes.machine.tick()).phase, 'booked');
   assert.equal(await yes.machine.handoffDone('h1', true), 'accepted'); // a double tap is fine
   assert.equal(kinds(yes.sent).filter(k => k === 'manualBooked').length, 1);
@@ -2656,6 +2656,157 @@ test("an [I didn't] tapped by mistake can still be followed by [I booked it], an
   assert.equal(kinds(sent).filter(k => k === 'manualBooked').length, 1);
   assert.equal(await machine.handoffDone('h1', false), 'locked'); // after [I booked it] the lock stays
   assert.equal(store.readState().booked.via, 'manual');
+});
+
+// ----- [I booked it] under the link of a table -----
+// The person booked through a link that the bot sent, and tapped the button under it, which says the table or, where the alert did not
+// know them, leaves out its time or its party size.
+const mine = (date, time = null, partySize = null) => ({ date, time, partySize });
+
+test('a table booked through its link is recorded and told once, and the restaurant rests', async () => {
+  const { machine, sent, store, adapter } = setup({ linkOnly: true, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]) } });
+  assert.equal(await machine.bookedByHand(mine('2026-10-20', '19:00', 2)), 'accepted');
+  assert.deepEqual(store.readState().booked, { at: NOON.toISOString(), slot: { date: '2026-10-20', time: '19:00', partySize: 2 }, reservationId: null, via: 'manual' });
+  assert.deepEqual(store.readEvents().filter(e => e.kind === 'booked').map(e => [e.slot, e.via]), [[{ date: '2026-10-20', time: '19:00', partySize: 2 }, 'manual']]);
+  assert.deepEqual(sent.map(x => [x.kind, x.text]), [['manualBooked',
+    "🔒 Recorded: you booked Tue 10/20 7:00 PM yourself.\nYou won't get any more links for this restaurant until that day is over."]]);
+  // The way back: a button, and where there are none, the dashboard.
+  assert.deepEqual(sent[0].buttons, [[{ label: 'Watch again', action: `again:eightysix:${NOON.toISOString()}` }]]);
+  assert.equal(sent[0].noButtons, "To resume sooner, press 'Forget this booking' on the dashboard.");
+  assert.equal((await machine.tick()).phase, 'booked');
+  assert.deepEqual([adapter.calls, sent.length], [[], 1]);
+});
+
+test('a second tap on the same table says nothing more, and one for another table takes its place', async () => {
+  let t = NOON.getTime();
+  const { machine, sent, store } = setup({ clock: () => new Date(t) });
+  const tap = async slot => { t += 1000; return machine.bookedByHand(slot); };
+  assert.equal(await tap(mine('2026-10-20', '19:00', 2)), 'accepted');
+  const first = store.readState().booked;
+  assert.equal(await tap(mine('2026-10-20', '19:00', 2)), 'accepted');
+  assert.deepEqual([store.readState().booked, sent.length], [first, 1]);
+  assert.equal(await tap(mine('2026-10-22')), 'accepted');
+  assert.deepEqual(store.readState().booked.slot, { date: '2026-10-22', time: null, partySize: null });
+  assert.match(sent[1].text, /^🔒 Recorded: you booked Thu 10\/22 yourself\./);
+  assert.notDeepEqual(sent[1].buttons, sent[0].buttons); // each takes back its own booking
+});
+
+// The link of last week is still in the chat, with its button.
+test('a table of a day that is over is not recorded, one of today is', async () => {
+  const { machine, sent, store } = setup({ clock: () => new Date('2026-10-13T03:30:00Z') }); // 23:30 on 10/12 in New York
+  assert.equal(await machine.bookedByHand(mine('2026-10-11', '19:00', 2)), 'over');
+  assert.deepEqual([store.readState().booked, sent, store.readEvents().filter(e => e.kind === 'booked')], [null, [], []]);
+  assert.equal(await machine.bookedByHand(mine('2026-10-12', '19:00', 2)), 'accepted');
+  assert.equal(store.readState().booked.slot.date, '2026-10-12');
+});
+
+// The bot's own booking may cost money when nobody comes, and one it is not sure of has to be looked up. Neither may slip out of
+// sight behind another.
+test('a booking that the bot made, or may have made, is never replaced by a tap', async () => {
+  const own = { at: '2026-10-11T16:00:00.000Z', slot: { date: '2026-10-20', time: '19:00', partySize: 2 }, reservationId: 'r1', via: 'auto' };
+  for (const booked of [own, { ...own, via: 'approve' }, { ...own, reservationId: null, uncertain: true }]) {
+    const { machine, sent, store } = setup({ state: { booked } });
+    for (const slot of [mine('2026-10-22', '20:00', 2), booked.slot]) assert.equal(await machine.bookedByHand(slot), 'locked');
+    assert.deepEqual([store.readState().booked, sent], [booked, []]);
+  }
+});
+
+test('the status shows a booking by hand at once, with no next check, and [Watch again] at once too', async () => {
+  const { machine, store } = setup({ linkOnly: true });
+  await machine.tick();
+  assert.ok(machine.status().nextTickAt);
+  await machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+  const { phase, nextTickAt, booked } = machine.status();
+  assert.deepEqual([phase, nextTickAt, booked.slot.date], ['booked', null, '2026-10-20']);
+  await machine.tick();
+  await machine.watchAgain(store.readState().booked.at);
+  assert.deepEqual([machine.status().phase, machine.status().booked], ['starting', null]); // until its next check
+});
+
+test('[Watch again] ends the booking made by hand and says so, also after a restart', async () => {
+  for (const restart of [false, true]) {
+    const { machine, sent, store, adapter } = setup({ linkOnly: true });
+    await machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+    const at = store.readState().booked.at;
+    const said = [];
+    const now = restart ? createMachine({ adapter, store, notifier: { send: async (kind, text, more = {}) => { said.push({ kind, text, ...more }); return {}; } }, now: () => NOON, rand: () => 0.5 }) : machine;
+    assert.equal(await now.watchAgain(at), 'accepted');
+    assert.equal(store.readState().booked, null);
+    const { kind, text, buttons = null } = (restart ? said : sent).at(-1);
+    assert.deepEqual([kind, text, buttons], ['watchAgain', '🔓 Tue 10/20 7:00 PM no longer counts as booked, so watching resumes.', null]);
+    assert.equal(store.readEvents().filter(e => e.kind === 'booked_reset').length, 1); // the evening's summary counts from here
+    assert.equal((await now.tick()).phase, 'watching');
+    assert.equal(await now.watchAgain(at), 'none'); // a second tap
+  }
+});
+
+test('[Watch again] at a restaurant that is switched off says that it has to be turned on', async () => {
+  const { machine, sent, store } = setup({ rules: r => ({ ...r, enabled: false }) });
+  await machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+  await machine.watchAgain(store.readState().booked.at);
+  assert.equal(sent.at(-1).text, '🔓 Tue 10/20 7:00 PM no longer counts as booked, so the bot watches this restaurant again once you turn it on from the dashboard.');
+});
+
+// Each answer keeps its button in the chat. The one of a booking taken back long ago must not take back a later one, least of all the bot's.
+test('an old [Watch again] changes nothing about a later booking', async () => {
+  let t = NOON.getTime();
+  const { machine, sent, store } = setup({ clock: () => new Date(t) });
+  await machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+  const old = store.readState().booked.at;
+  t += 60_000;
+  await machine.bookedByHand(mine('2026-10-22', '19:00', 2));
+  assert.equal(await machine.watchAgain(old), 'other');
+  assert.equal(store.readState().booked.slot.date, '2026-10-22');
+  const own = { at: old, slot: { date: '2026-10-20', time: '19:00', partySize: 2 }, reservationId: 'r1', via: 'approve' };
+  const bot = setup({ state: { booked: own } });
+  assert.equal(await bot.machine.watchAgain(old), 'other');
+  assert.deepEqual(bot.store.readState().booked, own);
+  assert.deepEqual([kinds(sent), bot.sent], [['manualBooked', 'manualBooked'], []]);
+});
+
+// Before, a hand-off once answered with [I booked it] said "Recorded as booked." to a second tap even after the booking had been taken back.
+test('after [Watch again] the hand-off asks again, and its [I booked it] records again', async () => {
+  const { machine, sent, store } = setupCarbone({ adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000) } });
+  const p = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  machine.decide('h1', 'manual');
+  await p;
+  await machine.handoffDone('h1', true);
+  const { at } = store.readState().booked;
+  assert.deepEqual(sent.at(-1).buttons, [[{ label: 'Watch again', action: `again:carbone:${at}` }]]);
+  assert.deepEqual(machine.status().handoffs, []);
+  await machine.watchAgain(at);
+  assert.deepEqual(machine.status().handoffs.map(h => h.holdId), ['h1']);
+  assert.equal(await machine.handoffDone('h1', true), 'accepted');
+  assert.equal(store.readState().booked.slot.date, '2026-10-21');
+});
+
+test('a hand-off of a day that is over is not recorded, and no longer asks', async () => {
+  let t = Date.parse('2026-10-22T01:00:00Z'); // 21:00 on 10/21
+  const { machine, sent, store } = setupCarbone({ clock: () => new Date(t), over: { wants: [] }, adapterPlan: {
+    listSlots: found([cslot('2026-10-21', '22:00')]), hold: () => ({ ok: true, hold: { id: 'h1', expiresAt: new Date(t + 290_000), slot: null } }) } });
+  const p = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  machine.decide('h1', 'manual');
+  await p;
+  assert.equal(machine.status().handoffs.length, 1);
+  t += 12 * 3_600_000;
+  assert.deepEqual(machine.status().handoffs, []);
+  assert.equal(await machine.handoffDone('h1', true), 'over');
+  assert.equal(store.readState().booked, null);
+});
+
+test("[I didn't] while another table is booked leaves that booking, and is not asked again after it", async () => {
+  const { machine, sent, store } = setupCarbone({ adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000) } });
+  const p = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  machine.decide('h1', 'manual');
+  await p;
+  await machine.bookedByHand(mine('2026-10-28', '19:00', 4));
+  assert.equal(await machine.handoffDone('h1', false), 'locked');
+  assert.equal(store.readState().booked.slot.date, '2026-10-28');
+  await machine.watchAgain(store.readState().booked.at);
+  assert.deepEqual(machine.status().handoffs, []);
 });
 
 // One restaurant watching tables for 2 and for 4. Two sizes double the fast calls, so the fast

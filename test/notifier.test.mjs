@@ -269,10 +269,10 @@ test('a scoped notifier puts the restaurant name in front and in the title', asy
 });
 
 // The hand-off, its answer, the captcha notice and the double-booking guard must always reach the user.
-test('hand-off, booked-by-hand, captcha and already-booked alerts are never muted', async () => {
+test('hand-off, booked-by-hand, watching-again, captcha and already-booked alerts are never muted', async () => {
   const tg = fakeChannel('telegram');
   const n = createNotifier({ channels: [tg], now: () => 0 });
-  for (const k of ['handoff', 'handoff', 'manualBooked', 'manualBooked', 'captcha', 'captcha', 'alreadyBooked', 'alreadyBooked']) await n.send(k, k);
-  assert.equal(tg.sent.length, 8);
+  for (const k of ['handoff', 'handoff', 'manualBooked', 'manualBooked', 'watchAgain', 'watchAgain', 'captcha', 'captcha', 'alreadyBooked', 'alreadyBooked']) await n.send(k, k);
+  assert.equal(tg.sent.length, 10);
 });
 

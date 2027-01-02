@@ -33,6 +33,13 @@ export function createFleet(all) {
       }
       return 'unknown';
     },
+    // [I booked it] under the link of a table, and [Watch again] under the answer to it, name the restaurant.
+    async bookedByHand(id, slot) {
+      return entries().find(x => x.id === id)?.machine.bookedByHand(slot) ?? 'unknown';
+    },
+    async watchAgain(id, at) {
+      return entries().find(x => x.id === id)?.machine.watchAgain(at) ?? 'unknown';
+    },
     clearBooked(id) {
       const e = entries().find(x => x.id === id);
       if (!e) return false;

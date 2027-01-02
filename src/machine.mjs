@@ -3,7 +3,7 @@ import path from 'node:path';
 import { planTick, missedFastWindow, LIMITS as SCHEDULE_LIMITS } from './schedule.mjs';
 import { activePause, modeFor, autoAllowed, wantsDay, autoRulesLeft, newWindowInMs } from './rules.mjs';
 import { rankSlots } from './select.mjs';
-import { approvalMessage, handoffButtons, msg, fmtZoned } from './messages.mjs';
+import { approvalMessage, handoffButtons, watchAgainButtons, msg, fmtZoned } from './messages.mjs';
 import { bounded } from './bounded.mjs';
 import { zonedParts, addDays, eveningOf } from './time.mjs';
 import { createSweep } from './sweep.mjs';
@@ -158,11 +158,13 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   const dayLinkedAt = new Map(); // date -> when its last day link went out (ms)
   const linkedAt = new Map(); // table -> when its link last went out ahead of a hold (ms)
   const asked = new Map(); // 'date time' -> when the user was last asked about it, or a try ended (ms)
-  const handoffs = new Map(); // hold id -> { slot, at, declined?, booked? } after [📱 I'll book it]; [I didn't] hides it from status, [I booked it] locks it
+  const handoffs = new Map(); // hold id -> { slot, at, declined? } after [📱 I'll book it]; [I didn't] hides it from status
   let sweep = createSweep(); // which dates a paced platform's slow checks read next (2026-10-22)
   // A booking (or a possible one) is held here as well as on disk, so a failed disk write can never
   // let the bot book a second table.
   let memBooked = null;
+  const booking = () => memBooked ?? store.readState().booked;
+  const isBooked = () => Boolean(booking());
   // A first logout reading, waiting for its confirmation: { at (ms), source: 'session'|'hold'|'list', checked }.
   // checked: a session check has read the logout too. In memory only, so the first reading after a restart is
   // a doubt again, like the first after a wake-up.
@@ -242,27 +244,29 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   };
 
   // The switch shows at once (2026-12-05): an off restaurant reads Off before its loop has noticed, and one
-  // switched back on reads Starting until its first check.
+  // switched back on reads Starting until its first check. So does a booking, and its end.
   function status() {
     const s = store.readState();
     const r = store.readRules();
     const cooling = s.holdCooldownUntil && Date.parse(s.holdCooldownUntil) > now().getTime();
-    const shown = r.enabled === false ? 'disabled' : phase === 'disabled' ? 'starting' : phase;
+    const booked = memBooked ?? s.booked;
+    const shown = r.enabled === false ? 'disabled' : booked && phase !== 'holding' ? 'booked' : ['disabled', 'booked'].includes(phase) ? 'starting' : phase;
     const at = now().getTime();
     const early = at + opensInMs();
     const awaiting = pending
       ? { holdId: pending.holdId, slot: pending.slot, deadline: new Date(pending.deadline).toISOString(), choices: pending.choices }
       : null;
-    // The hand-offs still open: not booked, not answered with [I didn't], and younger than the time [I booked it] keeps working.
-    const open = [...handoffs].filter(([, x]) => !x.booked && !x.declined && at - x.at < LIMITS.handoffKeepMs)
+    // The hand-offs still open: nothing is booked, they were not answered with [I didn't], and [I booked it] still works.
+    const today = zonedParts(now()).dateStr;
+    const open = booked ? [] : [...handoffs].filter(([, x]) => !x.declined && at - x.at < LIMITS.handoffKeepMs && x.slot.date >= today)
       .map(([holdId, x]) => ({ holdId, slot: x.slot, at: new Date(x.at).toISOString() }));
     return {
       awaiting, handoffs: open,
       id: r.id ?? null, name: r.name ?? r.target.name, platform: r.platform ?? 'doordash', enabled: r.enabled !== false,
       phase: shown, testMode: r.testMode, linkOnly: r.linkOnly === true, target: r.target.name, lastTickAt: s.lastTickAt,
-      nextTickAt: s.nextTickAt && early < Date.parse(s.nextTickAt) ? new Date(early).toISOString() : s.nextTickAt,
+      nextTickAt: booked ? null : s.nextTickAt && early < Date.parse(s.nextTickAt) ? new Date(early).toISOString() : s.nextTickAt,
       // holding: a table is being held, from the moment the bot asks the platform for it, whatever the switch says by now.
-      hold: s.hold, holding: phase === 'holding', booked: memBooked ?? s.booked, backoff: s.backoff, lastError, lastErrorAt, lastOkAt, pause: activePause(r, now()),
+      hold: s.hold, holding: phase === 'holding', booked, backoff: s.backoff, lastError, lastErrorAt, lastOkAt, pause: activePause(r, now()),
       holdCooldownUntil: cooling ? s.holdCooldownUntil : null,
       // Links keep coming though the login is out: said only of a restaurant that only sends links, while it watches.
       // One that may hold watches nothing then, and one off, paused or resting sends nothing.
@@ -318,33 +322,51 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   // What became of a booking is told until one chat app has it (unsent, in its record): there may be no internet just then, or the bot
   // is closed before the message is out. The loop calls this too, for a restaurant that makes no checks (src/main.mjs).
   async function tellBooked(more = {}) {
-    const current = () => memBooked ?? store.readState().booked;
-    const { unsent, ...known } = current() ?? {};
+    const { unsent, ...known } = booking() ?? {};
     if (!unsent) return;
     const { kind, text, link } = unsent;
     const sent = await notifier.send(kind, text, { ...(link ? { link } : {}), ...more });
     if (!sent && notifier.names?.length !== 0) return; // with no chat app set up there is nobody to tell
-    if (current()?.at !== known.at) return; // 'Forget this booking' was pressed meanwhile
+    if (booking()?.at !== known.at) return; // 'Forget this booking' was pressed meanwhile
     if (memBooked) memBooked = known;
     try { store.writeState({ booked: known }); } catch { /* it is told once more after a start, which is no harm */ }
   }
 
-  // [I booked it] / [I didn't] after a hand-off. [I booked it] locks the restaurant like a booking, so the
-  // bot never books it a second time. The entry stays until it expires: a mistaken [I didn't] can still be
-  // followed by [I booked it], and a second tap changes nothing.
+  // [I booked it], under the link of a table or after a hand-off. It locks the restaurant like a booking, so no more links come and the
+  // bot never books it a second time. The last tap counts, but none takes the place of a booking that the bot made, or may have made.
+  // slot: its time and its party size are null where the alert did not know them.
+  async function bookedByHand(slot) {
+    if (slot.date < zonedParts(now()).dateStr) return 'over';
+    const before = booking();
+    if (before && before.via !== 'manual') return 'locked';
+    if (before && slotKey(before.slot) === slotKey(slot)) return 'accepted'; // a second tap
+    const at = now().toISOString();
+    recordBooked({ at, slot, reservationId: null, via: 'manual' });
+    event('booked', { slot, reservationId: null, via: 'manual' });
+    await notifier.send('manualBooked', msg.manualBooked(slot), { buttons: watchAgainButtons(store.id, at), noButtons: msg.undoOnDashboard() });
+    return 'accepted';
+  }
+
+  // [Watch again] under the answer to [I booked it]. It ends the booking it was sent for (at) and no other.
+  async function watchAgain(at) {
+    const booked = booking();
+    if (!booked) return 'none';
+    if (booked.via !== 'manual' || booked.at !== at) return 'other';
+    const on = store.readRules().enabled !== false;
+    clearBooked();
+    await notifier.send('watchAgain', msg.watchAgain(booked.slot, { on }));
+    return 'accepted';
+  }
+
+  // [I booked it] / [I didn't] after a hand-off. The entry stays until it expires: a mistaken [I didn't] can still be followed by
+  // [I booked it], and that one by [Watch again].
   async function handoffDone(holdId, booked) {
     const h = handoffs.get(holdId);
     if (!h) return 'unknown';
-    if (h.booked) return booked ? 'accepted' : 'locked';
-    if (!booked) {
-      h.declined = true;
-      event('handoff_not_booked', { holdId, slot: h.slot });
-      return 'accepted';
-    }
-    h.booked = true;
-    recordBooked({ at: now().toISOString(), slot: h.slot, reservationId: null, via: 'manual' });
-    event('booked', { slot: h.slot, reservationId: null, via: 'manual' });
-    await notifier.send('manualBooked', msg.manualBooked(h.slot));
+    if (booked) return bookedByHand(h.slot);
+    h.declined = true;
+    if (isBooked()) return 'locked';
+    event('handoff_not_booked', { holdId, slot: h.slot });
     return 'accepted';
   }
 
@@ -533,7 +555,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       return 'test';
     }
     // [I booked it] may have recorded a booking while this slot waited for ✅.
-    if (memBooked || store.readState().booked) {
+    if (isBooked()) {
       const released = await safeRelease(hold);
       event('confirm_skipped_booked', { holdId: hold.id, slot: brief(slot), via });
       await notifier.send('alreadyBooked', msg.alreadyBooked(slot));
@@ -1198,7 +1220,5 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     return { delayMs, phase };
   }
 
-  const isBooked = () => Boolean(memBooked || store.readState().booked);
-
-  return { init, tick, off, decide, status, clearBooked, handoffDone, isBooked, tellBooked };
+  return { init, tick, off, decide, status, clearBooked, bookedByHand, watchAgain, handoffDone, isBooked, tellBooked };
 }
