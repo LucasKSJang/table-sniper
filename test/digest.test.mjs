@@ -74,6 +74,11 @@ test('the digest gives each restaurant its checks, tables, fast windows and the 
   assert.match(text, /If this summary does not come around 10 PM each night/);
 });
 
+test('a booking known only by its day is in the summary with the day alone', () => {
+  const day = { carbone: { booked: { slot: { date: '2027-01-27', time: null, partySize: null } } } };
+  assert.match(buildDigest({ now: NOW, rules, observations, events: [], states: day }), /Carbone: booked, so resting \(Wed 1\/27\)$/m);
+});
+
 // The summary tells the day as it was watched, whatever the rules say by the evening: each change of them names the fast windows that it
 // brings and those that it takes away.
 const [TEN, FIVE_PAST, ELEVEN] = [{ start: '09:58', end: '10:10' }, { start: '10:03', end: '10:10' }, { start: '10:58', end: '11:05' }];

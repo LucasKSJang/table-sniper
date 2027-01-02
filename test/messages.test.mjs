@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalMessage, handoffButtons, fmtDate, statusText, datePickerButtons, timePickerButtons, pauseButtons, restaurantPickerButtons, decideReply, handoffReply, MENU, fmtZoned, hostFor } from '../src/messages.mjs';
+import { approvalMessage, handoffButtons, fmtDate, fmtSlot, statusText, datePickerButtons, timePickerButtons, pauseButtons, restaurantPickerButtons, decideReply, handoffReply, MENU, fmtZoned, hostFor } from '../src/messages.mjs';
 import { setTimeZone, DEFAULT_TIME_ZONE } from '../src/time.mjs';
 
 test('fmtDate shows the weekday and M/D', () => {
@@ -311,6 +311,19 @@ test('the lock messages say watching comes back by itself after the booked day',
   for (const text of [msgs.manualBooked(s), msgs.uncertain(s, 'https://x')]) {
     assert.match(text, /resumes after the booked date\. To resume sooner,[\s\S]*'Forget this booking'/);
   }
+});
+
+// The link of a day whose times the bot could not read says which day it is and no more, and so does a booking made through it.
+test('a booking known only by its day is told as the day', () => {
+  const day = { date: '2027-01-15', time: null, partySize: null };
+  assert.equal(fmtSlot(day), 'Fri 1/15');
+  assert.equal(fmtSlot({ ...day, partySize: 2 }), 'Fri 1/15 · for 2');
+  assert.equal(fmtSlot({ ...day, time: '19:30', partySize: 2 }), 'Fri 1/15 7:30 PM · for 2');
+  assert.equal(msgs.bookedOver(day), '🔓 The booking date Fri 1/15 has passed, so watching resumes.');
+  assert.match(msgs.bookedHeld(day), /^🔒 The booking date Fri 1\/15 has passed, but/);
+  const status = statusText({ phase: 'booked', testMode: false, target: 'Carbone', lastTickAt: null, nextTickAt: null, hold: null,
+    booked: { at: '2027-01-10T15:00:00.000Z', slot: day, reservationId: null, via: 'manual' }, backoff: null, lastError: null, pause: null });
+  assert.ok(status.split('\n').includes('Booked: Fri 1/15'), status);
 });
 
 // Alerts that send the person to the computer the bot runs on call it that on every platform, and name the file that

@@ -810,7 +810,7 @@ function ruleDay(date) {
   const [day, now] = [dayParts(date), dayParts(todayStr())];
   return shortDay(date) + (day && Math.abs((day.y - now.y) * 12 + day.m - now.m) > 9 ? `/${day.y}` : '');
 }
-const shortWhen = (date, time) => `${shortDay(date)} ${B.clock12(time)}`;
+const shortWhen = (date, time) => (time ? `${shortDay(date)} ${B.clock12(time)}` : shortDay(date));
 const fmt = iso => { if (!iso) return '-'; const { date, hm } = zoneAt(Date.parse(iso)); return shortWhen(date, hm); };
 const slotDay = date => { const p = dayParts(date); return p ? `${WEEKDAYS[p.wd]}, ${MONTHS[p.m - 1]} ${p.d}` : String(date); };
 const ordinal = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;

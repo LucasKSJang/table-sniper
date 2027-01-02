@@ -434,6 +434,13 @@ test('a hand-off line says that the table is left to the person, never that the 
   assert.equal(line, 'The bot left a table at Oresh for you to book yourself: Fri Dec 25 at 7:00 PM for 2.');
 });
 
+test('the line of a booking known only by its day names the day, and the number of people where it is known', () => {
+  const line = more => tickerLines([{ at: ago(1000), kind: 'booked', restaurant: 'oresh', reservationId: null, via: 'manual', slot: { ...slot(), ...more } }], NOW, { oresh: 'Oresh' });
+  assert.deepEqual(line({}), ['A table is booked at Oresh: Fri Dec 25 at 7:00 PM for 2.']);
+  assert.deepEqual(line({ time: null }), ['A table is booked at Oresh: Fri Dec 25 for 2.']);
+  assert.deepEqual(line({ time: null, partySize: null }), ['A table is booked at Oresh: Fri Dec 25.']);
+});
+
 // New York reads 7:30 PM, not 19:30. A range names the half of the day once where both ends share it.
 test('a time is written with AM or PM, and so is a range of two', () => {
   const times = { '00:00': '12:00 AM', '00:05': '12:05 AM', '07:00': '7:00 AM', '09:58': '9:58 AM', '11:59': '11:59 AM', '12:00': '12:00 PM', '19:30': '7:30 PM', '23:59': '11:59 PM',

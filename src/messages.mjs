@@ -18,9 +18,10 @@ export const hostFor = platform => (platform === 'darwin'
     apps: 'the Start menu', copy: 'drag over it, then right-click' });
 export const HOST = hostFor(process.platform);
 
-// 'Mon 10/26 7:30 PM', from the date and the time that a slot, a rule or a pause has.
-export const fmtWhen = (date, time) => `${fmtDate(date)} ${clock12(time)}`;
-export const fmtSlot = s => `${fmtWhen(s.date, s.time)} · for ${s.partySize}`;
+// 'Mon 10/26 7:30 PM', from the date and the time that a slot, a rule or a pause has. Of a booking that a person made through the link of
+// a day, only the day may be known: its time, or its party size, is null then.
+export const fmtWhen = (date, time) => (time ? `${fmtDate(date)} ${clock12(time)}` : fmtDate(date));
+export const fmtSlot = s => `${fmtWhen(s.date, s.time)}${s.partySize ? ` · for ${s.partySize}` : ''}`;
 const fmtUsd = n => `$${n.toFixed(2)}`;
 export function fmtZoned(iso) {
   if (!iso) return '-';

@@ -2449,6 +2449,19 @@ test("the chat's Status has the word of the list for a Resy table and for a book
   }
 });
 
+test('a booking known only by its day shows the day on its ticket and in the panel', async () => {
+  const slot = { date: '2026-12-26', time: null, partySize: null };
+  const page = await runPage(listOf(PRESETS.carbone), { now: TODAY,
+    status: [st('carbone', { phase: 'booked', booked: { at: '2026-12-20T15:00:00Z', slot, reservationId: null, via: 'manual' } })] });
+  const [ticket] = ticketsOf(page);
+  assert.equal(byClass(ticket, 'stamp').textContent, 'Booked');
+  assert.match(textOf(ticket), /Sat, Dec 26/);
+  await openFor(page, 'Carbone');
+  const box = textOf(page.$('status'));
+  assert.match(box, /Booked: Sat 12\/26(?! )/);
+  assert.doesNotMatch(textOf(ticket) + box, /null/);
+});
+
 // The bot pressed the final button and could not read the result. Only the front ticket has the line that says so.
 test('a booking the bot is not sure of is never called booked: its ticket, in front or behind, its row and its panel say to check it', async () => {
   const slot = { date: '2026-12-26', time: '19:00', partySize: 2 };

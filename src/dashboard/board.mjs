@@ -210,7 +210,8 @@ export function fmtDay(date) {
   if (!y || !m || !d) return String(date);
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${MONTHS[m - 1]} ${d}`;
 }
-const fmtSlot = s => `${fmtDay(s.date)} at ${clock12(s.time)} for ${s.partySize}`;
+// A booking can be known by its day alone (src/messages.mjs fmtWhen).
+const fmtSlot = s => `${fmtDay(s.date)}${s.time ? ` at ${clock12(s.time)}` : ''}${s.partySize ? ` for ${s.partySize}` : ''}`;
 // '19:30' as '7:30 PM', with its seconds where it has them. Whatever else it is given stays as it is.
 export function clock12(time) {
   const [, h, rest] = /^(\d{1,2})(:\d{2}(?::\d{2})?)$/.exec(time) ?? [];
