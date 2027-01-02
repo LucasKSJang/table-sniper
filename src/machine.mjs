@@ -202,9 +202,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
 
   function init() {
     const st = store.readState();
-    if (st.hold?.pressed && !st.booked) {
-      // The bot was closed between the final button and the site's answer. The table may be booked, so it counts as booked, and the
-      // person hears so at once (tellBooked).
+    if (st.hold?.pressed && (!st.booked || st.booked.via === 'manual')) {
+      // The bot was closed between the final button and the site's answer. The table may be booked, so it counts as booked, also where
+      // the person has just told of another (bookedByHand), and the person hears so at once (tellBooked).
       const { slot, pressed: { at, via, link } } = st.hold;
       const reason = 'the bot was closed before the answer came';
       const unsent = { kind: 'uncertain', text: msg.uncertain(slot, link, platformLabel()), link };
@@ -297,8 +297,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
 
   // Called by the dashboard's "Forget this booking" once the user has checked.
   function clearBooked() {
+    store.writeState({ booked: null }); // first: what the disk does not let go of stays booked in memory too
     memBooked = null;
-    store.writeState({ booked: null });
     event('booked_reset');
   }
 
@@ -337,6 +337,14 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     try { store.writeState({ booked: known }); } catch { /* it is told once more after a start, which is no harm */ }
   }
 
+  // The answer to [I booked it], with [Watch again]. One that no chat app took comes at the next tap on that table.
+  let unheard = null; // at of the booking whose answer did not arrive
+  async function sayRecorded({ at, slot }) {
+    unheard = null;
+    const sent = await notifier.send('manualBooked', msg.manualBooked(slot), { buttons: watchAgainButtons(store.id, at), noButtons: msg.undoOnDashboard() });
+    if (!sent) unheard = at;
+  }
+
   // [I booked it], under the link of a table or after a hand-off. It locks the restaurant like a booking, so no more links come and the
   // bot never books it a second time. The last tap counts, but none takes the place of a booking that the bot made, or may have made.
   // It can come while a check is under way. From then on that check tells of no table, and one that it holds goes back (dropHold).
@@ -345,12 +353,15 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     if (slot.date < zonedParts(now()).dateStr) return 'over';
     const before = booking();
     if (before && before.via !== 'manual') return 'locked';
-    if (before && slotKey(before.slot) === slotKey(slot)) return 'accepted'; // a second tap
-    const at = now().toISOString();
-    recordBooked({ at, slot, reservationId: null, via: 'manual' });
+    if (before && slotKey(before.slot) === slotKey(slot)) { // a second tap
+      if (before.at === unheard) await sayRecorded(before);
+      return 'accepted';
+    }
+    const record = { at: now().toISOString(), slot, reservationId: null, via: 'manual' };
+    recordBooked(record);
     answerQuestion('booked');
     event('booked', { slot, reservationId: null, via: 'manual' });
-    await notifier.send('manualBooked', msg.manualBooked(slot), { buttons: watchAgainButtons(store.id, at), noButtons: msg.undoOnDashboard() });
+    await sayRecorded(record);
     return 'accepted';
   }
 
@@ -397,9 +408,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       return holdsNothing() || hold.expiresAt?.getTime() <= now().getTime();
     }
   }
-  const sayStillHeld = slot => notifier.send('released', msg.releaseFailed(slot));
   // A message about one table. Nobody wants one after [I booked it]: "Book it yourself" would come right after the booking.
   const tellTable = async (kind, text, opts) => (memBooked ? null : notifier.send(kind, text, opts));
+  const sayStillHeld = slot => tellTable('released', msg.releaseFailed(slot));
   // What goes with every link that the person books a table with: [I booked it] under it. slot: the table, or a day with null for what the
   // alert does not know.
   const toBook = (slot, link) => ({ link, buttons: bookedButtons(store.id, slot) });
@@ -579,7 +590,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (!released) await sayStillHeld(slot);
       return 'test';
     }
-    // [I booked it] may have recorded a booking while this slot waited for ✅.
+    // The last look before the final button. A tap on [I booked it] has ended this try already (dropHold), but whatever came between, no
+    // second table is booked.
     if (isBooked()) {
       const released = await safeRelease(hold);
       event('confirm_skipped_booked', { holdId: hold.id, slot: brief(slot), via });
@@ -675,7 +687,6 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     try {
       co = await bounded(adapter.checkout(hold), lim.checkout, 'checkout');
     } catch (err) {
-      if (memBooked) return dropHold(hold, slot);
       const shot = await safeShot('checkout-failed');
       const released = await safeRelease(hold);
       event('checkout_failed', { error: String(err.message ?? err) });

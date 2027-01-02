@@ -2815,6 +2815,16 @@ test('a tap while a table goes back whose question has run out, or was answered 
   }
 });
 
+test('a tap while a table goes back that the site then keeps: the person does not hear that it is still held', async () => {
+  for (const plan of [{}, { checkout: () => { throw new Error('checkout HTTP 500'); } }]) {
+    const { machine, sent, store } = tapping(setup, { rules: testModeOff, adapterPlan: tap => ({ listSlots: found([slot('2026-10-20', '19:00')]), hold: shortly, ...plan,
+      release: async () => { await tap(); refuses(); } }) });
+    await machine.tick();
+    assert.deepEqual(kinds(sent), ['slotFound', ...(plan.checkout ? [] : ['approval']), 'manualBooked']);
+    assert.ok(store.readEvents().some(e => e.kind === 'release_failed')); // it is in the log
+  }
+});
+
 test("a tap while the bot hands a table over: no second link follows", async () => {
   const { machine, sent } = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: holdOk('h1', 290_000), release: tap }) });
   const p = machine.tick();
@@ -3000,6 +3010,22 @@ test('over Telegram, a tap under a link stops the links, and [Watch again] bring
   assert.deepEqual(links(), ['Mon 10/12 7:00 PM · for 2', 'Mon 10/12 8:00 PM · for 2']);
 });
 
+// Both tables may be booked then, and only the one that the bot pressed for has to be looked up.
+test('a bot that is closed at the final button right after a tap takes its own table for the booked one', async () => {
+  let left = null;
+  const first = tapping(setup, { rules: autoOn, adapterPlan: tap => ({ listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'),
+    confirm: async () => { await tap(); left = first.store.readState(); return { ok: true }; } }) });
+  await first.machine.tick();
+  assert.deepEqual([left.booked.via, Boolean(left.hold.pressed)], ['manual', true]);
+  const next = setup({ rules: autoOn, state: left });
+  next.machine.init();
+  const { hold, booked } = next.store.readState();
+  assert.deepEqual([hold, booked.slot, booked.via, booked.uncertain], [null, { date: '2026-10-20', time: '19:00', partySize: 2 }, 'auto', true]);
+  await next.machine.tick();
+  assert.deepEqual(kinds(next.sent), ['uncertain']);
+  assert.equal(await next.machine.watchAgain(left.booked.at), 'other');
+});
+
 // ----- [I booked it] under the link of a table -----
 // The person booked through a link that the bot sent, and tapped the button under it, which says the table or, where the alert did not
 // know them, leaves out its time or its party size.
@@ -3031,6 +3057,20 @@ test('a second tap on the same table says nothing more, and one for another tabl
   assert.deepEqual(store.readState().booked.slot, { date: '2026-10-22', time: null, partySize: null });
   assert.match(sent[1].text, /^🔒 Recorded: you booked Thu 10\/22 yourself\./);
   assert.notDeepEqual(sent[1].buttons, sent[0].buttons); // each takes back its own booking
+});
+
+// Without the answer there is no [Watch again], and what shows over the chat for a moment is soon gone.
+test('an answer that did not arrive comes at the next tap on that table', async () => {
+  let t = NOON.getTime();
+  let online = false;
+  const { machine, sent, store } = setup({ clock: () => new Date(t), notify: () => (online ? {} : null) });
+  for (const on of [false, false, true, true]) {
+    online = on;
+    t += 1000;
+    assert.equal(await machine.bookedByHand(mine('2026-10-20', '19:00', 2)), 'accepted');
+  }
+  assert.deepEqual(sent.map(x => [x.kind, under(x)]), Array(3).fill(['manualBooked', [`again:eightysix:${store.readState().booked.at}`]]));
+  assert.equal(store.readEvents().filter(e => e.kind === 'booked').length, 1);
 });
 
 // The link of last week is still in the chat, with its button.
@@ -3098,6 +3138,24 @@ test('[Watch again] ends the booking also while the list of restaurants cannot b
   assert.equal(await machine.watchAgain(store.readState().booked.at), 'accepted');
   assert.equal(store.readState().booked, null);
   assert.equal(sent.at(-1).text, '🔓 Tue 10/20 7:00 PM no longer counts as booked, so watching resumes.');
+});
+
+// What the bot knows in memory and what is on the disk must not part: the check that is under way would send links for a restaurant that
+// still counts as booked.
+test('a booking that the disk does not let go of stays, for the check that is under way too', async () => {
+  let full = false;
+  const env = setup({ linkOnly: true, store: s => ({ ...s, writeState: (...a) => { if (full) throw new Error('ENOSPC'); return s.writeState(...a); } }),
+    adapterPlan: { listSlots: async () => {
+      await env.machine.bookedByHand(mine('2026-10-20', '19:00', 2));
+      full = true;
+      await assert.rejects(env.machine.watchAgain(env.machine.status().booked.at), /ENOSPC/);
+      assert.throws(() => env.machine.clearBooked(), /ENOSPC/);
+      full = false;
+      return found([slot('2026-10-12', '19:00')]);
+    } } });
+  assert.equal((await env.machine.tick()).phase, 'booked');
+  assert.deepEqual(kinds(env.sent), ['manualBooked']);
+  assert.equal(env.store.readState().booked.slot.date, '2026-10-20');
 });
 
 // Each answer keeps its button in the chat. The one of a booking taken back long ago must not take back a later one, least of all the bot's.
