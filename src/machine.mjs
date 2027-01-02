@@ -218,12 +218,17 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     sweep = createSweep(st.sweep);
   }
 
+  // Ends the question that waits, if there is one: with the person's decision, or with 'booked' once [I booked it] has made it pointless.
+  function answerQuestion(decision) {
+    const p = pending;
+    pending = null;
+    p?.resolve(decision);
+  }
+
   function decide(holdId, decision) {
     if (!pending || pending.holdId !== holdId) return 'unknown';
     if (now().getTime() > pending.deadline) return 'expired';
-    const p = pending;
-    pending = null;
-    p.resolve(decision);
+    answerQuestion(decision);
     return 'accepted';
   }
 
@@ -334,6 +339,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
 
   // [I booked it], under the link of a table or after a hand-off. It locks the restaurant like a booking, so no more links come and the
   // bot never books it a second time. The last tap counts, but none takes the place of a booking that the bot made, or may have made.
+  // It can come while a check is under way. From then on that check tells of no table, and one that it holds goes back (dropHold).
   // slot: its time and its party size are null where the alert did not know them.
   async function bookedByHand(slot) {
     if (slot.date < zonedParts(now()).dateStr) return 'over';
@@ -342,6 +348,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     if (before && slotKey(before.slot) === slotKey(slot)) return 'accepted'; // a second tap
     const at = now().toISOString();
     recordBooked({ at, slot, reservationId: null, via: 'manual' });
+    answerQuestion('booked');
     event('booked', { slot, reservationId: null, via: 'manual' });
     await notifier.send('manualBooked', msg.manualBooked(slot), { buttons: watchAgainButtons(store.id, at), noButtons: msg.undoOnDashboard() });
     return 'accepted';
@@ -387,6 +394,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
   }
   const sayStillHeld = slot => notifier.send('released', msg.releaseFailed(slot));
+  // A message about one table. Nobody wants one after [I booked it]: "Book it yourself" would come right after the booking.
+  const tellTable = async (kind, text, opts) => (memBooked ? null : notifier.send(kind, text, opts));
 
   // An answer DoorDash counted tables in but the parser could not read, kept next to the screenshots so the
   // parser can be fixed from the real text. Its path, or null.
@@ -523,6 +532,15 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     else await sayStillHeld(slot);
   }
 
+  // [I booked it] came while the bot was at this table. It goes back without a word, since "Released the held table" right after "you
+  // booked it" would read as if the booking were gone. What was asked about it got no answer, so it may be asked again.
+  async function dropHold(hold, slot) {
+    const released = await safeRelease(hold);
+    event('released', { holdId: hold.id, why: 'booked', released });
+    asked.delete(slotKey(slot));
+    return 'wait';
+  }
+
   // Why the bot may not book this table by itself any more, by the rules as they are now; null while it may. A check would still
   // have to look for its party size and its date, and the functions that picked the rule for the table say whether one still
   // covers it, at the price it turned out to have.
@@ -592,7 +610,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const shot = await safeShot('confirm-failed');
     const released = await safeRelease(hold);
     event('confirm_failed', { reason: r.reason });
-    await notifier.send('confirmFailed', msg.confirmFailed(slot, r.reason), { photo: shot });
+    await notifier.send('confirmFailed', msg.confirmFailed(slot, r.reason, { watching: !memBooked }), { photo: shot });
     if (!released) await sayStillHeld(slot);
     return 'failed';
   }
@@ -603,20 +621,20 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const h = await bounded(adapter.hold(slot), lim.hold, 'hold');
     if (!h.ok) {
       event('hold_failed', { slot: brief(slot), reason: h.reason, detail: h.detail ?? null });
-      if (h.reason === 'gone') { await notifier.send('lost', msg.lost(slot, now().getTime() - foundAt)); return 'lost'; }
+      if (h.reason === 'gone') { await tellTable('lost', msg.lost(slot, now().getTime() - foundAt)); return 'lost'; }
       if (h.reason === 'refused') {
         // No other table is tried now: the person gets the link, and for a while the bot only sends links.
         store.writeState({ holdCooldownUntil: new Date(now().getTime() + LIMITS.holdCooldownMs).toISOString() });
-        if (await notifier.send('refused', msg.refused(slot, link, platformLabel()), { link })) markLinked(slot); // it carries the link
+        if (await tellTable('refused', msg.refused(slot, link, platformLabel()), { link })) markLinked(slot); // it carries the link
         return 'stop';
       }
       if (h.reason === 'captcha') {
         // Never solve it; the user books by hand, and the bot only links for a while.
         store.writeState({ holdCooldownUntil: new Date(now().getTime() + LIMITS.holdCooldownMs).toISOString() });
-        if (await notifier.send('captcha', msg.captcha(slot, link, platformLabel()), { link })) markLinked(slot);
+        if (await tellTable('captcha', msg.captcha(slot, link, platformLabel()), { link })) markLinked(slot);
         return 'stop';
       }
-      if (h.reason === 'no_card') { await notifier.send('noCard', msg.noCard(slot, link), { link }); return 'stop'; }
+      if (h.reason === 'no_card') { await tellTable('noCard', msg.noCard(slot, link), { link }); return 'stop'; }
       // 'wait': the session or the site is the problem, not the slot, so the slot is tried again as
       // soon as the bot can.
       if (h.reason === 'rate_limited') { await blocked(now(), { status: 'rate_limited', httpStatus: 429, retryAfterSec: h.retryAfterSec }); return 'wait'; }
@@ -624,20 +642,22 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (h.reason === 'challenge') { await challenge(now()); return 'wait'; }
       if (h.reason === 'ui_changed') {
         const shot = await safeShot('ui-changed');
-        await notifier.send('uiChanged', msg.uiChanged(slot, link), { photo: shot, link });
+        await tellTable('uiChanged', msg.uiChanged(slot, link), { photo: shot, link });
         return 'stop';
       }
       setError(`Hold error: ${h.detail ?? h.reason}`);
-      await notifier.send('holdError', msg.holdError(slot, link, h.detail ?? h.reason), { link });
+      await tellTable('holdError', msg.holdError(slot, link, h.detail ?? h.reason), { link });
       return 'stop';
     }
     const hold = h.hold;
     store.writeState({ hold: holdRecord(hold, slot) });
     event('held', { slot: brief(slot), holdId: hold.id, expiresAt: hold.expiresAt?.toISOString() ?? null, ms: now().getTime() - foundAt });
+    if (memBooked) return dropHold(hold, slot);
     let co;
     try {
       co = await bounded(adapter.checkout(hold), lim.checkout, 'checkout');
     } catch (err) {
+      if (memBooked) return dropHold(hold, slot);
       const shot = await safeShot('checkout-failed');
       const released = await safeRelease(hold);
       event('checkout_failed', { error: String(err.message ?? err) });
@@ -647,6 +667,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
     if (co.chargeNowUsd === null) event('price_unread', { holdId: hold.id, seen: co.priceSeen ?? null });
     const shot = await safeShot('hold');
+    if (memBooked) return dropHold(hold, slot);
     if (autoAllowed(decision, co.chargeNowUsd)) return finish(hold, slot, 'auto', link, co);
     const expires = hold.expiresAt ? hold.expiresAt.getTime() : now().getTime() + LIMITS.defaultHoldMs;
     const deadline = expires - LIMITS.approvalMarginMs;
@@ -658,10 +679,11 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // never arrives, release the table and leave it to the next check.
     const answers = { buttons: m.buttons, noButtons: msg.answerOnDashboard() };
     let delivered = await notifier.send('approval', m.text, { photo: shot, ...answers });
-    for (let i = 0; !delivered && i < LIMITS.approvalResends && now().getTime() < deadline - LIMITS.approvalResendMarginMs; i++) {
+    for (let i = 0; !delivered && !memBooked && i < LIMITS.approvalResends && now().getTime() < deadline - LIMITS.approvalResendMarginMs; i++) {
       await sleep(LIMITS.approvalResendGapMs);
-      delivered = await notifier.send('approval', m.text, answers);
+      delivered = await tellTable('approval', m.text, answers);
     }
+    if (memBooked) return dropHold(hold, slot);
     if (!delivered) {
       const released = await safeRelease(hold);
       setError(msg.approvalUnsent(notifier.names ?? []));
@@ -671,6 +693,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     }
     asked.set(slotKey(slot), now().getTime());
     const d = await waitDecision(hold.id, deadline, { slot: brief(slot), choices: view.handoff === true ? ['confirm', 'manual', 'cancel'] : ['confirm', 'cancel'] });
+    if (d === 'booked') return dropHold(hold, slot);
     if (d === 'confirm') return finish(hold, slot, 'approve', link, co);
     if (d === 'manual') {
       // Nothing is held, so close the window at once and hand the user the link.
@@ -679,7 +702,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       for (const [id, x] of handoffs) if (at - x.at > LIMITS.handoffKeepMs) handoffs.delete(id);
       handoffs.set(hold.id, { slot: brief(slot), at });
       event('handoff', { holdId: hold.id, slot: brief(slot), released });
-      await notifier.send('handoff', msg.handoff(slot, link), { buttons: handoffButtons(hold.id), noButtons: msg.answerOnDashboard(), link });
+      await tellTable('handoff', msg.handoff(slot, link), { buttons: handoffButtons(hold.id), noButtons: msg.answerOnDashboard(), link });
       return 'handoff';
     }
     await letGo(hold, slot, d);
@@ -696,7 +719,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const detail = String(err?.message ?? err);
       setError(`Error while holding a table: ${detail}`);
       event('attempt_error', { slot: brief(slot), error: detail });
-      await notifier.send('holdError', msg.holdError(slot, link, detail), { link });
+      await tellTable('holdError', msg.holdError(slot, link, detail), { link });
       outcome = 'stop';
     } finally {
       // Together with a booking, which the disk may not have taken a moment ago.
@@ -804,6 +827,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const last = date => dayLinkedAt.get(date) ?? -Infinity;
     const dates = [...due.keys()].filter(d => fast || now().getTime() - last(d) >= LIMITS.dayLinkGapMs).sort();
     for (const date of dates.slice(0, room)) {
+      if (memBooked) return; // [I booked it], maybe under the link just sent
       const sizes = due.get(date).sort((a, b) => a - b);
       event('day_open', { date, partySizes: sizes });
       const dayLink = linkFor({ date, partySize: sizes[0] });
@@ -1025,7 +1049,8 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // A link alert counts as sent only once a chat app took it, so a failed one goes out again on the next check. tried: what this
     // check has sent, or tried to.
     const tried = new Set();
-    const isNews = s => !announced.has(slotKey(s)) && !tried.has(slotKey(s));
+    // Nothing is, once the person has booked (bookedByHand).
+    const isNews = s => !memBooked && !announced.has(slotKey(s)) && !tried.has(slotKey(s));
     const alertOnce = async (s, makeText, ev, link) => {
       if (!isNews(s)) return;
       tried.add(slotKey(s));
@@ -1179,6 +1204,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     await sendRest(byLink(res.slots));
     if (!linkOnly) {
       for (const s of best(res.slots.filter(x => !x.viaButton && isWanted(x) && !recentlyAsked(x)))) {
+        if (memBooked) break;
         let decision = modeFor(s, rules);
         if (decision.mode === 'auto' && othersBooked()) {
           event('auto_asks_other_booked', { slot: brief(s), ruleId: decision.ruleId });

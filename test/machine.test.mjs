@@ -2468,8 +2468,8 @@ test("[I booked it] locks the restaurant as booked by hand; [I didn't] changes n
   assert.equal(await no.machine.handoffDone('nope', false), 'unknown');
 });
 
-// The user booked one slot by hand while the bot waits on another.
-test('a ✅ after [I booked it] does not book a second table', async () => {
+// The person taps ✅ for one table and, before the bot has pressed anything, says that another one is booked.
+test('a ✅ just before [I booked it] does not book a second table, and the person hears so', async () => {
   let t = NOON.getTime();
   const { machine, sent, store, adapter } = setupCarbone({ clock: () => new Date(t), adapterPlan: {
     listSlots: found([cslot('2026-10-21', '19:00'), cslot('2026-10-21', '19:30')]),
@@ -2481,12 +2481,36 @@ test('a ✅ after [I booked it] does not book a second table', async () => {
   t += 60_000;
   const second = machine.tick(); // 19:00 was asked a minute ago, so 19:30 is next
   await until(() => kinds(sent).filter(k => k === 'approval').length === 2);
-  assert.equal(await machine.handoffDone('h1', true), 'accepted');
   assert.equal(machine.decide('h2', 'confirm'), 'accepted');
+  assert.equal(await machine.handoffDone('h1', true), 'accepted');
   await second;
   assert.ok(!adapter.calls.some(c => c[0] === 'confirm'));
   assert.ok(kinds(sent).includes('alreadyBooked'));
   assert.equal(store.readState().booked.via, 'manual');
+});
+
+// The tap can also come first, and then the waiting question is worth nothing.
+test('[I booked it] while a question about another table waits takes the question back', async () => {
+  let t = NOON.getTime();
+  const { machine, sent, store, adapter } = setupCarbone({ clock: () => new Date(t), adapterPlan: {
+    listSlots: found([cslot('2026-10-21', '19:00')]), hold: () => ({ ok: true, hold: { id: `h${t}`, expiresAt: new Date(t + 290_000), slot: null } }) } });
+  const check = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  const holdId = machine.status().awaiting.holdId;
+  assert.equal(await machine.bookedByHand({ date: '2026-10-22', time: null, partySize: 4 }), 'accepted');
+  assert.equal(machine.status().awaiting, null);
+  assert.equal(machine.decide(holdId, 'confirm'), 'unknown'); // "That table was already released."
+  assert.equal((await check).phase, 'booked');
+  assert.deepEqual(adapter.calls.map(c => c[0]).filter(c => c === 'release' || c === 'confirm'), ['release']);
+  assert.equal(kinds(sent).at(-1), 'manualBooked'); // and no "Released the held table", which would sound like the booking is gone
+  assert.equal(store.readState().hold, null);
+  // Nobody answered that question, so it does not keep the table quiet for half an hour.
+  await machine.watchAgain(store.readState().booked.at);
+  t += 60_000;
+  const next = machine.tick();
+  await until(() => kinds(sent).filter(k => k === 'approval').length === 2);
+  machine.decide(machine.status().awaiting.holdId, 'cancel');
+  await next;
 });
 
 // With checks every minute, a slot the user turned down must not come back every minute.
@@ -2656,6 +2680,138 @@ test("an [I didn't] tapped by mistake can still be followed by [I booked it], an
   assert.equal(kinds(sent).filter(k => k === 'manualBooked').length, 1);
   assert.equal(await machine.handoffDone('h1', false), 'locked'); // after [I booked it] the lock stays
   assert.equal(store.readState().booked.via, 'manual');
+});
+
+// ----- [I booked it] while the bot is at work -----
+// Everything that a check found before the tap is old news. tapping: a restaurant whose tap comes from inside the bot's own work.
+function tapping(start, { adapterPlan = {}, ...options } = {}) {
+  const env = {};
+  const tap = () => env.machine.bookedByHand({ date: '2026-10-21', time: '19:00', partySize: 4 });
+  return Object.assign(env, start({ ...options, adapterPlan: adapterPlan(tap) }), { tap });
+}
+// What a check of a restaurant on links only can find: a table, a day whose times are unknown, and tables that could not be read.
+const allKinds = { ...found([slot('2026-10-12', '19:00')]), openDays: ['2026-10-13'], unanswered: ['2026-10-13'], unread: [{ date: '2026-10-12', count: 2, dashpass: 0, times: [] }] };
+
+test('a tap while a check reads: none of what it found is told, and all of it is once the restaurant is watched again', async () => {
+  let taps = 1;
+  const { machine, sent, store } = tapping(setup, { linkOnly: true, adapterPlan: tap => ({ listSlots: async () => { if (taps-- > 0) await tap(); return allKinds; } }) });
+  const r = await machine.tick();
+  assert.deepEqual([kinds(sent), r.phase], [['manualBooked'], 'booked']);
+  await machine.watchAgain(store.readState().booked.at);
+  await machine.tick();
+  assert.deepEqual(kinds(sent), ['manualBooked', 'watchAgain', 'slotAlert', 'slotAlert', 'slotAlert']);
+});
+
+test('a tap while DoorDash still answers: what its next answers bring is not told', async () => {
+  const { machine, sent } = tapping(setup, { linkOnly: true, adapterPlan: tap => ({ listSlots: async ({ dates, onAnswer }) => {
+    onAnswer({ date: dates[0], slots: [slot(dates[0], '19:00')], unread: [] });
+    await new Promise(r => setTimeout(r, 5));
+    await tap();
+    onAnswer({ date: dates[1], slots: [slot(dates[1], '19:00')], unread: [] });
+    return found(dates.map(d => slot(d, '19:00')));
+  } }) });
+  await machine.tick();
+  assert.deepEqual(kinds(sent), ['slotAlert', 'manualBooked']);
+});
+
+test('a tap under the first of several links: the others of that check stay unsent', async () => {
+  for (const answer of [found(['18:00', '19:00', '20:00'].map(time => slot('2026-10-12', time))),
+    { ...found([]), openDays: ['2026-10-12', '2026-10-13'], unanswered: ['2026-10-12', '2026-10-13'] }]) {
+    let env;
+    env = setup({ linkOnly: true, adapterPlan: { listSlots: answer },
+      notify: kind => { if (kind === 'slotAlert') env.machine.bookedByHand({ date: '2026-10-12', time: null, partySize: null }); return {}; } });
+    await env.machine.tick();
+    assert.deepEqual(kinds(env.sent), ['slotAlert', 'manualBooked']);
+  }
+});
+
+// The tap comes at each step between finding a table and the person's answer, where the bot asks first and where a rule lets it book.
+// shortly: a question that is asked all the same lapses at once, so that a test fails then instead of waiting for minutes.
+const shortly = holdOk('h1', 10_100);
+test('a tap while the bot is at a table: the table goes back, and nothing is asked, booked or said of it', async () => {
+  const autoRule = { id: 'a1', type: 'auto', dateFrom: '2026-10-21', dateTo: '2026-10-21', timeFrom: null, timeTo: null, maxChargeUsd: null, note: '' };
+  const readsCheckout = { chargeNowUsd: 0, requireCard: true, seating: '', policyText: '', dashpassExclusive: false };
+  const steps = {
+    'while it reads the tables': tap => ({ listSlots: async () => { await tap(); return found([cslot('2026-10-21', '19:30')]); } }),
+    'while it opens the booking window': tap => ({ hold: async () => { await tap(); return shortly; } }),
+    'while it reads the price': tap => ({ checkout: async () => { await tap(); return readsCheckout; } }),
+    'while it reads a price that it cannot read': tap => ({ checkout: async () => { await tap(); throw new Error('checkout HTTP 500'); } }),
+    'while it takes the picture': tap => ({ screenshot: async () => { await tap(); return 'shot.png'; } }),
+  };
+  for (const [when, plan] of Object.entries(steps)) {
+    for (const rules of [[], [autoRule]]) {
+      const { machine, sent, store, adapter } = tapping(setupCarbone, { over: { rules },
+        adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: shortly, ...plan(tap) }) });
+      const r = await machine.tick();
+      const label = `${when}, ${rules.length ? 'by a rule' : 'asking first'}`;
+      const reads = when === 'while it reads the tables';
+      assert.deepEqual(kinds(sent), reads ? ['manualBooked'] : ['slotFound', 'manualBooked'], label);
+      const calls = adapter.calls.map(c => c[0]);
+      assert.deepEqual(['hold', 'release', 'confirm'].map(c => calls.filter(x => x === c).length), reads ? [0, 0, 0] : [1, 1, 0], label);
+      assert.equal(calls.includes('checkout'), !reads && when !== 'while it opens the booking window', label); // it goes back at once
+      assert.deepEqual([r.phase, store.readState().booked.via, store.readState().hold], ['booked', 'manual', null], label);
+    }
+  }
+});
+
+test('a tap while the question is on its way: nobody is asked again, and the table goes back', async () => {
+  // A question that no chat app takes is sent again after ten seconds, up to three times.
+  for (const [arrives, comes, waits] of [[true, 'with it', 0], [false, 'with it', 0], [false, 'while it waits to send it again', 1]]) {
+    let env;
+    let naps = 0;
+    const tap = () => { env.machine.bookedByHand({ date: '2026-10-20', time: '19:00', partySize: 2 }); };
+    env = setup({ rules: testModeOff, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: arrives ? shortly : holdOk('h1', 290_000) },
+      sleep: async () => { naps++; if (comes !== 'with it') tap(); },
+      notify: kind => { if (kind !== 'approval') return {}; if (comes === 'with it') tap(); return arrives ? {} : null; } });
+    const r = await env.machine.tick();
+    assert.deepEqual([kinds(env.sent), r.phase, env.machine.status().awaiting, env.machine.status().lastError], [['slotFound', 'approval', 'manualBooked'], 'booked', null, null], comes);
+    assert.deepEqual([env.adapter.calls.filter(c => c[0] === 'release').length, naps], [1, waits], comes);
+  }
+});
+
+// "Book it yourself" would follow right after the booking. What the site said still counts: after a refusal the bot only sends links for a while.
+test('a tap while the bot tries for a table it does not get: nobody is told to book it', async () => {
+  const fails = { gone: 'lost', refused: 'refused', captcha: 'captcha', no_card: 'noCard', ui_changed: 'uiChanged', error: 'holdError', throws: 'holdError' };
+  for (const [reason, kind] of Object.entries(fails)) {
+    for (const taps of [true, false]) {
+      const { machine, sent, store } = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: async () => {
+        if (taps) await tap();
+        if (reason === 'throws') throw new Error('Target closed');
+        return { ok: false, reason };
+      } }) });
+      await machine.tick();
+      assert.deepEqual(kinds(sent), ['slotFound', taps ? 'manualBooked' : kind], reason);
+      assert.equal(Boolean(store.readState().holdCooldownUntil), ['refused', 'captcha'].includes(reason), reason);
+    }
+  }
+});
+
+test("a tap while the bot hands a table over: no second link follows", async () => {
+  const { machine, sent } = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: holdOk('h1', 290_000), release: tap }) });
+  const p = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  machine.decide('h1', 'manual');
+  await p;
+  assert.deepEqual(kinds(sent), ['slotFound', 'approval', 'manualBooked']);
+});
+
+// The bot has pressed the final button for a table that the person said ✅ to. What becomes of that they hear in any case.
+test('a tap while the site answers the final button: the person hears how that ended, and the bot is not said to watch', async () => {
+  const pressed = async answer => {
+    const env = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: holdOk('h1', 290_000), confirm: async () => { await tap(); return answer; } }) });
+    const p = env.machine.tick();
+    await until(() => kinds(env.sent).includes('approval'));
+    env.machine.decide('h1', 'confirm');
+    await p;
+    return env;
+  };
+  const failed = await pressed({ ok: false, reason: 'HTTP 409' });
+  assert.deepEqual(failed.sent.slice(2).map(x => x.kind), ['manualBooked', 'confirmFailed']);
+  assert.equal(failed.sent.at(-1).text, '⚠ Confirming failed: Wed 10/21 7:30 PM · for 4 (HTTP 409).');
+  assert.equal(failed.store.readState().booked.via, 'manual');
+  const made = await pressed({ ok: true, reservationId: 'r9' });
+  assert.deepEqual(made.sent.slice(2).map(x => x.kind), ['manualBooked', 'booked']);
+  assert.deepEqual([made.store.readState().booked.via, made.store.readState().booked.slot.time], ['approve', '19:30']); // the bot's own, which is never lost sight of
 });
 
 // ----- [I booked it] under the link of a table -----

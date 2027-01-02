@@ -121,7 +121,8 @@ export const msg = {
   chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, also the minimized ones in the ${host.minimized}, then open Table Sniper on the ${host.computer} again.`,
   loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, open Table Sniper on the ${host.computer}.`,
   tickErrors: (n, detail, host = HOST) => `⚠ The bot hit ${n} errors in a row (${detail}).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. If you don't see them, look for them in the ${host.minimized}. The bot will try to reconnect.`,
-  confirmFailed: (slot, reason) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}). Watching again.`,
+  // watching: false when the person has booked another table by hand meanwhile.
+  confirmFailed: (slot, reason, { watching = true } = {}) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}).${watching ? ' Watching again.' : ''}`,
   uiChanged: (slot, url) => `🛠 The page layout changed, so the bot could not go on: ${fmtSlot(slot)}\nBook it yourself: ${url}`,
   // names: the channels set up (notifier.names).
   approvalUnsent: names => (names.length
