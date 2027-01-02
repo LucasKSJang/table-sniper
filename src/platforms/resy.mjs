@@ -237,7 +237,8 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
   const cfg = () => getTarget();
   // `${partySize}:${date}` -> { at, slots: Slot[] | null (answered, but never with times), times: what the last answer said, since when it says that }
   const timesRead = new Map();
-  // A table that was gone when the bot wanted to hold it: the reading that showed it is out of date, so the next check reads its day afresh.
+  // A table that was gone when the bot wanted to hold it, or that the person may have booked by hand: the reading that showed it is out of
+  // date, so the next check reads its day afresh.
   const readAfresh = slot => timesRead.delete(`${slot.partySize}:${listedOn(slot)}`);
   let refusals = 0; // finds in a row that Resy did not answer, all party sizes together; a pause starts the count again
   let pausedUntil = 0; // no find before this (ms), except in a fast window
@@ -511,7 +512,8 @@ export function createResyAdapter({ page, watchPage = page, getTarget, log = () 
       return { ok: false, uncertain: !(status >= 400 && status < 500), reason: `HTTP ${status}` };
     },
 
-    async release() {
+    async release(hold, { booked = false } = {}) {
+      if (booked) readAfresh(hold.slot);
       const closed = await closeWindow();
       log({ kind: 'resy_release', closed });
     },

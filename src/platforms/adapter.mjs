@@ -18,7 +18,8 @@
  * @property {(hold: Hold) => Promise<Checkout>} checkout
  * @property {(file: string) => Promise<string|null>} screenshot
  * @property {(hold: Hold) => Promise<{ok: true, reservationId: string} | {ok: false, reason: string}>} confirm
- * @property {(hold: Hold) => Promise<void>} release  throws while the table may still be held
+ * @property {(hold: Hold, how?: {booked?: boolean}) => Promise<void>} release  throws while the table may still be held
+ *   booked = the person has just booked a table by hand, maybe this one, so an earlier reading of its day no longer counts.
  * @property {() => Promise<'ok'|'logged_out'|'challenge'|'unclear'>} checkSession  'unclear' = the page shows neither a login nor that there is none
  * @property {() => string} targetUrl
  * @property {() => Promise<{found: boolean, label: string|null, enabled: boolean}>} findConfirm  locate the final button, never click

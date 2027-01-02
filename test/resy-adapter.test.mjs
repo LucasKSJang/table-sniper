@@ -1282,43 +1282,68 @@ test('a table after midnight is held on the evening it stands under, and that ev
   assert.deepEqual(finds(watch), ['2026-10-21', '2026-10-21']);
 });
 
-// The adapter together with the machine, where the bot may hold tables. A table the person turned down is asked about again after half an
-// hour, as soon as a check reads its day: the reading that shows it can be some minutes old (rereadAfter).
-test('a table turned down before is asked about again only when its day is read and it is still there', async () => {
+// The adapter together with the machine, where the bot may hold tables: a Wednesday a week ahead with the wanted 7:30 PM and with 9:45 PM,
+// which nobody wants and which keeps the day open. answer(machine): what the person does when the bot asks about the table.
+function asksAtLilia(answer) {
   const lilia = newRestaurant({ platform: 'resy', name: 'Lilia', resy: { venueId: 418, slug: 'lilia', location: 'new-york-ny' } }, new Set());
   const store = createStore(seededDir('ts-again-', { version: 2, pauses: [], restaurants: [{ ...lilia, enabled: true, testMode: false, linkOnly: false,
     wants: [{ days: ['wed'], timeFrom: '19:00', timeTo: '20:00' }], schedule: { ...lilia.schedule, fastWindows: [] } }] })).forRestaurant('lilia');
   const start = Date.parse('2026-10-14T13:00:00Z'); // 09:00 in New York
-  let t = start;
-  const buttons = ['7:30 PM Dining Room', '9:45 PM Dining Room']; // the later one is not wanted, and keeps the day open
+  let now = start;
+  const buttons = ['7:30 PM Dining Room', '9:45 PM Dining Room'];
   const watch = pages({ calendar: cal(['2026-10-21', 'available']), find: d => findOf(...buttons.map(b => `${d} ${b.startsWith('7') ? '19:30' : '21:45'}:00`)) });
   const page = bookingPage({ buttons, details: { status: 201, body: { ...DETAILS, book_token: { value: 'never-logged', date_expires: '2026-10-21T00:00:00Z' } } } });
-  const adapter = createResyAdapter({ page, watchPage: watch.watchPage, getTarget: () => store.readRules().target, now: () => t });
+  const adapter = createResyAdapter({ page, watchPage: watch.watchPage, getTarget: () => store.readRules().target, now: () => now });
   const sent = [];
   const send = async kind => {
     sent.push(kind);
-    if (kind === 'approval') setImmediate(() => machine.decide(machine.status().awaiting.holdId, 'cancel'));
+    if (kind === 'approval') setImmediate(() => answer(machine));
     return {};
   };
-  const machine = createMachine({ adapter, store, notifier: { send }, now: () => new Date(t), rand: () => 0.5 });
+  const machine = createMachine({ adapter, store, notifier: { send }, now: () => new Date(now), rand: () => 0.5 });
   // What the check at a minute reads, which times' pages it opens to hold a table, and what it tells.
   const at = async minute => {
-    t = start + minute * 60_000;
+    now = start + minute * 60_000;
     const before = [finds(watch).length, page.calls.filter(c => c[0] === 'goto').length, sent.length];
     await machine.tick();
     return { read: finds(watch).length - before[0], tried: page.calls.filter(c => c[0] === 'goto').length - before[1], told: sent.slice(before[2]) };
   };
-  const asked = ['slotFound', 'approval', 'released'];
-  assert.deepEqual(await at(0), { read: 1, tried: 1, told: asked });
-  assert.deepEqual(await at(100), { read: 1, tried: 1, told: asked });
+  return { at, machine, store, leaves: () => buttons.shift() };
+}
+const decline = machine => machine.decide(machine.status().awaiting.holdId, 'cancel');
+const ASKED = ['slotFound', 'approval', 'released'];
+
+// A table the person turned down is asked about again after half an hour, as soon as a check reads its day: the reading that shows it can be
+// some minutes old (rereadAfter).
+test('a table turned down before is asked about again only when its day is read and it is still there', async () => {
+  const { at, leaves } = asksAtLilia(decline);
+  assert.deepEqual(await at(0), { read: 1, tried: 1, told: ASKED });
+  assert.deepEqual(await at(100), { read: 1, tried: 1, told: ASKED });
   assert.deepEqual(await at(125), { read: 1, tried: 0, told: [] });
   assert.deepEqual(await at(131), { read: 0, tried: 0, told: [] }); // half an hour is over, and the day is not due yet
-  assert.deepEqual(await at(135), { read: 1, tried: 1, told: asked });
+  assert.deepEqual(await at(135), { read: 1, tried: 1, told: ASKED });
   assert.deepEqual(await at(160), { read: 1, tried: 0, told: [] });
-  buttons.shift(); // it leaves right after that reading
+  leaves(); // right after that reading
   assert.deepEqual(await at(166), { read: 0, tried: 0, told: [] });
   assert.deepEqual(await at(170), { read: 1, tried: 0, told: [] });
 });
+
+// The person books the table through its link while the bot asks about it, and tells the bot. What was read before that says nothing about
+// the day any more, so the first check after [Watch again] reads it, whenever it is due.
+for (const [name, booked] of [['booked', true], ['tapped by mistake', false]]) {
+  test(`[I booked it] while the bot asks, then [Watch again]: the day is read again at once (${name})`, async () => {
+    let answer = decline;
+    const { at, machine, store, leaves } = asksAtLilia(m => answer(m));
+    await at(0);
+    answer = m => m.bookedByHand({ date: '2026-10-21', time: '19:30', partySize: 2 });
+    assert.deepEqual(await at(100), { read: 1, tried: 1, told: ['slotFound', 'approval', 'manualBooked'] }); // next due ten minutes later
+    if (booked) leaves();
+    assert.deepEqual(await at(101), { read: 0, tried: 0, told: [] }); // it watches no more
+    answer = decline;
+    assert.equal(await machine.watchAgain(store.readState().booked.at), 'accepted');
+    assert.deepEqual(await at(102), booked ? { read: 1, tried: 0, told: [] } : { read: 1, tried: 1, told: ['approval', 'released'] });
+  });
+}
 
 // [✅ Bot books it] must book the slot the approval showed, not another one.
 test('hold closes a booking window opened for another day or party', async () => {

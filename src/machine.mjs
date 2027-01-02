@@ -398,10 +398,10 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   };
 
   // Gives the held table back, and answers whether nothing is held any more. A table that was not taken back stays held until its
-  // time is over, and the person hears so (sayStillHeld), after whatever else the bot says of it.
-  async function safeRelease(hold) {
+  // time is over, and the person hears so (sayStillHeld), after whatever else the bot says of it. how: see release in adapter.mjs.
+  async function safeRelease(hold, how) {
     try {
-      await bounded(adapter.release(hold), lim.release, 'release');
+      await bounded(adapter.release(hold, how), lim.release, 'release');
       return true;
     } catch (err) {
       event('release_failed', { holdId: hold.id, error: String(err.message ?? err) });
@@ -551,9 +551,10 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   }
 
   // [I booked it] came while the bot was at this table. It goes back without a word, since "Released the held table" right after "you
-  // booked it" would read as if the booking were gone. What was asked about it got no answer, so it may be asked again.
+  // booked it" would read as if the booking were gone. What was asked about it got no answer, so it may be asked again after [Watch
+  // again], if it is still there: it may be the very table that the person booked.
   async function dropHold(hold, slot) {
-    const released = await safeRelease(hold);
+    const released = await safeRelease(hold, { booked: true });
     event('released', { holdId: hold.id, why: 'booked', released });
     asked.delete(slotKey(slot));
     return 'wait';
