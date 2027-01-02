@@ -32,8 +32,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const seatingLine = text => (text ? `Seating: ${text}` : null);
 const policyLine = text => (text ? `Policy: ${text.slice(0, 400)}` : null); // null when the platform gives none
 
-// holdIsReal: false for Resy, whose booking window holds nothing. handoff: offer [📱 I'll book it].
-export function approvalMessage({ hold, slot, checkout, deadline, now, testMode, holdIsReal = true, handoff = false }) {
+// holdIsReal: false for Resy, whose booking window holds nothing. handoff: offer [📱 I'll book it]. linkButton: the person has the link of
+// this table with [I booked it] under it.
+export function approvalMessage({ hold, slot, checkout, deadline, now, testMode, holdIsReal = true, handoff = false, linkButton = false }) {
   const secs = Math.max(0, Math.round((deadline - now) / 1000));
   const head = holdIsReal
     ? (testMode ? '🧪 [Test mode] A table is on hold. Confirming will not make a real booking.' : '🍽 A table is on hold for you!')
@@ -46,9 +47,9 @@ export function approvalMessage({ hold, slot, checkout, deadline, now, testMode,
       : `Charge now: ${checkout.chargeNowUsd > 0 ? fmtUsd(checkout.chargeNowUsd) : 'none'}${checkout.requireCard ? ' (a card is required as a guarantee)' : ''}`,
     policyLine(checkout.policyText),
     `⏳ Please tap within ${Math.floor(secs / 60)} min ${secs % 60} s.`,
-    // The slot link went out when the slot was found. [❌ Cancel] never locks the restaurant, so on a
-    // hand-off platform a booking made through it goes through [📱] → [I booked it].
-    handoff ? "If you already booked it through the link, tap [📱 I'll book it] and then [I booked it]." : 'If you already booked it through the link, tap ❌ Cancel.',
+    // The link went out when the table was found. [❌ Cancel] never locks the restaurant, so without that button a booking made through
+    // the link goes through [📱] → [I booked it] on a hand-off platform.
+    `If you already booked it through the link, tap ${linkButton ? '[I booked it] under that link instead' : handoff ? "[📱 I'll book it] and then [I booked it]" : '❌ Cancel'}.`,
   ].filter(Boolean);
   const row = handoff
     ? [{ label: '✅ Bot books it', action: `ok:${hold.id}` }, { label: "📱 I'll book it", action: `me:${hold.id}` }, { label: '❌ Cancel', action: `no:${hold.id}` }]
@@ -127,8 +128,8 @@ export const msg = {
   chromeStuck: (host = HOST) => `🔌 The bot's Chrome is open but has not connected for over 5 minutes. Close all of its windows, also the minimized ones in the ${host.minimized}, then open Table Sniper on the ${host.computer} again.`,
   loopStalled: (names, host = HOST) => `🔌 Watching ${names.join(', ')} has been stuck for over 30 minutes, so the bot is restarting. If the "started" message does not come within 2 minutes, open Table Sniper on the ${host.computer}.`,
   tickErrors: (n, detail, host = HOST) => `⚠ The bot hit ${n} errors in a row (${detail}).\nCheck that the bot's Chrome windows (the regular and the incognito one) are open. If you don't see them, look for them in the ${host.minimized}. The bot will try to reconnect.`,
-  // watching: false when the person has booked another table by hand meanwhile.
-  confirmFailed: (slot, reason, { watching = true } = {}) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}).${watching ? ' Watching again.' : ''}`,
+  // url: null when the person has booked a table by hand meanwhile.
+  confirmFailed: (slot, reason, url = null) => `⚠ Confirming failed: ${fmtSlot(slot)} (${reason}).${url ? ` Watching again.\nTry to book it yourself: ${url}` : ''}`,
   uiChanged: (slot, url) => `🛠 The page layout changed, so the bot could not go on: ${fmtSlot(slot)}\nBook it yourself: ${url}`,
   // names: the channels set up (notifier.names).
   approvalUnsent: names => (names.length

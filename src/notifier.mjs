@@ -41,6 +41,8 @@ export function createNotifier({ channels = [], now = () => Date.now(), log = ()
 
   return {
     names: channels.map(c => c.name),
+    // An app that the person can answer in shows buttons too.
+    hasButtons: channels.some(c => c.listen),
     // scope: one restaurant's muted alerts must not mute another's.
     async send(kind, text, { photo = null, buttons = null, noButtons = null, menu = false, link = null, scope = '', title = 'table-sniper' } = {}) {
       const key = scope ? `${scope}:${kind}` : kind;
@@ -80,6 +82,7 @@ export function createNotifier({ channels = [], now = () => Date.now(), log = ()
 export function scopedNotifier(notifier, { scope, name }) {
   return {
     names: notifier.names,
+    hasButtons: notifier.hasButtons,
     send: (kind, text, opts = {}) => notifier.send(kind, `[${name()}] ${text}`, { ...opts, scope, title: name() }),
     idle: () => notifier.idle(),
   };

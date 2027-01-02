@@ -196,14 +196,19 @@ test('the login wall alert of a search while logged out does not say the login c
   assert.equal(text, "⚠ DoorDash's table search keeps answering that a login is needed. Until that changes, the bot cannot see tables at this restaurant. It keeps trying.");
 });
 
-// The slot's link goes out ahead of the approval message, which therefore reminds the user not to book twice.
-test('the approval message says to cancel if the user already booked through the link', () => {
-  const m = approvalMessage({
+// The link of the table goes out ahead of the question, so somebody may have booked through it. Under that link is [I booked it], which stops
+// the links too. Where no button is there, the question has the next best: [❌ Cancel] never locks the restaurant, and [📱 I'll book it] leads to
+// an [I booked it] of its own.
+test('the question ends with what to tap for a person who has booked through the link already', () => {
+  const last = options => approvalMessage({
     hold: { id: 'h' }, slot: { date: '2026-10-26', time: '19:00', partySize: 2 },
     checkout: { chargeNowUsd: 0, requireCard: false, seating: '', policyText: '' },
-    deadline: 60_000, now: 0, testMode: false,
-  });
-  assert.match(m.text, /If you already booked it through the link, tap ❌ Cancel/);
+    deadline: 60_000, now: 0, testMode: false, ...options,
+  }).text.split('\n').at(-1);
+  const resy = { holdIsReal: false, handoff: true };
+  for (const platform of [{}, resy]) assert.equal(last({ ...platform, linkButton: true }), 'If you already booked it through the link, tap [I booked it] under that link instead.');
+  assert.equal(last({}), 'If you already booked it through the link, tap ❌ Cancel.');
+  assert.equal(last(resy), "If you already booked it through the link, tap [📱 I'll book it] and then [I booked it].");
 });
 
 // Alerts name the platform, DoorDash when they are told none.
@@ -286,18 +291,6 @@ test('a Resy approval\'s slot link says the bot is opening the booking window', 
   // On DoorDash the bot does hold it.
   assert.match(msgs.slotFound(s, 'https://x'),
     /The bot is holding it now[\s\S]*\nIf the bot cannot book it, this link opens the table in your own browser: https:\/\/x\nDo not book it in both places\.$/);
-});
-
-// [❌ Cancel] never locks the restaurant, so a user who booked from the first link must be sent to
-// [📱 I'll book it] → [I booked it] instead.
-test('on a hand-off platform the approval tells a user who booked from the link to say so', () => {
-  const m = approvalMessage({
-    hold: { id: 'h' }, slot: { date: '2026-10-21', time: '19:00', partySize: 2 },
-    checkout: { chargeNowUsd: 0, requireCard: true, seating: '', policyText: '' },
-    deadline: 60_000, now: 0, testMode: false, holdIsReal: false, handoff: true,
-  });
-  assert.match(m.text, /If you already booked it through the link, tap \[📱 I'll book it\] and then \[I booked it\]/);
-  assert.doesNotMatch(m.text, /tap ❌ Cancel/);
 });
 
 // A restaurant whose auto rules still run stays locked after its booked day.

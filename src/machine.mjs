@@ -3,7 +3,7 @@ import path from 'node:path';
 import { planTick, missedFastWindow, LIMITS as SCHEDULE_LIMITS } from './schedule.mjs';
 import { activePause, modeFor, autoAllowed, wantsDay, autoRulesLeft, newWindowInMs } from './rules.mjs';
 import { rankSlots } from './select.mjs';
-import { approvalMessage, handoffButtons, watchAgainButtons, msg, fmtZoned } from './messages.mjs';
+import { approvalMessage, handoffButtons, bookedButtons, watchAgainButtons, msg, fmtZoned } from './messages.mjs';
 import { bounded } from './bounded.mjs';
 import { zonedParts, addDays, eveningOf } from './time.mjs';
 import { createSweep } from './sweep.mjs';
@@ -156,7 +156,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   // latest in a row did so because they could not be read, not because others came first.
   const unreadFor = new Map();
   const dayLinkedAt = new Map(); // date -> when its last day link went out (ms)
-  const linkedAt = new Map(); // table -> when its link last went out ahead of a hold (ms)
+  const linkedAt = new Map(); // table -> { at, button }: when its link last went out ahead of a hold (ms), and whether [I booked it] was under it
   const asked = new Map(); // 'date time' -> when the user was last asked about it, or a try ended (ms)
   const handoffs = new Map(); // hold id -> { slot, at, declined? } after [📱 I'll book it]; [I didn't] hides it from status
   let sweep = createSweep(); // which dates a paced platform's slow checks read next (2026-10-22)
@@ -396,6 +396,9 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   const sayStillHeld = slot => notifier.send('released', msg.releaseFailed(slot));
   // A message about one table. Nobody wants one after [I booked it]: "Book it yourself" would come right after the booking.
   const tellTable = async (kind, text, opts) => (memBooked ? null : notifier.send(kind, text, opts));
+  // What goes with every link that the person books a table with: [I booked it] under it. slot: the table, or a day with null for what the
+  // alert does not know.
+  const toBook = (slot, link) => ({ link, buttons: bookedButtons(store.id, slot) });
 
   // An answer DoorDash counted tables in but the parser could not read, kept next to the screenshots so the
   // parser can be fixed from the real text. Its path, or null.
@@ -528,7 +531,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
   async function letGo(hold, slot, why, said = why) {
     const released = await safeRelease(hold);
     event('released', { holdId: hold.id, why, released });
-    if (released) await notifier.send('released', msg.released(slot, said));
+    if (released) await tellTable('released', msg.released(slot, said));
     else await sayStillHeld(slot);
   }
 
@@ -610,7 +613,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const shot = await safeShot('confirm-failed');
     const released = await safeRelease(hold);
     event('confirm_failed', { reason: r.reason });
-    await notifier.send('confirmFailed', msg.confirmFailed(slot, r.reason, { watching: !memBooked }), { photo: shot });
+    await notifier.send('confirmFailed', msg.confirmFailed(slot, r.reason, memBooked ? null : link), { photo: shot, ...(memBooked ? {} : toBook(slot, link)) });
     if (!released) await sayStillHeld(slot);
     return 'failed';
   }
@@ -625,16 +628,16 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (h.reason === 'refused') {
         // No other table is tried now: the person gets the link, and for a while the bot only sends links.
         store.writeState({ holdCooldownUntil: new Date(now().getTime() + LIMITS.holdCooldownMs).toISOString() });
-        if (await tellTable('refused', msg.refused(slot, link, platformLabel()), { link })) markLinked(slot); // it carries the link
+        if (await tellTable('refused', msg.refused(slot, link, platformLabel()), toBook(slot, link))) markLinked(slot); // it carries the link
         return 'stop';
       }
       if (h.reason === 'captcha') {
         // Never solve it; the user books by hand, and the bot only links for a while.
         store.writeState({ holdCooldownUntil: new Date(now().getTime() + LIMITS.holdCooldownMs).toISOString() });
-        if (await tellTable('captcha', msg.captcha(slot, link, platformLabel()), { link })) markLinked(slot);
+        if (await tellTable('captcha', msg.captcha(slot, link, platformLabel()), toBook(slot, link))) markLinked(slot);
         return 'stop';
       }
-      if (h.reason === 'no_card') { await tellTable('noCard', msg.noCard(slot, link), { link }); return 'stop'; }
+      if (h.reason === 'no_card') { await tellTable('noCard', msg.noCard(slot, link), toBook(slot, link)); return 'stop'; }
       // 'wait': the session or the site is the problem, not the slot, so the slot is tried again as
       // soon as the bot can.
       if (h.reason === 'rate_limited') { await blocked(now(), { status: 'rate_limited', httpStatus: 429, retryAfterSec: h.retryAfterSec }); return 'wait'; }
@@ -642,11 +645,11 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (h.reason === 'challenge') { await challenge(now()); return 'wait'; }
       if (h.reason === 'ui_changed') {
         const shot = await safeShot('ui-changed');
-        await tellTable('uiChanged', msg.uiChanged(slot, link), { photo: shot, link });
+        await tellTable('uiChanged', msg.uiChanged(slot, link), { photo: shot, ...toBook(slot, link) });
         return 'stop';
       }
       setError(`Hold error: ${h.detail ?? h.reason}`);
-      await tellTable('holdError', msg.holdError(slot, link, h.detail ?? h.reason), { link });
+      await tellTable('holdError', msg.holdError(slot, link, h.detail ?? h.reason), toBook(slot, link));
       return 'stop';
     }
     const hold = h.hold;
@@ -661,7 +664,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const shot = await safeShot('checkout-failed');
       const released = await safeRelease(hold);
       event('checkout_failed', { error: String(err.message ?? err) });
-      await notifier.send('uiChanged', msg.uiChanged(slot, link), { photo: shot, link });
+      await tellTable('uiChanged', msg.uiChanged(slot, link), { photo: shot, ...toBook(slot, link) });
       if (!released) await sayStillHeld(slot);
       return 'stop';
     }
@@ -673,7 +676,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const deadline = expires - LIMITS.approvalMarginMs;
     const view = store.readRules();
     const m = approvalMessage({ hold, slot, checkout: co, deadline, now: now().getTime(), testMode: view.testMode,
-      holdIsReal: view.holdIsReal !== false, handoff: view.handoff === true });
+      holdIsReal: view.holdIsReal !== false, handoff: view.handoff === true, linkButton: notifier.hasButtons === true && linkedAt.get(slotKey(slot))?.button === true });
     // An approval that no chat app delivered must not count as asked: the hold would lapse unseen and
     // the table stay quiet for 30 minutes. Send it again (without the photo) while there is time; if it
     // never arrives, release the table and leave it to the next check.
@@ -719,7 +722,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       const detail = String(err?.message ?? err);
       setError(`Error while holding a table: ${detail}`);
       event('attempt_error', { slot: brief(slot), error: detail });
-      await tellTable('holdError', msg.holdError(slot, link, detail), { link });
+      await tellTable('holdError', msg.holdError(slot, link, detail), toBook(slot, link));
       outcome = 'stop';
     } finally {
       // Together with a booking, which the disk may not have taken a moment ago.
@@ -832,7 +835,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       event('day_open', { date, partySizes: sizes });
       const dayLink = linkFor({ date, partySize: sizes[0] });
       const text = msg.dayOpen(date, sizes, dayLink, { unanswered: sizes.some(p => noAnswer.has(`${date} ${p}`)) });
-      if (!await notifier.send('slotAlert', text, { link: dayLink })) continue;
+      if (!await notifier.send('slotAlert', text, toBook({ date, partySize: sizes.length === 1 ? sizes[0] : null }, dayLink))) continue;
       for (const partySize of sizes) markLinked({ date, time: '*', partySize });
       dayLinkedAt.set(date, now().getTime());
     }
@@ -1051,11 +1054,12 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const tried = new Set();
     // Nothing is, once the person has booked (bookedByHand).
     const isNews = s => !memBooked && !announced.has(slotKey(s)) && !tried.has(slotKey(s));
-    const alertOnce = async (s, makeText, ev, link) => {
+    // table: what its [I booked it] stands for, where that is not s itself.
+    const alertOnce = async (s, makeText, ev, link, table = s) => {
       if (!isNews(s)) return;
       tried.add(slotKey(s));
       event(...ev);
-      if (await notifier.send('slotAlert', makeText(), { link })) markLinked(s);
+      if (await notifier.send('slotAlert', makeText(), toBook(table, link))) markLinked(s);
     };
     // The wanted tables that are news. Those already linked are left out before the best few are taken, so a new one is linked while
     // older ones stay open; of several seatings at one time, the first one's link goes.
@@ -1092,13 +1096,14 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       if (day.time === '$') {
         if (rules.alertDashPassTables === false) return;
         if (times.length && times.every(time => modeFor({ date, time, partySize }, rules).mode === 'skip')) return;
-        await alertOnce(day, () => msg.dashpassOnly(date, partySize, times, count, link), ['dashpass_only', { date, partySize, count, dashpass, times, file: null }], link);
+        await alertOnce(day, () => msg.dashpassOnly(date, partySize, times, count, link), ['dashpass_only', { date, partySize, count, dashpass, times, file: null }], link,
+          { date, time: times.length === 1 ? times[0] : null, partySize });
         return;
       }
       const tables = rules.alertDashPassTables === false ? count - dashpass : count;
       notRead = `Could not read ${tables} DoorDash ${tables === 1 ? 'table' : 'tables'} (${date}, for ${partySize})`;
       const file = saveAnswer(`unread-${date}-p${partySize}`, raw);
-      await alertOnce(day, () => msg.slotsUnread(date, partySize, tables, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link);
+      await alertOnce(day, () => msg.slotsUnread(date, partySize, tables, link), ['slots_unread', { date, partySize, count, dashpass, times, file }], link, { date, partySize });
     };
     // A check on DoorDash waits for its turns, often for minutes, and what one of its answers brings is told while the rest still
     // waits (2026-12-26): all of up to three new tables, and of more only the best, since the other answers may have better ones.
@@ -1165,10 +1170,10 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     const sendRest = (list = res.slots) => sendLinks(best(newTables(list), Math.max(0, LIMITS.maxCandidates - linksSent)));
     // The link sent ahead of a hold says who is booking, so each try sends it, but fast watching sees the
     // same table every couple of seconds: once per 10 minutes.
-    const firstSighting = s => {
+    const firstSighting = (s, button) => {
       const last = linkedAt.get(slotKey(s));
-      if (last !== undefined && t.getTime() - last < LIMITS.linkRealertMs) return false;
-      linkedAt.set(slotKey(s), t.getTime());
+      if (last && t.getTime() - last.at < LIMITS.linkRealertMs) return false;
+      linkedAt.set(slotKey(s), { at: t.getTime(), button });
       return true;
     };
     // A table read before the check ended in a 429, a block, a challenge or a lost login is not
@@ -1211,12 +1216,15 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
           decision = { mode: 'approve', ruleId: null, maxChargeUsd: null };
         }
         const link = linkFor(s);
-        if (firstSighting(s)) {
+        // While the bot books by itself, a tap on [I booked it] by mistake would cost the table. Whatever goes wrong then brings the link
+        // again, with the button.
+        const button = decision.mode !== 'auto' || rules.testMode;
+        if (firstSighting(s, button)) {
           // The link goes out now, beside the hold: the person has it at once, and can book the
           // table in their own browser if the bot cannot. The hold does not wait for the chat app.
           event('slot_found', { slot: brief(s), mode: decision.mode });
           notifier.send('slotFound', msg.slotFound(s, link,
-            { auto: decision.mode === 'auto', cap: decision.maxChargeUsd, testMode: rules.testMode, holdIsReal: rules.holdIsReal !== false }), { link })
+            { auto: decision.mode === 'auto', cap: decision.maxChargeUsd, testMode: rules.testMode, holdIsReal: rules.holdIsReal !== false }), button ? toBook(s, link) : { link })
             .then(ok => { if (ok) markLinked(s); });
         }
         const outcome = await attempt(s, decision, link);

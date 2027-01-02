@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../src/store.mjs';
 import { createMachine } from '../src/machine.mjs';
+import { createFleet } from '../src/fleet.mjs';
+import { createCommands } from '../src/commands.mjs';
+import { createTelegram, createTelegramChannel, relayUpdate, toUpdate } from '../src/channels/telegram.mjs';
 import { msg } from '../src/messages.mjs';
 import { createNotifier } from '../src/notifier.mjs';
 import { createFakeAdapter } from '../src/platforms/adapter.mjs';
@@ -24,7 +27,8 @@ const kinds = sent => sent.map(s => s.kind);
 
 // notify(kind): what a send returns (default {}: delivered; null: no chat app could deliver it).
 // linkOnly: The Eighty Six is set to links only; store: wraps its store; root is the whole rules file.
-// notifier: a real notifier in place of the recording one, whose `sent` then stays empty.
+// notifier: a real notifier in place of the recording one, whose `sent` then stays empty. The recording one stands for a chat app with
+// buttons.
 function setup({ adapterPlan = {}, rules = r => r, state = {}, clock, othersBooked, othersAutoLeft, callLimitMs, sleep, notify = () => ({}),
   linkOnly = false, notifier: given = null, store: wrap = x => x } = {}) {
   const root = createStore(seededDir('ts-machine-'));
@@ -34,7 +38,7 @@ function setup({ adapterPlan = {}, rules = r => r, state = {}, clock, othersBook
   store.writeState({ sessionCheckedAt: NOON.toISOString(), ...state });
   store.writeLogin({ seen: true }); // the person has been logged in there; for someone who never was, see newBot
   const sent = [];
-  const notifier = given ?? { send: async (kind, text, opts = {}) => { sent.push({ kind, text, ...opts }); return notify(kind); } };
+  const notifier = given ?? { hasButtons: true, send: async (kind, text, opts = {}) => { sent.push({ kind, text, ...opts }); return notify(kind); } };
   const adapter = createFakeAdapter(adapterPlan);
   const machine = createMachine({ adapter, store, notifier, now: clock ?? (() => NOON), rand: () => 0.5, othersBooked, othersAutoLeft, callLimitMs, sleep });
   return { store, sent, adapter, machine, root };
@@ -48,8 +52,8 @@ function setLinkOnly(root, on) {
 }
 
 // Carbone's machine: on Resy, switched on, out of test mode and for 4 people, with the wanted
-// window of the fixtures.
-function setupCarbone({ adapterPlan = {}, clock, over = {}, notify = () => ({}) } = {}) {
+// window of the fixtures. hasButtons: whether its chat app shows buttons.
+function setupCarbone({ adapterPlan = {}, clock, over = {}, notify = () => ({}), hasButtons = true } = {}) {
   const root = createStore(seededDir('ts-machine-'));
   const r = root.readRules();
   r.restaurants.push({ ...structuredClone(PRESETS.carbone), enabled: true, testMode: false, partySize: 4, ...over });
@@ -58,7 +62,7 @@ function setupCarbone({ adapterPlan = {}, clock, over = {}, notify = () => ({}) 
   store.writeState({ sessionCheckedAt: NOON.toISOString() });
   store.writeLogin({ seen: true });
   const sent = [];
-  const notifier = { send: async (kind, text, opts = {}) => { sent.push({ kind, text, ...opts }); return notify(kind); } };
+  const notifier = { hasButtons, send: async (kind, text, opts = {}) => { sent.push({ kind, text, ...opts }); return notify(kind); } };
   const adapter = createFakeAdapter(adapterPlan);
   const machine = createMachine({ adapter, store, notifier, now: clock ?? (() => NOON), rand: () => 0.5 });
   return { store, sent, adapter, machine };
@@ -2008,6 +2012,7 @@ test('after the cooldown ends, holds resume', async () => {
 
 const autoOn = r => ({ ...r, testMode: false, rules: [{ id: 'a1', type: 'auto', dateFrom: '2026-10-20', dateTo: '2026-10-20', timeFrom: null, timeTo: null, maxChargeUsd: null, note: '' }] });
 
+// Its link is for looking at the reservations, and has no [I booked it] under it: the bot may have booked the table itself.
 test('an uncertain confirm locks the bot, keeps the hold, and asks the user to check', async () => {
   const { machine, store, sent, adapter } = setup({ rules: testModeOff,
     adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1'), confirm: { ok: false, uncertain: true, reason: 'no answer within 45 s' }, screenshot: 'seen.png' } });
@@ -2020,6 +2025,7 @@ test('an uncertain confirm locks the bot, keeps the hold, and asks the user to c
   const told = sent.find(x => x.kind === 'uncertain');
   assert.match(told.text, /https:\/\/www\.doordash\.com\/dineout/);
   assert.equal(told.photo, 'seen.png'); // what the page showed at that moment
+  assert.equal(told.buttons ?? null, null);
   const before = adapter.calls.length;
   assert.equal((await machine.tick()).phase, 'booked');
   assert.equal(adapter.calls.length, before);
@@ -2737,6 +2743,7 @@ test('a tap while the bot is at a table: the table goes back, and nothing is ask
     'while it reads the price': tap => ({ checkout: async () => { await tap(); return readsCheckout; } }),
     'while it reads a price that it cannot read': tap => ({ checkout: async () => { await tap(); throw new Error('checkout HTTP 500'); } }),
     'while it takes the picture': tap => ({ screenshot: async () => { await tap(); return 'shot.png'; } }),
+    'while it gives up on a price that it cannot read': tap => ({ checkout: async () => { throw new Error('checkout HTTP 500'); }, release: tap }),
   };
   for (const [when, plan] of Object.entries(steps)) {
     for (const rules of [[], [autoRule]]) {
@@ -2786,6 +2793,28 @@ test('a tap while the bot tries for a table it does not get: nobody is told to b
   }
 });
 
+// Another restaurant's look-up waits while the bot's Chrome is at a table (lookupBusy in src/main.mjs).
+test('a tap while the bot is at a table: its status says so until the table is back', async () => {
+  const seen = [];
+  let env;
+  const see = () => { seen.push(env.machine.status().phase); };
+  env = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: async () => { await tap(); see(); return shortly; }, release: see }) });
+  await env.machine.tick();
+  see();
+  assert.deepEqual(seen, ['holding', 'holding', 'booked']);
+});
+
+test('a tap while a table goes back whose question has run out, or was answered with a no: the bot does not say that it is released', async () => {
+  for (const answer of [null, 'cancel']) {
+    const { machine, sent } = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: answer ? holdOk('h1', 290_000) : shortly, release: tap }) });
+    const p = machine.tick();
+    await until(() => kinds(sent).includes('approval'));
+    if (answer) machine.decide('h1', answer);
+    await p;
+    assert.deepEqual(kinds(sent), ['slotFound', 'approval', 'manualBooked'], answer ?? 'run out');
+  }
+});
+
 test("a tap while the bot hands a table over: no second link follows", async () => {
   const { machine, sent } = tapping(setupCarbone, { adapterPlan: tap => ({ listSlots: found([cslot('2026-10-21', '19:30')]), hold: holdOk('h1', 290_000), release: tap }) });
   const p = machine.tick();
@@ -2807,11 +2836,118 @@ test('a tap while the site answers the final button: the person hears how that e
   };
   const failed = await pressed({ ok: false, reason: 'HTTP 409' });
   assert.deepEqual(failed.sent.slice(2).map(x => x.kind), ['manualBooked', 'confirmFailed']);
-  assert.equal(failed.sent.at(-1).text, '⚠ Confirming failed: Wed 10/21 7:30 PM · for 4 (HTTP 409).');
+  const { text, link = null, buttons = null } = failed.sent.at(-1);
+  assert.deepEqual([text, link, buttons], ['⚠ Confirming failed: Wed 10/21 7:30 PM · for 4 (HTTP 409).', null, null]);
   assert.equal(failed.store.readState().booked.via, 'manual');
   const made = await pressed({ ok: true, reservationId: 'r9' });
   assert.deepEqual(made.sent.slice(2).map(x => x.kind), ['manualBooked', 'booked']);
   assert.deepEqual([made.store.readState().booked.via, made.store.readState().booked.slot.time], ['approve', '19:30']); // the bot's own, which is never lost sight of
+});
+
+// ----- where [I booked it] is -----
+const under = alert => (alert.buttons ?? []).flat().map(b => b.action);
+const ruleUpTo = maxChargeUsd => ({ id: 'a1', type: 'auto', dateFrom: '2026-10-21', dateTo: '2026-10-21', timeFrom: null, timeTo: null, maxChargeUsd, note: '' });
+
+test('every link alert has [I booked it] under it, for the table or the day that it tells of', async () => {
+  const day = '2026-10-12';
+  const unread = more => ({ ...found([]), unread: [{ date: day, count: 2, dashpass: 0, times: [], raw: '{}', ...more }] });
+  const open = { ...found([]), openDays: [day], unanswered: [day] };
+  for (const [what, answer, known, rules = r => r] of [ // known: the time and the party size that the button says, * for what the alert does not know
+    ['a table', found([slot(day, '19:00')]), '19:00:2'],
+    ["a table whose link is the bot's own", found([{ ...slot(day, '19:00'), viaButton: true }]), '19:00:2'],
+    ['one DashPass table', unread({ count: 1, dashpass: 1, times: ['20:45'] }), '20:45:2'],
+    ['DashPass tables at several times', unread({ dashpass: 2, times: ['20:45', '21:00'] }), '*:2'],
+    ['tables that could not be read', unread(), '*:2'],
+    ['a day without its times', open, '*:2'],
+    ['a day without its times, for two party sizes', open, '*:*', forSizes(2, 4)],
+  ]) {
+    const { machine, sent } = setup({ linkOnly: true, rules, adapterPlan: { listSlots: answer } });
+    await machine.tick();
+    assert.deepEqual(sent.map(x => [x.kind, x.buttons]), [['slotAlert', [[{ label: 'I booked it', action: `mine:eightysix:${day}:${known}` }]]]], what);
+  }
+});
+
+// Under "the bot is booking it right now. Do not book it yourself" a tap by mistake would cost the table. So the link has no button there,
+// and whatever goes wrong after it brings the link again, with one: until the bot knows of the booking, its rule may book a second table.
+test('the link ahead of a hold has [I booked it] unless a rule books the table, and so has every alert that leaves a table to the person', async () => {
+  const table = 'mine:carbone:2026-10-21:19:00:4';
+  for (const [what, plan, kind] of [
+    ['a refusal', { hold: { ok: false, reason: 'refused' } }, 'refused'],
+    ['a robot check', { hold: { ok: false, reason: 'captcha' } }, 'captcha'],
+    ['no card', { hold: { ok: false, reason: 'no_card' } }, 'noCard'],
+    ['a page that has changed', { hold: { ok: false, reason: 'ui_changed' } }, 'uiChanged'],
+    ['a price that cannot be read', { checkout: () => { throw new Error('checkout HTTP 500'); } }, 'uiChanged'],
+    ['an error', { hold: { ok: false, reason: 'error' } }, 'holdError'],
+    ['a Chrome that is gone', { hold: () => { throw new Error('Target closed'); } }, 'holdError'],
+    ['a confirmation that failed', { confirm: { ok: false, reason: 'HTTP 409' } }, 'confirmFailed'],
+  ]) {
+    for (const rules of [[], [ruleUpTo(null)]]) {
+      const { machine, sent } = setupCarbone({ over: { rules }, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000), ...plan } });
+      const p = machine.tick();
+      if (kind === 'confirmFailed' && !rules.length) {
+        await until(() => kinds(sent).includes('approval'));
+        machine.decide('h1', 'confirm');
+      }
+      await p;
+      const [first, last] = [sent[0], sent.at(-1)];
+      assert.deepEqual([first.kind, under(first)], ['slotFound', rules.length ? [] : [table]], what);
+      assert.deepEqual([last.kind, under(last)], [kind, [table]], what);
+      assert.ok(last.link && last.text.includes(last.link), what);
+    }
+  }
+  const testing = setupCarbone({ over: { testMode: true, rules: [ruleUpTo(null)] }, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000) } });
+  await testing.machine.tick();
+  assert.deepEqual([testing.sent[0].kind, under(testing.sent[0])], ['slotFound', [table]]); // it says to use the link
+});
+
+// On a platform without a hand-off, [❌ Cancel] gives the table back, and the links go on.
+test('the question sends a person who has booked already to the button under the link, if there is one', async () => {
+  const [there, here] = ['tap [I booked it] under that link instead.', "tap [📱 I'll book it] and then [I booked it]."];
+  const checkout = { chargeNowUsd: 300, requireCard: false, seating: '', policyText: '', dashpassExclusive: false };
+  const last = async options => {
+    const { machine, sent, store } = setupCarbone({ ...options, adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000), checkout, ...options.adapterPlan } });
+    await options.before?.(machine, store);
+    const p = machine.tick();
+    await until(() => kinds(sent).includes('approval'));
+    machine.decide('h1', 'cancel');
+    await p;
+    return sent.find(x => x.kind === 'approval').text.split('\n').at(-1).replace('If you already booked it through the link, ', '');
+  };
+  assert.equal(await last({}), there);
+  assert.equal(await last({ hasButtons: false }), here); // Slack or ntfy: these buttons are on the dashboard
+  assert.equal(await last({ over: { rules: [ruleUpTo(50)] } }), here); // the price is over the limit of the rule
+  assert.equal(await last({ over: { testMode: true, rules: [ruleUpTo(50)] } }), there);
+  // Found while a rule applied, lost, and seen again within minutes: no new link goes out, and the one in the chat has no button.
+  let tries = 0;
+  assert.equal(await last({ over: { rules: [ruleUpTo(null)] }, adapterPlan: { hold: () => (tries++ ? holdOk('h1', 290_000) : { ok: false, reason: 'gone' }) },
+    before: async (machine, store) => { await machine.tick(); store.writeRules({ ...store.readRules(), rules: [] }, 'dashboard'); } }), here);
+});
+
+test('over Telegram, a tap under a link stops the links, and [Watch again] brings them back', async () => {
+  const calls = [];
+  const options = { token: 'T', chatId: 42, fetchImpl: async (url, init) => { // what would go to Telegram
+    calls.push({ method: url.split('/').pop(), ...JSON.parse(init.body) });
+    return { status: 200, json: async () => ({ ok: true, result: {} }) };
+  } };
+  const { machine, root, store, adapter } = setup({ linkOnly: true, notifier: createNotifier({ channels: [createTelegramChannel(options)] }),
+    adapterPlan: { listSlots: [['19:00'], ['19:00', '20:00']].map(times => found(times.map(time => slot('2026-10-12', time)))) } });
+  const commands = createCommands({ store: root, fleet: createFleet([{ id: 'eightysix', store, machine }]), now: () => NOON });
+  const tap = async label => { // on the button under the latest message that has one
+    const [[button]] = calls.filter(c => c.reply_markup?.inline_keyboard).at(-1).reply_markup.inline_keyboard;
+    assert.equal(button.text, label);
+    const update = toUpdate({ callback_query: { id: 'c1', data: button.callback_data, from: { id: 42 }, message: { message_id: 1, chat: { id: 42 } } } }, '42');
+    await relayUpdate(createTelegram(options), commands, { ...update, channel: 'telegram' });
+  };
+  const links = () => calls.map(c => c.text?.match(/Table open: (.*)/)?.[1]).filter(Boolean);
+  await machine.tick();
+  assert.deepEqual(links(), ['Mon 10/12 7:00 PM · for 2']);
+  await tap('I booked it');
+  assert.deepEqual(calls.slice(1).map(c => [c.method, c.text.split('\n')[0]]), [['sendMessage', '🔒 Recorded: you booked Mon 10/12 7:00 PM yourself.'], ['answerCallbackQuery', 'Recorded as booked.']]);
+  assert.equal((await machine.tick()).phase, 'booked');
+  assert.deepEqual([links().length, adapter.calls.length], [1, 1]);
+  await tap('Watch again');
+  assert.equal((await machine.tick()).phase, 'watching');
+  assert.deepEqual(links(), ['Mon 10/12 7:00 PM · for 2', 'Mon 10/12 8:00 PM · for 2']);
 });
 
 // ----- [I booked it] under the link of a table -----

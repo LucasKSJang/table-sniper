@@ -186,6 +186,14 @@ test('the alert carries kind, title, text, link, buttons, the words for apps wit
   ]);
 });
 
+// The question about a table names a button only where the person can see one.
+test('the notifier knows whether one of the apps shows buttons: one that the person can answer in does', () => {
+  const has = (...channels) => createNotifier({ channels }).hasButtons;
+  assert.equal(has(fakeChannel('slack'), fakeChannel('telegram', { listen: async () => {} })), true);
+  assert.equal(has(fakeChannel('slack'), fakeChannel('ntfy')), false);
+  assert.equal(has(), false);
+});
+
 test('with no channel the alert is printed and counts as undelivered', async () => {
   const lines = [];
   const orig = console.log;
@@ -259,6 +267,7 @@ test('a scoped notifier puts the restaurant name in front and in the title', asy
   let name = 'Carbone';
   const c = scopedNotifier(n, { scope: 'carbone', name: () => name });
   assert.deepEqual(c.names, ['telegram']);
+  assert.equal(c.hasButtons, n.hasButtons);
   await c.send('approval', '🍽 A table is on hold for you!', { buttons: [] });
   assert.equal(tg.sent[0].title, 'Carbone');
   name = 'Carbone NYC';
