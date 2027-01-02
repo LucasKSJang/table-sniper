@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createStore } from '../src/store.mjs';
 import { createCommands } from '../src/commands.mjs';
-import { MENU } from '../src/messages.mjs';
+import { MENU, bookedButtons, watchAgainButtons } from '../src/messages.mjs';
 import { relayUpdate } from '../src/channels/telegram.mjs';
 import { toDiscordUpdate } from '../src/channels/discord.mjs';
 import { activePause } from '../src/rules.mjs';
@@ -15,7 +15,7 @@ const inZone = (t, zone) => { setTimeZone(zone); t.after(() => setTimeZone(DEFAU
 
 const NOW = new Date('2026-10-12T16:00:00Z'); // 12:00 ET
 
-function setup(decideResult = 'accepted', { carbone = false, handoffResult = 'accepted', now = NOW } = {}) {
+function setup(decideResult = 'accepted', { carbone = false, handoffResult = 'accepted', bookedResult = 'accepted', againResult = 'accepted', now = NOW } = {}) {
   const store = createStore(seededDir('ts-cmd-'));
   if (carbone) {
     const r = store.readRules();
@@ -29,15 +29,18 @@ function setup(decideResult = 'accepted', { carbone = false, handoffResult = 'ac
   };
   const decisions = [];
   const handoffs = [];
+  const byHand = []; // the taps on [I booked it] under a link and on [Watch again]
   const status = target => ({ phase: 'watching', testMode: true, target, lastTickAt: null, nextTickAt: null,
     hold: null, booked: null, backoff: null, lastError: null, pause: null });
   const fleet = {
     status: () => (carbone ? [status('The Eighty Six'), status('Carbone')] : [status('The Eighty Six')]),
     decide: (id, d) => { decisions.push([id, d]); return decideResult; },
     handoff: async (id, booked) => { handoffs.push([id, booked]); return handoffResult; },
+    bookedByHand: async (id, slot) => { byHand.push([id, slot]); return bookedResult; },
+    watchAgain: async (id, at) => { byHand.push([id, at]); return againResult; },
   };
   const commands = createCommands({ store, fleet, now: () => now });
-  return { store, out, decisions, handoffs, onUpdate: u => relayUpdate(telegram, commands, { channel: 'telegram', ...u }) };
+  return { store, out, decisions, handoffs, byHand, onUpdate: u => relayUpdate(telegram, commands, { channel: 'telegram', ...u }) };
 }
 
 test('Status replies with every restaurant\'s status and the menu keyboard', async () => {
@@ -228,6 +231,57 @@ test("an [I didn't] after [I booked it] says the restaurant stays locked", async
   const { out, onUpdate } = setup('accepted', { handoffResult: 'locked' });
   await onUpdate({ type: 'callback', id: 'c', data: 'didnt:h-1' });
   assert.match(out[0].text, /'Forget this booking'/);
+});
+
+// ----- [I booked it] under a link, and [Watch again] under the answer to it -----
+const only = buttons => { assert.equal(buttons.flat().length, 1); return buttons[0][0]; };
+
+test('the button under a link says which table it stands for, and the tap tells the fleet the same', async () => {
+  const { out, byHand, onUpdate } = setup();
+  const tables = [{ date: '2027-01-15', time: '19:30', partySize: 2 }, { date: '2027-01-15', time: null, partySize: 4 }, { date: '2027-01-15', time: '00:15', partySize: null }, { date: '2027-01-15', time: null, partySize: null }];
+  for (const table of tables) {
+    const button = only(bookedButtons('carbone', table));
+    assert.equal(button.label, 'I booked it');
+    await onUpdate({ type: 'callback', id: 'c', data: button.action });
+  }
+  const again = only(watchAgainButtons('the-86', '2027-01-01T17:00:00.123Z'));
+  assert.equal(again.label, 'Watch again');
+  await onUpdate({ type: 'callback', id: 'c', data: again.action });
+  assert.deepEqual(byHand, [...tables.map(t => ['carbone', t]), ['the-86', '2027-01-01T17:00:00.123Z']]);
+  assert.deepEqual(out.map(o => o.text), [...tables.map(() => 'Recorded as booked.'), 'It no longer counts as booked.']);
+});
+
+// Telegram refuses a message whose button carries more than 64 bytes, and then the link would not arrive at all.
+test('both buttons fit what Telegram takes, for the longest id there is', () => {
+  const id = 'a'.repeat(20);
+  for (const buttons of [bookedButtons(id, { date: '2027-01-15', time: '19:30', partySize: 8 }), watchAgainButtons(id, '2027-01-01T17:00:00.123Z')]) {
+    assert.ok(Buffer.byteLength(only(buttons).action) <= 64);
+  }
+});
+
+test('a tap that records or ends nothing says so, and why', async () => {
+  const says = async (options, { action }) => {
+    const { out, onUpdate } = setup('accepted', options);
+    await onUpdate({ type: 'callback', id: 'c', data: action });
+    assert.ok(out[0].text.length <= 200, 'what Telegram shows over the chat');
+    return out[0].text;
+  };
+  const booked = only(bookedButtons('carbone', { date: '2027-01-15', time: '19:30', partySize: 2 }));
+  assert.equal(await says({ bookedResult: 'over' }, booked), 'That day is over, so nothing was recorded.');
+  assert.equal(await says({ bookedResult: 'locked' }, booked), "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard.");
+  assert.equal(await says({ bookedResult: 'unknown' }, booked), 'Nothing was recorded, because this restaurant is no longer on the list.');
+  const again = only(watchAgainButtons('carbone', '2027-01-01T17:00:00.123Z'));
+  assert.equal(await says({ againResult: 'none' }, again), 'No booking is recorded for this restaurant any more.');
+  assert.equal(await says({ againResult: 'other' }, again), 'Nothing changed, because this button belongs to an earlier booking.');
+  assert.equal(await says({ againResult: 'unknown' }, again), 'This restaurant is no longer on the list.');
+});
+
+// What a button carries ends up in the restaurant's state, so only what the bot itself writes there gets that far.
+test('a tap whose data is not what the bot writes reaches no restaurant', async () => {
+  const { out, byHand, onUpdate } = setup();
+  for (const data of ['mine:carbone', 'mine:carbone:2027-02-30:19:30:2', 'mine:carbone:2027-01-15:25:00:2', 'mine:carbone:2027-01-15:19:30:0', 'mine:carbone:2027-01-15:19:30:22', 'mine::2027-01-15:*:*',
+    'mine:carbone:2027-01-15:*:*:more', 'again:carbone', 'again::2027-01-01T17:00:00.123Z', 'again:carbone:yesterday']) await onUpdate({ type: 'callback', id: 'c', data });
+  assert.deepEqual([byHand, out.map(o => o.text).filter(Boolean)], [[], []]);
 });
 
 // What a tap on the menu sends: the label from Telegram's keyboard, and from Discord a slash command, which arrives as its label.

@@ -61,6 +61,12 @@ export function handoffButtons(holdId) {
   return [[{ label: 'I booked it', action: `did:${holdId}` }, { label: "I didn't", action: `didnt:${holdId}` }]];
 }
 
+// Under an alert whose link the person books with: a table, or a day whose time or party size the alert does not know. The button says all
+// of it itself, so it works after a restart too, until that day is over. Telegram takes 64 bytes, and the longest of these has 44.
+export function bookedButtons(id, { date, time = null, partySize = null }) {
+  return [[{ label: 'I booked it', action: `mine:${id}:${date}:${time ?? '*'}:${partySize ?? '*'}` }]];
+}
+
 // Under the answer to [I booked it]. at: when that booking was recorded, so that an old button ends no later one.
 export function watchAgainButtons(id, at) {
   return [[{ label: 'Watch again', action: `again:${id}:${at}` }]];
@@ -258,4 +264,15 @@ export function handoffReply(booked, result) {
   if (!booked) return 'Got it. The bot keeps watching.';
   return result === 'accepted' ? 'Recorded as booked.'
     : 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, switch that restaurant off on the dashboard.';
+}
+
+// The answer to [I booked it] under the link of a table. Its button names the restaurant, which may have left the list since.
+export function mineReply(result) {
+  return result === 'unknown' ? 'Nothing was recorded, because this restaurant is no longer on the list.' : handoffReply(true, result);
+}
+
+// The answer to [Watch again] under the message of a booking made by hand.
+export function watchAgainReply(result) {
+  return { accepted: 'It no longer counts as booked.', none: 'No booking is recorded for this restaurant any more.',
+    other: 'Nothing changed, because this button belongs to an earlier booking.', unknown: 'This restaurant is no longer on the list.' }[result];
 }

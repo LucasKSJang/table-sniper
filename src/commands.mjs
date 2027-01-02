@@ -1,5 +1,5 @@
-import { pauseButtons, datePickerButtons, timePickerButtons, restaurantPickerButtons, decideReply, handoffReply, statusText, fmtDate, msg } from './messages.mjs';
-import { zonedParts, isDate } from './time.mjs';
+import { pauseButtons, datePickerButtons, timePickerButtons, restaurantPickerButtons, decideReply, handoffReply, mineReply, watchAgainReply, statusText, fmtDate, msg } from './messages.mjs';
+import { zonedParts, isDate, isTime } from './time.mjs';
 import { newId, updateRestaurant } from './rules.mjs';
 import { pauseFor, resumeAll, pauseText, resumeText } from './pauses.mjs';
 import { ruleWaits } from './dashboard/board.mjs';
@@ -12,6 +12,10 @@ const WORDS = {
   resume: 'resume',
   'add auto-book': 'auto',
 };
+
+// What [I booked it] under a link and [Watch again] carry (bookedButtons and watchAgainButtons in messages.mjs).
+const MINE = /^([a-z0-9-]+):(\d{4}-\d{2}-\d{2}):(\*|\d{2}:\d{2}):(\*|[1-8])$/;
+const AGAIN = /^([a-z0-9-]+):(\d{4}-\d{2}-\d{2}T[\d:.]+Z)$/;
 
 export function createCommands({ store, fleet, now = () => new Date() }) {
   const zonedNow = () => {
@@ -96,6 +100,16 @@ export function createCommands({ store, fleet, now = () => new Date() }) {
       const result = await fleet.handoff(id, kind === 'did');
       // An unknown [I booked it] locked nothing, so handoffReply says so plainly.
       return { toast: handoffReply(kind === 'did', result) };
+    }
+    if (kind === 'mine') {
+      const [, rid, date, time, size] = MINE.exec(id) ?? [];
+      if (!isDate(date) || (time !== '*' && !isTime(time))) return null;
+      const slot = { date, time: time === '*' ? null : time, partySize: size === '*' ? null : Number(size) };
+      return { toast: mineReply(await fleet.bookedByHand(rid, slot)) };
+    }
+    if (kind === 'again') {
+      const [, rid, at] = AGAIN.exec(id) ?? [];
+      return rid ? { toast: watchAgainReply(await fleet.watchAgain(rid, at)) } : null;
     }
     if (kind === 'pause') return { message: { text: addPause(parts[1], source), menu: true } };
     if (kind === 'auto') {
