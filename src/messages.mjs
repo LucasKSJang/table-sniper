@@ -263,11 +263,14 @@ export function decideReply(decision, result) {
 
 // The answer to [I booked it] / [I didn't], in the order the checks have always run.
 export function handoffReply(booked, result) {
-  if (result === 'locked') return "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard.";
+  if (result === 'locked') {
+    return booked ? "Nothing changed, because a booking that the bot made is already recorded for this restaurant. If that one is gone, press 'Forget this booking' on the dashboard first."
+      : "A booking is still recorded for this restaurant. To start watching again, tap [Watch again] under the bot's answer, or press 'Forget this booking' on the dashboard.";
+  }
   if (result === 'over') return 'That day is over, so nothing was recorded.';
   if (!booked) return 'Got it. The bot keeps watching.';
   return result === 'accepted' ? 'Recorded as booked.'
-    : 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, switch that restaurant off on the dashboard.';
+    : 'Nothing was recorded: the bot restarted, or this button is old. If you booked it yourself, tap [I booked it] under the link of that table, or switch the restaurant off on the dashboard.';
 }
 
 // The answer to [I booked it] under the link of a table. Its button names the restaurant, which may have left the list since.

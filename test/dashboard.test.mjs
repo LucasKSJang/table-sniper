@@ -315,7 +315,7 @@ test('POST /api/handoff records the answer', async () => {
   await ok.dash.close();
   const locked = await startDeciding({ handoff: 'locked' });
   assert.deepEqual(JSON.parse((await locked.post('/api/handoff', { holdId: 'h2', booked: false })).body),
-    { result: 'locked', text: "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard." });
+    { result: 'locked', text: "A booking is still recorded for this restaurant. To start watching again, tap [Watch again] under the bot's answer, or press 'Forget this booking' on the dashboard." });
   await locked.dash.close();
 });
 

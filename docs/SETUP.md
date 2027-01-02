@@ -203,6 +203,8 @@ The buttons under the chat in Telegram work at any time. "Status" tells you what
 
 The bot can't see what you book through a link, so you need to tell it. Tap "I booked it" under the link. The bot answers with the table it has recorded, and you won't get any more links for that restaurant until the day of your reservation is over. It keeps watching your other restaurants.
 
+The day after, the bot starts watching the restaurant again and tells you so. If you don't want any more links from there, turn off the restaurant on the dashboard.
+
 If you tapped the button by mistake, or if you cancel your reservation later, tap "Watch again" under the bot's answer. The links for that restaurant then start again. Neither button changes your reservation. You can only change or cancel it on Resy or DoorDash.
 
 Telegram shows these buttons, and so does Discord if you created a bot of your own there. The alerts in the other apps have no buttons. If you use one of those, turn off the restaurant on the dashboard once you have your table.
@@ -249,7 +251,7 @@ Here are a few things to know before you switch test mode off.
 - A rule doesn't choose between kinds of seats. The bot may book a table at the bar or outside, and the message about the booking names the seating.
 - "Add auto-book" in the chat creates a rule for one date with no cap.
 - When you tap "I'll book it" in an alert, the bot sends you the link and leaves the booking to you. Tap "I booked it" afterwards, or the bot may book a second table.
-- If you've already booked through the link when the bot asks you about a table, tap "I booked it" under the link instead of answering. The bot then lets its table go and books nothing.
+- If you've already booked through the link when the bot asks you about a table, tap "I booked it" under the link instead of answering. The bot then lets its table go and books nothing. If that link has no button, do what the bot's question says.
 - While the bot holds or books a table, its Chrome comes to the front. Leave it alone until the next message arrives.
 - After a booking, the bot stops watching that restaurant until the date has passed. To start watching again sooner, press "Forget this booking" in the restaurant's panel, or "Watch again" in the chat if you booked the table yourself. If one of your rules there still covers days to come, delete it first, or the bot books another table. Your reservation stays either way, and you cancel it yourself on Resy or DoorDash.
 - Your rules for two restaurants can cover the same evening. Once a table is booked at one DoorDash restaurant, your rules at the other DoorDash restaurants ask you first. Two restaurants on Resy don't wait for each other, and neither do one on Resy and one on DoorDash, so the bot can book both. Give those different days.

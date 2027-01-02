@@ -85,10 +85,11 @@ test('the auto flow offers only the restaurants switched on, and says so when no
   assert.equal(none.out[0].text, 'No restaurant is switched on. Turn one on from the dashboard first.');
 });
 
-test("an unknown [I booked it] points to the restaurant's switch on the dashboard", async () => {
+test("an unknown [I booked it] points to the button under the link, and to the restaurant's switch on the dashboard", async () => {
   const { out, onUpdate } = setup('accepted', { handoffResult: 'unknown' });
   await onUpdate({ type: 'callback', id: 'c', data: 'did:h9' });
-  assert.match(out[0].text, /switch that restaurant off on the dashboard/);
+  assert.match(out[0].text, /tap \[I booked it\] under the link of that table, or switch the restaurant off on the dashboard/);
+  assert.ok(out[0].text.length <= 200, 'what Telegram shows over the chat');
 });
 
 test('approve and cancel taps reach the fleet with the full hold id', async () => {
@@ -268,7 +269,8 @@ test('a tap that records or ends nothing says so, and why', async () => {
   };
   const booked = only(bookedButtons('carbone', { date: '2027-01-15', time: '19:30', partySize: 2 }));
   assert.equal(await says({ bookedResult: 'over' }, booked), 'That day is over, so nothing was recorded.');
-  assert.equal(await says({ bookedResult: 'locked' }, booked), "A booking is already recorded. To watch again, press 'Forget this booking' on the dashboard.");
+  assert.equal(await says({ bookedResult: 'locked' }, booked),
+    "Nothing changed, because a booking that the bot made is already recorded for this restaurant. If that one is gone, press 'Forget this booking' on the dashboard first.");
   assert.equal(await says({ bookedResult: 'unknown' }, booked), 'Nothing was recorded, because this restaurant is no longer on the list.');
   const again = only(watchAgainButtons('carbone', '2027-01-01T17:00:00.123Z'));
   assert.equal(await says({ againResult: 'none' }, again), 'No booking is recorded for this restaurant any more.');
