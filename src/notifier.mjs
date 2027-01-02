@@ -3,7 +3,8 @@
 //     send(alert): Promise<void>,                    resolves once delivered, throws otherwise
 //     listen?(onUpdate, { signal }): Promise<void>,  two-way channels only; runs until signal aborts
 //     close?(): Promise<void> }
-//   Alert: { kind, title, text, link: string | null, photo: string | null, buttons: Button[][] | null, menu: boolean }
+//   Alert: { kind, title, text, link: string | null, photo: string | null, buttons: Button[][] | null, noButtons: string | null, menu: boolean }
+//     noButtons: what an app without buttons says in their place, such as where to answer. null where the alert is as good without them.
 // The notifier's send(kind, text, opts) hands the alert to every channel at once and resolves as soon as one has
 // delivered it, to an array holding that channel's name (['telegram']); to null when every channel failed, when the kind
 // is muted, or when there is no channel. The other channels go on delivering after that, their failures logged, and
@@ -41,7 +42,7 @@ export function createNotifier({ channels = [], now = () => Date.now(), log = ()
   return {
     names: channels.map(c => c.name),
     // scope: one restaurant's muted alerts must not mute another's.
-    async send(kind, text, { photo = null, buttons = null, menu = false, link = null, scope = '', title = 'table-sniper' } = {}) {
+    async send(kind, text, { photo = null, buttons = null, noButtons = null, menu = false, link = null, scope = '', title = 'table-sniper' } = {}) {
       const key = scope ? `${scope}:${kind}` : kind;
       if (!ALWAYS_SEND.has(kind)) {
         const t = lastSent.get(key);
@@ -49,7 +50,7 @@ export function createNotifier({ channels = [], now = () => Date.now(), log = ()
       }
       lastSent.set(key, now());
       if (!channels.length) { console.log(`[alerts off] ${text}`); return null; }
-      const alert = { kind, title, text, link, photo, buttons, menu };
+      const alert = { kind, title, text, link, photo, buttons, noButtons, menu };
       // The first channel to deliver answers: waiting for every one held each alert back by the slowest, and kept an
       // approval from waiting for its tap meanwhile. A delivery that rejects (only a log that throws) rejects the send, as
       // Promise.all did; once the send has its answer, nothing a delivery does reaches it.

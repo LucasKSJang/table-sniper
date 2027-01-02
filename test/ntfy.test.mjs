@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNtfyChannel, isNtfyTopic, newNtfyTopic } from '../src/channels/ntfy.mjs';
-import { msg } from '../src/messages.mjs';
 
 const TOPIC = 'tAbLeSnIpEr-InVeNtEd_tOpIc_0123456';
-const alert = over => ({ kind: 'slotAlert', title: 'Carbone', text: '[Carbone] hi', link: null, photo: null, buttons: null, menu: false, ...over });
+const alert = over => ({ kind: 'slotAlert', title: 'Carbone', text: '[Carbone] hi', link: null, photo: null, buttons: null, noButtons: null, menu: false, ...over });
 
 function fake(status = 200, body = '{}') {
   const calls = [];
@@ -39,17 +38,24 @@ test('NTFY_SERVER is used with or without a trailing slash', async () => {
   }
 });
 
-test('an alert with buttons sends a push user to the dashboard; others use the default priority', async () => {
+test('an alert that asks says where to answer without buttons; others use the default priority', async () => {
   const { calls, fetchImpl } = fake();
   const ch = createNtfyChannel({ topic: TOPIC, fetchImpl });
-  await ch.send(alert({ kind: 'approval', text: '[Carbone] Book it?', buttons: [[{ label: 'Yes', action: 'y' }]] }));
+  await ch.send(alert({ kind: 'approval', text: '[Carbone] Book it?', buttons: [[{ label: 'Yes', action: 'y' }]], noButtons: 'Answer on the dashboard.' }));
   await ch.send(alert({ kind: 'status', text: '[Carbone] All quiet.' }));
   const [a, s] = calls.map(c => JSON.parse(c.init.body));
   assert.equal(a.priority, 4);
   assert.equal('click' in a, false);
-  assert.ok(a.message.endsWith('\n\n' + msg.answerOnDashboard()));
+  assert.equal(a.message, 'Book it?\n\nAnswer on the dashboard.');
   assert.equal(s.priority, 3);
   assert.equal('click' in s, false);
+});
+
+// The link of a table is as good without [I booked it].
+test('an alert whose buttons are no question reaches a push user as its text alone', async () => {
+  const { calls, fetchImpl } = fake();
+  await createNtfyChannel({ topic: TOPIC, fetchImpl }).send(alert({ text: '[Carbone] Table open', buttons: [[{ label: 'Yes', action: 'y' }]] }));
+  assert.equal(JSON.parse(calls[0].init.body).message, 'Table open');
 });
 
 test('ntfy carries any title in JSON and cuts the message at 4096 bytes', async () => {

@@ -634,10 +634,11 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
     // An approval that no chat app delivered must not count as asked: the hold would lapse unseen and
     // the table stay quiet for 30 minutes. Send it again (without the photo) while there is time; if it
     // never arrives, release the table and leave it to the next check.
-    let delivered = await notifier.send('approval', m.text, { photo: shot, buttons: m.buttons });
+    const answers = { buttons: m.buttons, noButtons: msg.answerOnDashboard() };
+    let delivered = await notifier.send('approval', m.text, { photo: shot, ...answers });
     for (let i = 0; !delivered && i < LIMITS.approvalResends && now().getTime() < deadline - LIMITS.approvalResendMarginMs; i++) {
       await sleep(LIMITS.approvalResendGapMs);
-      delivered = await notifier.send('approval', m.text, { buttons: m.buttons });
+      delivered = await notifier.send('approval', m.text, answers);
     }
     if (!delivered) {
       const released = await safeRelease(hold);
@@ -656,7 +657,7 @@ export function createMachine({ adapter, store, notifier, now = () => new Date()
       for (const [id, x] of handoffs) if (at - x.at > LIMITS.handoffKeepMs) handoffs.delete(id);
       handoffs.set(hold.id, { slot: brief(slot), at });
       event('handoff', { holdId: hold.id, slot: brief(slot), released });
-      await notifier.send('handoff', msg.handoff(slot, link), { buttons: handoffButtons(hold.id), link });
+      await notifier.send('handoff', msg.handoff(slot, link), { buttons: handoffButtons(hold.id), noButtons: msg.answerOnDashboard(), link });
       return 'handoff';
     }
     await letGo(hold, slot, d);

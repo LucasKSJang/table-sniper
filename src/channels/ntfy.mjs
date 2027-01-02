@@ -1,6 +1,5 @@
 import { randomInt } from 'node:crypto';
 import { NET_RETRY_MS, withNetRetry } from './net.mjs';
-import { msg } from '../messages.mjs';
 
 const MAX_BYTES = 4096;
 
@@ -23,7 +22,7 @@ function cutBytes(text, max) {
 export function ntfyPayload(alert, topic) {
   const prefix = `[${alert.title}] `;
   let message = alert.text.startsWith(prefix) ? alert.text.slice(prefix.length) : alert.text;
-  if (alert.buttons) message += `\n\n${msg.answerOnDashboard()}`;
+  if (alert.noButtons) message += `\n\n${alert.noButtons}`;
   const payload = {
     topic,
     title: alert.title,

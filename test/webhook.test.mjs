@@ -2,12 +2,11 @@ import './keep-out.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDiscordWebhook, createSlackChannel, discordAddress, slackAddress } from '../src/channels/webhook.mjs';
-import { msg } from '../src/messages.mjs';
 
 // Invented addresses. They are put together here, because GitHub refuses a push with something that looks like a real one.
 const SLACK = ['https://hooks.slack.com/services', 'TINVENTED', 'BINVENTED', 'anInventedSecretOfSlack0'].join('/');
 const DISCORD = ['https://discord.com/api/webhooks', '123456789012345678', 'an-Invented_secret-of-Discord-0123456789'].join('/');
-const alert = over => ({ kind: 'slotAlert', title: 'Carbone', text: '[Carbone] hi', link: null, photo: null, buttons: null, menu: false, ...over });
+const alert = over => ({ kind: 'slotAlert', title: 'Carbone', text: '[Carbone] hi', link: null, photo: null, buttons: null, noButtons: null, menu: false, ...over });
 
 // A service that gives these answers in turn, the last one again and again: a status with a body and headers, or an Error when there
 // is no answer. naps holds the waits in between, in milliseconds.
@@ -96,12 +95,17 @@ test('a long alert reaches Discord in parts, one after the other', async () => {
   assert.equal(s.calls.map(c => c.body.content).join('\n'), lines.join('\n'));
 });
 
-test('an alert with buttons sends people to the dashboard', async () => {
+// The alert says what to do without its buttons. The link of a table is as good without [I booked it], and then it says nothing.
+test('in place of the buttons comes what the alert says for apps without any, and nothing where it says nothing', async () => {
+  const buttons = [[{ label: 'Yes', action: 'y' }]];
   for (const [label, create, url] of both) {
-    const s = service({});
-    await create({ url, ...s.options }).send(alert({ kind: 'approval', text: 'Book it?', buttons: [[{ label: 'Yes', action: 'y' }]] }));
-    const { text, content } = s.calls[0].body;
-    assert.ok((text ?? content).startsWith(`Book it?\n\n${msg.answerOnDashboard()}`), label);
+    const s = service({}, {});
+    const channel = create({ url, ...s.options });
+    await channel.send(alert({ kind: 'approval', text: 'Book it?', buttons, noButtons: 'Answer on the dashboard.' }));
+    await channel.send(alert({ text: 'Table open', buttons }));
+    const [asks, tells] = s.calls.map(c => (c.body.text ?? c.body.content).replace('\n<!channel>', ''));
+    assert.equal(asks, 'Book it?\n\nAnswer on the dashboard.', label);
+    assert.equal(tells, 'Table open', label);
   }
 });
 

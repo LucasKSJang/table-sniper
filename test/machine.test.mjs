@@ -3678,6 +3678,17 @@ test('alerts that carry a booking link pass it as link', async () => {
   }
 });
 
+// Slack and ntfy have no buttons, and both of these alerts wait for an answer.
+test('the question about a table and the hand-off say where to answer in an app without buttons', async () => {
+  const { machine, sent } = setupCarbone({ adapterPlan: { listSlots: found([cslot('2026-10-21', '19:00')]), hold: holdOk('h1', 290_000) } });
+  const p = machine.tick();
+  await until(() => kinds(sent).includes('approval'));
+  machine.decide('h1', 'manual');
+  await p;
+  const asks = sent.filter(x => ['approval', 'handoff'].includes(x.kind));
+  assert.deepEqual(asks.map(x => [x.kind, x.noButtons]), ['approval', 'handoff'].map(kind => [kind, 'To answer, open the dashboard on the computer the bot runs on.']));
+});
+
 // The dashboard shows what waits for an answer, from the machine's status.
 test('status shows the hold waiting for an answer, with its choices, until it is answered', async () => {
   const { machine, sent, store } = setup({ rules: testModeOff, adapterPlan: { listSlots: found([slot('2026-10-20', '19:00')]), hold: holdOk('h1') } });

@@ -3,7 +3,6 @@
 // takes alerts alone: no photos, buttons or commands. What a button would do, a person does on the dashboard.
 import { splitText } from './discord.mjs';
 import { NET_RETRY_MS, realSleep, withNetRetry } from './net.mjs';
-import { msg } from '../messages.mjs';
 
 // The address in what a person pasted, which can have other words around it, or be there twice. Nothing for one that was cut short.
 export const slackAddress = pasted => pasted.match(/https:\/\/hooks\.slack\.com\/services\/T\w+\/B\w+\/\w{16,}?(?=https:|\W|$)/)?.[0];
@@ -51,7 +50,7 @@ async function post(label, url, message, waiting, { fetchImpl = globalThis.fetch
   }
 }
 
-const textOf = alert => (alert.buttons ? `${alert.text}\n\n${msg.answerOnDashboard()}` : alert.text);
+const textOf = alert => (alert.noButtons ? `${alert.text}\n\n${alert.noButtons}` : alert.text);
 
 // Slack reads these three signs as its own: https://docs.slack.dev/messaging/formatting-message-text/
 const forSlack = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

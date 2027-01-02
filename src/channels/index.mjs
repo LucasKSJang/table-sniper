@@ -105,7 +105,7 @@ export async function sendTest(name, env, { testTimeoutMs = DISCORD_TEST_S * 100
   }
   const [channel] = build({ [name]: config[name] }, { ...deps, retryMs: [], attemptTimeoutMs: 10_000, waitMaxS: 0 });
   try {
-    const alert = { kind: 'status', title: 'table-sniper', text: msg.channelTest(), link: null, photo: null, buttons: null, menu: false };
+    const alert = { kind: 'status', title: 'table-sniper', text: msg.channelTest(), link: null, photo: null, buttons: null, noButtons: null, menu: false };
     await bounded(channel.send(alert), testTimeoutMs, CHANNEL_LABELS[name]);
     return { ok: true };
   } catch (err) {

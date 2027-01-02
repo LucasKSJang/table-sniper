@@ -174,12 +174,16 @@ test('a Telegram failure is logged and never thrown', async () => {
   assert.equal(logs[0].kind, 'notify_failed');
 });
 
-test('the alert carries kind, title, text, link, buttons and menu', async () => {
+test('the alert carries kind, title, text, link, buttons, the words for apps without buttons, and menu', async () => {
   const tg = fakeChannel('telegram');
   const n = createNotifier({ channels: [tg] });
   const buttons = [[{ label: 'I booked it', action: 'did:h1' }]];
-  await n.send('handoff', 'txt', { link: 'https://example.test/b', buttons });
-  assert.deepEqual(tg.sent[0], { kind: 'handoff', title: 'table-sniper', text: 'txt', link: 'https://example.test/b', photo: null, buttons, menu: false });
+  await n.send('handoff', 'txt', { link: 'https://example.test/b', buttons, noButtons: 'elsewhere' });
+  await n.send('status', 'txt');
+  assert.deepEqual(tg.sent, [
+    { kind: 'handoff', title: 'table-sniper', text: 'txt', link: 'https://example.test/b', photo: null, buttons, noButtons: 'elsewhere', menu: false },
+    { kind: 'status', title: 'table-sniper', text: 'txt', link: null, photo: null, buttons: null, noButtons: null, menu: false },
+  ]);
 });
 
 test('with no channel the alert is printed and counts as undelivered', async () => {
